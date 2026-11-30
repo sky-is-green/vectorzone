@@ -18,7 +18,7 @@ Nothing else is visible by default. A distant, silent tank is **dark**.
 | **Proximity** (≤30 m) | enemy blip, continuous | while in range |
 | **Gunfire** (any shooter) | bright flash blip at shooter position | ~3 s fade |
 | **Scan-tower ping** | every tank's position, all radars | every ~10 s while a tower lives; blips fade ~3 s |
-| **Missile lock** | player-targeted missile arrow, pulsing red | while alive |
+| **Missile lock** | persistent flashing HUD lock warning + player-targeted missile arrow, pulsing red | while that missile is alive |
 | **All airborne missiles** | orange heading arrows | while alive |
 | **Incoming damage** | red bearing arrow on the radar rim toward the impact/attacker | ~2.5 s fade |
 | **Scanner objective** | blue diamond; expanding blue pulse on each ping | while standing |

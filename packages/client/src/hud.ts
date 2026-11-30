@@ -27,6 +27,7 @@ export interface HudState {
   tankHeadings: Map<number, number>;
   tankTurrets: Map<number, number>;
   missiles: HudMissile[];
+  missileLocks: number;
   scanner: { x: number; z: number } | null;
   scanPulse: number | null; // 0..1 progress, null when inactive
   bomber: { x: number; z: number; heading: number } | null;
@@ -59,6 +60,15 @@ const ENEMY_REDS = [0xff4433, 0xff6b3d, 0xc62828, 0xff8a65, 0xb71c1c];
 export function enemyColor(id: number, alpha = 255, superTank = false): string {
   const base = superTank ? 0xff2d2d : ENEMY_REDS[Math.abs(id) % ENEMY_REDS.length];
   return '#' + base.toString(16).padStart(6, '0') + Math.max(0, Math.min(255, alpha)).toString(16).padStart(2, '0');
+}
+
+/** Persistent lock text and flash intensity; driven by live missile count. */
+export function missileLockLabel(count: number): string {
+  return count > 1 ? `MISSILE LOCK ×${count}` : 'MISSILE LOCK';
+}
+
+export function missileLockPulse(now: number): number {
+  return 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(now / 120));
 }
 
 export function createHud(): {
@@ -277,6 +287,24 @@ export function createHud(): {
       ctx.fillRect(w / 2 - width / 2 - 16, deathY - 22, width + 32, 32);
       ctx.fillStyle = hud;
       ctx.fillText(s.deathcam, w / 2, deathY);
+      ctx.textAlign = 'left';
+    }
+
+    // Persistent missile-lock warning: driven by live missiles, never fades.
+    if (s.alive && s.missileLocks > 0) {
+      const lockY = h * 0.82;
+      const alpha = missileLockPulse(s.now);
+      const text = missileLockLabel(s.missileLocks);
+      ctx.font = 'bold 16px monospace';
+      ctx.textAlign = 'center';
+      const width = ctx.measureText(text).width;
+      ctx.fillStyle = hud + Math.floor(alpha * 32).toString(16).padStart(2, '0');
+      ctx.fillRect(w / 2 - width / 2 - 16, lockY - 22, width + 32, 32);
+      ctx.strokeStyle = hud + Math.floor(alpha * 220).toString(16).padStart(2, '0');
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(w / 2 - width / 2 - 16, lockY - 22, width + 32, 32);
+      ctx.fillStyle = hud + Math.floor(alpha * 255).toString(16).padStart(2, '0');
+      ctx.fillText(text, w / 2, lockY);
       ctx.textAlign = 'left';
     }
 

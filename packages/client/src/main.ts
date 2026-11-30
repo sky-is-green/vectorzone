@@ -884,7 +884,7 @@ function frame(now: number): void {
     }
     else if (ev.kind === 'ionStorm') hud.alert('ION STORM — RADAR DOWN');
     else if (ev.kind === 'meteorInbound') hud.alert('METEOR INBOUND');
-    else if (ev.kind === 'missileLock') hud.alert('MISSILE LOCK');
+    else if (ev.kind === 'missileLock') { /* persistent HUD lock is state-driven */ }
     else if (ev.kind === 'selfDestructArmed' && ev.id === 0) hud.alert('SELF-DESTRUCT ARMED — 10s');
     else if (ev.kind === 'bombTelegraph') lastBombBlip = now;
     if (ev.kind === 'fire' && ev.owner === 0) shakeAmp = Math.min(0.35, shakeAmp + 0.035);
@@ -1126,6 +1126,7 @@ function frame(now: number): void {
       scale: m.scale,
       mode: m.mode,
     })),
+    missileLocks: world.missiles.filter((m) => m.alive && m.targetId === 0).length,
     scanner: scanner ? { x: scanner.x, z: scanner.z } : null,
     scanPulse: pulseProgress(now, lastScanPing),
     bomber: world.bomber ? {

@@ -94,8 +94,9 @@ Everything above lives in the shared sim, seeded → identical on host and clien
   missiles launch after 6 s, then every 9–14 s. Supertanks receive 3–4 after
   8 s, then every 12–18 s. Volleys launch from a 90–140 m stand-off ring and use
   separate active slots from normal player-pressure missiles.
-- A player-targeted missile emits a **MISSILE LOCK** alert and is drawn on the
-  minimap as a pulsing red arrow. All live missiles appear as orange arrows whose
+- A player-targeted missile keeps a persistent, flashing **MISSILE LOCK**
+  warning on screen until that missile is destroyed; multiple locks show a
+  count. It is also drawn on the minimap as a pulsing red arrow. All live missiles appear as orange arrows whose
   heading uses the same camera-aligned projection as their position.
 - Shoot down for points; ground/tank impact produces a real explosion.
 
