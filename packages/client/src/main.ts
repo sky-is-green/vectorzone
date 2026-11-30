@@ -145,9 +145,19 @@ let rubbleRev = -1;
 const chunkGroups = new Map<number, LineSegments2>();
 const fenceGroups = new Map<number, LineSegments2>();
 const fenceMat = makeLineMaterial(0x39ff6b, 1.2, { transparent: true, opacity: 0.6 });
-const lavaMat = makeLineMaterial(0xff4433, 2.2, { transparent: true, opacity: 0.75 });
+const lavaMat = makeLineMaterial(0xff3b2f, 3.6, { transparent: true, opacity: 0.8 });
+const lavaFillMat = new THREE.MeshBasicMaterial({
+  color: 0xff3b2f,
+  transparent: true,
+  opacity: 0.12,
+  side: THREE.DoubleSide,
+  depthWrite: false,
+  fog: false,
+});
 const lavaLines = makeFatLinesFromPositions(new Float32Array(6), lavaMat);
-scene.add(lavaLines);
+const lavaFill = new THREE.Mesh(new THREE.BufferGeometry(), lavaFillMat);
+lavaFill.frustumCulled = false;
+scene.add(lavaLines, lavaFill);
 let lavaKey = '';
 let emberAcc = 0;
 
@@ -816,6 +826,7 @@ function frame(now: number): void {
   if (key !== lavaKey) {
     lavaKey = key;
     const pos: number[] = [];
+    const fill: number[] = [];
     for (const pool of world.lavaPools) {
       const r = pool.markerRadius;
       for (let i = 0; i < 32; i++) {
@@ -825,12 +836,22 @@ function frame(now: number): void {
           pool.x + Math.sin(a) * r, 0.07, pool.z + Math.cos(a) * r,
           pool.x + Math.sin(b) * r, 0.07, pool.z + Math.cos(b) * r,
         );
+        fill.push(
+          pool.x, 0.03, pool.z,
+          pool.x + Math.sin(a) * r, 0.03, pool.z + Math.cos(a) * r,
+          pool.x + Math.sin(b) * r, 0.03, pool.z + Math.cos(b) * r,
+        );
       }
     }
     updateFatLinesFromArray(lavaLines, pos.length ? pos : new Float32Array(6));
     lavaLines.visible = world.lavaPools.length > 0;
+    lavaFill.geometry.dispose();
+    lavaFill.geometry = new THREE.BufferGeometry();
+    lavaFill.geometry.setAttribute('position', new THREE.Float32BufferAttribute(fill, 3));
+    lavaFill.visible = fill.length > 0;
   }
-  lavaMat.opacity = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(now / 180));
+  lavaMat.opacity = 0.65 + 0.35 * (0.5 + 0.5 * Math.sin(now / 180));
+  lavaFillMat.opacity = 0.1 + 0.06 * (0.5 + 0.5 * Math.sin(now / 180));
   emberAcc += dt;
   while (emberAcc > 0.12 && world.lavaPools.length) {
     emberAcc -= 0.12;
