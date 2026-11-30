@@ -78,7 +78,7 @@ tuning. A milestone with an un-run play-test is not fully done (BUILD.md §3).
 | F16 | 2026-11-27 | Lava markers | Incoming volcano ring disappeared at impact while the pool ring was too subtle; pool rings are now persistent flashing-red markers | Let volcanic bombs land; confirm the red marker remains and pulses for the full 40 s lava lifetime | **open — awaiting human session** |
 | F17 | 2026-11-30 | Missile lock HUD | One-shot lock alert expired after 4.2 s; now a persistent flashing indicator remains while any live missile targets the player and clears immediately when the last is destroyed | Acquire one and multiple locks; confirm the warning never fades while locked and disappears on destruction | **open — awaiting human session** |
 | F18 | 2026-11-30 | Tree collision | Fixed overhead canopy damage without contact, switched ramming to rotated-hull contact + falling chunks, and added missile/environment collision | Drive beneath a canopy without touching the trunk; ram a tree and watch pieces fall; fire missiles into trees/buildings and confirm detonation | **open — awaiting human session** |
-| F19 | 2026-11-30 | HP bars | Status squares showed block counts and ignored partial HP; replaced with continuous CORE/TRD/GUN/ENG HP bars and percentages | Take partial block damage; confirm each bar moves smoothly and low systems turn red | **open — awaiting human session** |
+| F19 | 2026-11-30 | HP bars | Status squares showed block counts and ignored partial HP; now HULL/CORE/TRD/GUN/ENG bars use actual block HP with percentages | Take direct shell damage; confirm HULL and any affected subsystem bars move immediately, with low systems turning red | **open — awaiting human session** |
 
 ## Rule
 

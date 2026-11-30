@@ -40,7 +40,7 @@ export interface HudState {
   secondsLeft: number;
   palette: Palette;
   alive: boolean;
-  status: { core: number; tread: number; gun: number; engine: number };
+  status: { hull: number; core: number; tread: number; gun: number; engine: number };
   killfeed: { text: string; born: number }[];
   hitFlash: { angle: number; born: number } | null;
   threatBearing: { angle: number; progress: number } | null;
@@ -341,14 +341,14 @@ export function createHud(): {
 
     // subsystem HP bars
     const rows: [string, number][] = [
-      ['CORE', s.status.core], ['TRD', s.status.tread],
+      ['HULL', s.status.hull], ['CORE', s.status.core], ['TRD', s.status.tread],
       ['GUN', s.status.gun], ['ENG', s.status.engine],
     ];
     const barX = 44;
     const barW = 78;
     ctx.font = '10px monospace';
     rows.forEach(([label, frac], i) => {
-      const y = h - 64 + i * 14;
+      const y = h - 78 + i * 14;
       ctx.fillStyle = hud + 'cc';
       ctx.fillText(label, 12, y + 4);
       ctx.fillStyle = hud + '22';
