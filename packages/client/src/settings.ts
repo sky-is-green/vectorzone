@@ -2,7 +2,9 @@
  * Settings (NEW-ERA A4): persisted to localStorage, applied live.
  * A small vector-styled DOM panel; the full settings page arrives in M8.
  */
-import { MAP_IDS, MAPS, type MapId } from '@vectorzone/sim';
+import { ABILITIES, ABILITY_IDS, MAP_IDS, MAPS, type AbilityId, type MapId } from '@vectorzone/sim';
+
+export type GameMode = 'solo' | 'tdm';
 
 export interface Settings {
   palette: number;
@@ -14,6 +16,9 @@ export interface Settings {
   fov: number;
   res: number;
   map: MapId;
+  mode: GameMode;
+  ability: AbilityId;
+  devMode: boolean;
   volMaster: number;
   volSfx: number;
 }
@@ -28,17 +33,27 @@ export const DEFAULT_SETTINGS: Settings = {
   fov: 60,
   res: 1,
   map: 'classic',
+  mode: 'solo',
+  ability: 'mines',
+  devMode: false,
   volMaster: 0.8,
   volSfx: 0.8,
 };
 
 const KEY = 'vectorzone-settings';
 
+export function normaliseSettings(raw: Partial<Settings> | null): Settings {
+  const s: Settings = { ...DEFAULT_SETTINGS, ...(raw ?? {}) };
+  if (!ABILITY_IDS.includes(s.ability)) s.ability = DEFAULT_SETTINGS.ability;
+  if (s.mode !== 'solo' && s.mode !== 'tdm') s.mode = 'solo';
+  return s;
+}
+
 export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return { ...DEFAULT_SETTINGS };
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<Settings>) };
+    return normaliseSettings(JSON.parse(raw) as Partial<Settings>);
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
@@ -172,6 +187,43 @@ export function buildPanel(
     commit();
   };
   row('map', map);
+
+  const mode = document.createElement('select');
+  {
+    const solo = document.createElement('option');
+    solo.value = 'solo';
+    solo.textContent = 'SOLO';
+    const tdm = document.createElement('option');
+    tdm.value = 'tdm';
+    tdm.textContent = 'TDM (LOCKED)';
+    tdm.disabled = true;
+    mode.append(solo, tdm);
+  }
+  mode.value = 'solo';
+  row('mode', mode);
+
+  const ability = document.createElement('select');
+  for (const a of ABILITIES) {
+    const o = document.createElement('option');
+    o.value = a.id;
+    o.textContent = a.label;
+    ability.append(o);
+  }
+  ability.value = s.ability;
+  ability.onchange = () => {
+    s.ability = ability.value as AbilityId;
+    commit();
+  };
+  row('loadout', ability);
+
+  const dev = document.createElement('input');
+  dev.type = 'checkbox';
+  dev.checked = s.devMode;
+  dev.onchange = () => {
+    s.devMode = dev.checked;
+    commit();
+  };
+  row('dev mode', dev);
 
   const vm = document.createElement('input');
   vm.type = 'range';

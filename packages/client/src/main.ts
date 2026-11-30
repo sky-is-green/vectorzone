@@ -39,6 +39,7 @@ import { ParticlePool } from './particles';
 import { createPost } from './post';
 import { buildChunkGeometry, buildRubbleGeometry, buildScenery } from './scenery';
 import { buildPanel, loadSettings, saveSettings, type Settings } from './settings';
+import { createStartMenu } from './menu';
 import { pulseProgress, radarBearing, radarViewHeading } from './radar';
 import { tankSystems } from './status';
 import { livingSpectators, nextSpectatorId, spectatorLabel } from './spectator';
@@ -341,8 +342,11 @@ const tint = {
 };
 const aa = new AmbientAa();
 
+let activeMap = settings.map;
+
 function applySettings(s: Settings): void {
-  if (s.map !== settings.map) {
+  if (s.map !== activeMap) {
+    activeMap = s.map;
     saveSettings(s);
     location.reload();
     return;
@@ -387,8 +391,15 @@ function applySettings(s: Settings): void {
   u.uSafe.value = s.safe ? 1 : 0;
   faceMat.visible = !s.wireframe;
   rubbleMat.visible = !s.wireframe;
+  stats.style.display = s.devMode ? '' : 'none';
+  debugAi = s.devMode;
 }
-document.body.append(buildPanel(settings, PALETTES.map((p) => p.label), applySettings));
+const optionsToggle = document.createElement('button');
+optionsToggle.id = 'options-toggle';
+optionsToggle.textContent = 'OPTIONS';
+const optionsPanel = buildPanel(settings, PALETTES.map((p) => p.label), applySettings);
+optionsToggle.onclick = () => optionsPanel.classList.toggle('open');
+document.body.append(optionsToggle, optionsPanel);
 applySettings(settings);
 
 // camera modes: periscope (rigid gun mount) / chase. C toggles.
@@ -509,6 +520,15 @@ let last = performance.now();
 let frames = 0;
 let fpsWindow = 0;
 let fps = 0;
+let gameStarted = false;
+
+const startMenu = createStartMenu(settings, saveSettings, () => {
+  gameStarted = true;
+  accumulator = 0;
+  last = performance.now();
+  startMenu.remove();
+});
+document.body.append(startMenu);
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
@@ -517,7 +537,7 @@ function frame(now: number): void {
   accumulator += dt;
   const cmd = readCommand();
   const evQueue: SimEvent[] = [];
-  if (world.phase !== 'over') {
+  if (gameStarted && world.phase !== 'over') {
     while (accumulator >= TICK_DT) {
       stepWorld(world, [cmd]);
       evQueue.push(...world.events);
@@ -562,7 +582,7 @@ function frame(now: number): void {
   scen.volcanoMat.color.setHex(
     vs === 'erupt' ? 0xff6b2b : vs === 'rumble' ? 0x8a4a20 : PALETTES[settings.palette % PALETTES.length].dim,
   );
-  if (world.phase === 'play') {
+  if (gameStarted && world.phase === 'play') {
     for (const event of aa.update(dt, Math.random, radarViewHeading(tank.heading, tank.turretYaw))) {
     if (event.kind === 'tracer') {
       smoke.spawn(
@@ -1190,7 +1210,7 @@ function frame(now: number): void {
     frames = 0;
     fpsWindow = 0;
   }
-  stats.textContent = `FPS ${fps} · calls ${renderer.info.render.calls} · tick ${world.tick} · v ${tank.speed.toFixed(1)} m/s · aa ${aa.activeCount} · ${chase ? 'chase' : 'scope'} [C]`;
+  stats.textContent = `FPS ${fps} · calls ${renderer.info.render.calls} · tick ${world.tick} · v ${tank.speed.toFixed(1)} m/s · aa ${aa.activeCount} · ${settings.mode}/${settings.ability} · ${chase ? 'chase' : 'scope'} [C]`;
 }
 requestAnimationFrame(frame);
 

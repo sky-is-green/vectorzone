@@ -1,3 +1,9 @@
+export {
+  ABILITY_IDS,
+  ABILITIES,
+  type AbilityId,
+  type AbilitySpec,
+} from './abilities';
 export { createRng, type Rng } from './rng';
 export {
   BLOCK_SIZE,
