@@ -16,7 +16,9 @@ import {
   updateFatLinesFromArray,
 } from './fatlines';
 import {
+  ABILITIES,
   BLOCK_SIZE,
+  createAbilityRuntime,
   createWorld,
   createTank,
   stepWorld,
@@ -25,8 +27,9 @@ import {
   turretForward,
   turretToWorld,
   fenceAlive,
+  abilityCooldownTicks,
   MATCH_TICKS,
-  MINE_COOLDOWN_TICKS,
+  PLAYABLE_ABILITY_IDS,
   SHELL_COOLDOWN,
   type SimEvent,
   type TankCommand,
@@ -179,6 +182,26 @@ lavaFill.frustumCulled = false;
 scene.add(lavaLines, lavaFill);
 let lavaKey = '';
 let emberAcc = 0;
+
+// caltrops: amber spike field, rebuilt only when the deployed set changes.
+const caltropMat = makeLineMaterial(0xffb84d, 2.0, { transparent: true, opacity: 0.85, fog: false });
+const caltropFillMat = new THREE.MeshBasicMaterial({
+  color: 0xffb84d,
+  transparent: true,
+  opacity: 0.08,
+  side: THREE.DoubleSide,
+  depthWrite: false,
+  fog: false,
+});
+const caltropLines = makeFatLinesFromPositions(new Float32Array(6), caltropMat);
+const caltropFill = new THREE.Mesh(new THREE.BufferGeometry(), caltropFillMat);
+caltropFill.frustumCulled = false;
+scene.add(caltropLines, caltropFill);
+let caltropKey = '';
+const caltropNoise = (n: number): number => {
+  const x = Math.sin(n * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+};
 
 // M8: screen shake + ion-storm aurora
 let shakeAmp = 0;
@@ -359,12 +382,22 @@ const tint = {
 const aa = new AmbientAa();
 
 let activeMap = settings.map;
+let activeAbility = settings.ability;
+let gameStarted = false;
 
 function applySettings(s: Settings): void {
   if (s.map !== activeMap) {
     activeMap = s.map;
     saveSettings(s);
     location.reload();
+    return;
+  }
+  if (s.ability !== activeAbility) {
+    activeAbility = s.ability;
+    if (!gameStarted && PLAYABLE_ABILITY_IDS.includes(s.ability)) {
+      world.abilities.set(0, createAbilityRuntime(s.ability));
+    }
+    saveSettings(s);
     return;
   }
   const P = PALETTES[s.palette % PALETTES.length];
@@ -536,9 +569,8 @@ let last = performance.now();
 let frames = 0;
 let fpsWindow = 0;
 let fps = 0;
-let gameStarted = false;
 
-const startMenu = createStartMenu(settings, saveSettings, () => {
+const startMenu = createStartMenu(settings, applySettings, () => {
   gameStarted = true;
   accumulator = 0;
   last = performance.now();
@@ -926,6 +958,55 @@ function frame(now: number): void {
       0.8, tint.hazard[0], tint.hazard[1], tint.hazard[2], 0.7,
     );
   }
+  // caltrop fields: amber hazard ring + scattered spikes, rebuilt only when the
+  // deployed set changes. Unlike lava, the visual is a flat, low spike carpet.
+  const calKey = world.caltrops.map((c) => `${c.id}:${c.x.toFixed(1)}:${c.z.toFixed(1)}`).join('|');
+  if (calKey !== caltropKey) {
+    caltropKey = calKey;
+    const pos: number[] = [];
+    const fill: number[] = [];
+    for (const f of world.caltrops) {
+      const r = f.radius;
+      // dashed boundary so the field reads as a deployed hazard, not lava
+      for (let i = 0; i < 16; i += 2) {
+        const a = (i / 16) * Math.PI * 2;
+        const b = ((i + 1) / 16) * Math.PI * 2;
+        pos.push(
+          f.x + Math.sin(a) * r, 0.09, f.z + Math.cos(a) * r,
+          f.x + Math.sin(b) * r, 0.09, f.z + Math.cos(b) * r,
+        );
+      }
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const b = ((i + 1) / 16) * Math.PI * 2;
+        fill.push(
+          f.x, 0.03, f.z,
+          f.x + Math.sin(a) * r, 0.03, f.z + Math.cos(a) * r,
+          f.x + Math.sin(b) * r, 0.03, f.z + Math.cos(b) * r,
+        );
+      }
+      for (let i = 0; i < 18; i++) {
+        const a = caltropNoise(f.id * 31 + i) * Math.PI * 2;
+        const rr = Math.sqrt(caltropNoise(f.id * 57 + i + 7)) * r * 0.82;
+        const sx = f.x + Math.sin(a) * rr;
+        const sz = f.z + Math.cos(a) * rr;
+        pos.push(
+          sx - 0.2, 0.11, sz, sx + 0.2, 0.11, sz,
+          sx, 0.11, sz - 0.2, sx, 0.11, sz + 0.2,
+          sx, 0.02, sz, sx, 0.48, sz,
+        );
+      }
+    }
+    updateFatLinesFromArray(caltropLines, pos.length ? pos : new Float32Array(6));
+    caltropLines.visible = world.caltrops.length > 0;
+    caltropFill.geometry.dispose();
+    caltropFill.geometry = new THREE.BufferGeometry();
+    caltropFill.geometry.setAttribute('position', new THREE.Float32BufferAttribute(fill, 3));
+    caltropFill.visible = fill.length > 0;
+  }
+  caltropMat.opacity = 0.8 + 0.2 * (0.5 + 0.5 * Math.sin(now / 220));
+  caltropFillMat.opacity = 0.04 + 0.03 * (0.5 + 0.5 * Math.sin(now / 220));
+
   // AI debug overlay: intent, LOS, aim cone (X toggles)
   debugLines.visible = debugAi;
   if (debugAi) {
@@ -1192,13 +1273,14 @@ function frame(now: number): void {
   }
   const scanner = world.structures.find((s) => s.kind === 'scan' && s.grid.cells.some((c) => c));
   const runtime = world.abilities.get(0);
-  const ability = runtime && runtime.id === 'mines'
+  const spec = runtime ? ABILITIES.find((a) => a.id === runtime.id) : undefined;
+  const ability = runtime && spec && PLAYABLE_ABILITY_IDS.includes(runtime.id)
     ? {
-        code: 'MINE',
+        code: spec.code,
         charges: runtime.charges,
         cooldownFrac: runtime.cooldownUntil <= world.tick
           ? 1
-          : 1 - (runtime.cooldownUntil - world.tick) / MINE_COOLDOWN_TICKS,
+          : 1 - (runtime.cooldownUntil - world.tick) / Math.max(1, abilityCooldownTicks(runtime.id)),
       }
     : null;
   hud.draw({
@@ -1252,6 +1334,7 @@ function frame(now: number): void {
     respawnReady: canSpectate && !tank.alive && world.respawnTick > 0 && world.tick >= world.respawnTick,
     ability,
     mineBlips: world.mines.filter((m) => m.owner === 0).map((m) => ({ x: m.x, z: m.z, armed: m.armed })),
+    caltropBlips: world.caltrops.filter((c) => c.owner === 0).map((c) => ({ x: c.x, z: c.z })),
     now,
   });
 

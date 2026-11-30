@@ -4,7 +4,7 @@ export const ABILITY_IDS = ['mines', 'scanner', 'shield', 'caltrops'] as const;
 export type AbilityId = (typeof ABILITY_IDS)[number];
 
 /** Abilities with an actual in-game deployment implementation. */
-export const PLAYABLE_ABILITY_IDS: AbilityId[] = ['mines'];
+export const PLAYABLE_ABILITY_IDS: AbilityId[] = ['mines', 'caltrops'];
 
 export interface AbilitySpec {
   id: AbilityId;
@@ -29,6 +29,15 @@ export interface Mine {
   armed: boolean;
 }
 
+export interface CaltropField {
+  id: number;
+  owner: number;
+  x: number;
+  z: number;
+  radius: number;
+  untilTick: number;
+}
+
 export const MINE_CHARGES = 3;
 export const MINE_COOLDOWN_TICKS = 90;
 export const MINE_ARM_TICKS = 60;
@@ -37,8 +46,27 @@ export const MINE_TRIGGER_RADIUS = 1.6;
 export const MINE_BLAST_RADIUS = 2.2;
 export const MINE_BLAST_DAMAGE = 3;
 
+export const CALTROPS_CHARGES = 2;
+export const CALTROPS_COOLDOWN_TICKS = 120;
+export const CALTROPS_RADIUS = 2.2;
+export const CALTROPS_LIFE_TICKS = 1800;
+export const CALTROPS_DAMAGE = 1;
+export const CALTROPS_SLOW = 0.97;
+
+export function abilityCharges(id: AbilityId): number {
+  if (id === 'mines') return MINE_CHARGES;
+  if (id === 'caltrops') return CALTROPS_CHARGES;
+  return 0;
+}
+
+export function abilityCooldownTicks(id: AbilityId): number {
+  if (id === 'mines') return MINE_COOLDOWN_TICKS;
+  if (id === 'caltrops') return CALTROPS_COOLDOWN_TICKS;
+  return 0;
+}
+
 export function createAbilityRuntime(id: AbilityId): AbilityRuntime {
-  return { id, charges: id === 'mines' ? MINE_CHARGES : 0, cooldownUntil: 0 };
+  return { id, charges: abilityCharges(id), cooldownUntil: 0 };
 }
 
 

@@ -38,6 +38,11 @@ import { BOMBER_PERIOD, SCORE_VALUES, stepDirector, type Bomber, type DefenseSho
 import { createVolcano, stepVolcano, type LavaPool, type Volcano } from './volcano';
 import {
   createAbilityRuntime,
+  CALTROPS_COOLDOWN_TICKS,
+  CALTROPS_DAMAGE,
+  CALTROPS_LIFE_TICKS,
+  CALTROPS_RADIUS,
+  CALTROPS_SLOW,
   MINE_ARM_TICKS,
   MINE_BLAST_DAMAGE,
   MINE_BLAST_RADIUS,
@@ -46,6 +51,7 @@ import {
   MINE_TRIGGER_RADIUS,
   type AbilityId,
   type AbilityRuntime,
+  type CaltropField,
   type Mine,
 } from './abilities';
 import { fenceAlive, fenceHitT, fencePush, type Fence } from './fence';
@@ -93,6 +99,7 @@ export interface World {
   missiles: Missile[];
   defenseShots: DefenseShot[];
   mines: Mine[];
+  caltrops: CaltropField[];
   abilities: Map<number, AbilityRuntime>;
   bomber: Bomber | null;
   telegraphs: Telegraph[];
@@ -145,6 +152,7 @@ export function createWorld(seed: number, map: MapId = 'classic', playerAbility:
     missiles: [],
     defenseShots: [],
     mines: [],
+    caltrops: [],
     abilities: new Map([[0, createAbilityRuntime(playerAbility)]]),
     bomber: null,
     telegraphs: [],
@@ -500,12 +508,13 @@ function deployMine(w: World, t: Tank): void {
 }
 
 /** Light AI tanks occasionally lay a mine while manoeuvring near a target. */
-function stepAiMines(w: World): void {
+function stepAiAbilities(w: World): void {
   if (w.tick % 60 !== 0) return;
   for (const t of w.tanks) {
     if (t.id === 0 || !t.alive) continue;
     const ability = w.abilities.get(t.id);
-    if (!ability || ability.id !== 'mines' || ability.charges <= 0 || w.tick < ability.cooldownUntil) continue;
+    if (!ability || ability.charges <= 0 || w.tick < ability.cooldownUntil) continue;
+    if (ability.id !== 'mines' && ability.id !== 'caltrops') continue;
     const brain = w.brains.get(t.id);
     if (!brain || brain.targetId === null) continue;
     if (brain.mode !== 'engage' && brain.mode !== 'reposition') continue;
@@ -514,8 +523,50 @@ function stepAiMines(w: World): void {
     const d = Math.hypot(target.x - t.x, target.z - t.z);
     if (d < 10 || d > 45) continue;
     if (w.rng.next() > 0.18) continue;
-    deployMine(w, t);
+    if (ability.id === 'caltrops') deployCaltrops(w, t);
+    else deployMine(w, t);
   }
+}
+
+function deployCaltrops(w: World, t: Tank): void {
+  const ability = w.abilities.get(t.id);
+  if (!ability || ability.id !== 'caltrops') return;
+  if (ability.charges <= 0 || w.tick < ability.cooldownUntil) return;
+  if (w.caltrops.length >= 10) return;
+  ability.charges--;
+  ability.cooldownUntil = w.tick + CALTROPS_COOLDOWN_TICKS;
+  const back = 4.2;
+  w.caltrops.push({
+    id: w.nextId++,
+    owner: t.id,
+    x: Math.max(-190, Math.min(190, t.x - Math.sin(t.heading) * back)),
+    z: Math.max(-190, Math.min(190, t.z - Math.cos(t.heading) * back)),
+    radius: CALTROPS_RADIUS,
+    untilTick: w.tick + CALTROPS_LIFE_TICKS,
+  });
+}
+
+/** Caltrops are indiscriminate: they slow every tank inside and chew treads. */
+function stepCaltrops(w: World, damaged: Damaged): void {
+  if (!w.caltrops.length) return;
+  const damageTick = w.tick % 30 === 0;
+  for (const f of w.caltrops) {
+    if (w.tick >= f.untilTick) continue;
+    for (const t of w.tanks) {
+      if (!t.alive || Math.hypot(t.x - f.x, t.z - f.z) > f.radius) continue;
+      t.speed *= CALTROPS_SLOW;
+      if (!damageTick) continue;
+      const treads: V3[] = [];
+      for (let z = 0; z < t.hull.size.z; z++)
+        for (let y = 0; y < t.hull.size.y; y++)
+          for (let x = 0; x < t.hull.size.x; x++)
+            if (getCell(t.hull, x, y, z)?.type === 'tread') treads.push([x, y, z]);
+      if (!treads.length) continue;
+      const c = treads[Math.floor(w.rng.next() * treads.length)];
+      damageCell(w, { g: t.hull, tank: t, part: 'hull' }, c, CALTROPS_DAMAGE, damaged, f.owner, 'caltrops');
+    }
+  }
+  w.caltrops = w.caltrops.filter((f) => w.tick < f.untilTick);
 }
 
 function stepMines(w: World): void {
@@ -577,7 +628,11 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     if (!t.alive) continue;
     const brain = w.brains.get(t.id);
     const cmd = i === 0 ? (commands[0] ?? neutralCommand()) : brain ? thinkBrain(w, brain, t) : neutralCommand();
-    if (cmd.deployPressed) deployMine(w, t);
+    if (cmd.deployPressed) {
+      const ability = w.abilities.get(t.id);
+      if (ability?.id === 'caltrops') deployCaltrops(w, t);
+      else deployMine(w, t);
+    }
     stepTank(t, cmd, TICK_DT, w.arenaHalf);
     t.cooldown = Math.max(0, t.cooldown - TICK_DT);
     if (cmd.fire && t.cooldown === 0 && anchorCells(t.turret, 'turret').length > 0) {
@@ -595,7 +650,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
   stepDirector(w);
   stepVolcano(w);
   stepSky(w);
-  stepAiMines(w);
+  stepAiAbilities(w);
   stepMines(w);
   // scan towers ping everyone onto every radar while they stand
   if (w.tick % 600 === 0) {
@@ -695,6 +750,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     }
     w.lavaPools = w.lavaPools.filter((p) => w.tick < p.untilTick);
   }
+  stepCaltrops(w, damaged);
   stepIntegrity(w, damaged);
   stepSelfDestruct(w, damaged);
   stepChunks(w);
@@ -748,6 +804,7 @@ export function hashWorld(w: World): string {
     `dfs${w.defenseShots.length}`,
     `bmb${w.bomber ? 1 : 0}`,
     `mine${w.mines.map((m) => `${m.id}:${m.x.toFixed(3)}:${m.z.toFixed(3)}:${m.armed ? 1 : 0}`).join(',')}`,
+    `cal${w.caltrops.map((c) => `${c.id}:${c.x.toFixed(3)}:${c.z.toFixed(3)}`).join(',')}`,
     `abil${[...w.abilities.entries()].sort((a, b) => a[0] - b[0]).map(([id, a]) => `${id}:${a.id}:${a.charges}:${a.cooldownUntil}`).join(',')}`,
     `tel${w.telegraphs.length}`,
     `vol${w.volcano.state}`,

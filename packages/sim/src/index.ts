@@ -9,11 +9,20 @@ export {
   MINE_TRIGGER_RADIUS,
   MINE_BLAST_RADIUS,
   MINE_BLAST_DAMAGE,
+  CALTROPS_CHARGES,
+  CALTROPS_COOLDOWN_TICKS,
+  CALTROPS_RADIUS,
+  CALTROPS_LIFE_TICKS,
+  CALTROPS_DAMAGE,
+  CALTROPS_SLOW,
+  abilityCharges,
+  abilityCooldownTicks,
   createAbilityRuntime,
   type AbilityId,
   type AbilitySpec,
   type AbilityRuntime,
   type Mine,
+  type CaltropField,
 } from './abilities';
 export { createRng, type Rng } from './rng';
 export {

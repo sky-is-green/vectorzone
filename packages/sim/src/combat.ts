@@ -41,7 +41,7 @@ export interface Blast {
   pos: V3;
   radius: number;
   damage: number;
-  source: 'ammo' | 'missile' | 'bomb' | 'volcano' | 'meteor' | 'selfDestruct' | 'mine';
+  source: 'ammo' | 'missile' | 'bomb' | 'volcano' | 'meteor' | 'selfDestruct' | 'mine' | 'caltrops';
   by?: number | null;
 }
 

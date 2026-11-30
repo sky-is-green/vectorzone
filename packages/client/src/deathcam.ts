@@ -16,7 +16,7 @@ export const DEATH_SOLO_FOCUS_MS = 2200;
 export interface DeathLabelInput {
   by: number | null;
   cause?: 'core' | 'selfDestruct';
-  source?: 'shell' | 'ammo' | 'missile' | 'bomb' | 'volcano' | 'meteor' | 'selfDestruct' | 'mine';
+  source?: 'shell' | 'ammo' | 'missile' | 'bomb' | 'volcano' | 'meteor' | 'selfDestruct' | 'mine' | 'caltrops';
   killerKind?: string;
 }
 
@@ -28,6 +28,7 @@ export function killedByLabel(input: DeathLabelInput): string {
   if (input.source === 'meteor') return 'METEOR';
   if (input.source === 'ammo') return 'AMMO EXPLOSION';
   if (input.source === 'mine') return 'MINE';
+  if (input.source === 'caltrops') return 'CALTROPS';
   if (input.by !== null) return input.killerKind === 'super' ? `SUPERTANK AI-${input.by}` : `AI-${input.by}`;
   return 'THE ZONE';
 }

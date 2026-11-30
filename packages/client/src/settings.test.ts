@@ -26,4 +26,9 @@ describe('settings migration', () => {
     const s = normaliseSettings({ ability: 'scanner' as never });
     expect(s.ability).toBe('mines');
   });
+
+  it('keeps the implemented caltrops loadout', () => {
+    const s = normaliseSettings({ ability: 'caltrops' });
+    expect(s.ability).toBe('caltrops');
+  });
 });

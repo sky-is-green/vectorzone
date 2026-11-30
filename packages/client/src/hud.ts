@@ -51,6 +51,7 @@ export interface HudState {
   respawnReady: boolean;
   ability: { code: string; charges: number; cooldownFrac: number } | null;
   mineBlips: { x: number; z: number; armed: boolean }[];
+  caltropBlips: { x: number; z: number }[];
   now: number;
 }
 
@@ -210,6 +211,13 @@ export function createHud(): {
         const p = place(m.x, m.z);
         ctx.fillStyle = m.armed ? hud : hud + '55';
         ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+      }
+
+      // Own caltrop fields: hollow amber squares, distinct from mines.
+      for (const c of s.caltropBlips) {
+        const p = place(c.x, c.z);
+        ctx.strokeStyle = '#ffb84d';
+        ctx.strokeRect(p.x - 2, p.y - 2, 4, 4);
       }
 
       // Missiles: orange arrows; player-targeted locks pulse larger.

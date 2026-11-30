@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ABILITIES,
   ABILITY_IDS,
+  CALTROPS_CHARGES,
   MINE_CHARGES,
   PLAYABLE_ABILITY_IDS,
   createAbilityRuntime,
@@ -18,13 +19,13 @@ describe('approved grounded abilities', () => {
   });
 
   it('marks only implemented abilities as playable', () => {
-    expect(PLAYABLE_ABILITY_IDS).toEqual(['mines']);
+    expect(PLAYABLE_ABILITY_IDS).toEqual(['mines', 'caltrops']);
   });
 
-  it('gives mines charges and unimplemented abilities none', () => {
+  it('gives implemented abilities charges and unimplemented abilities none', () => {
     expect(createAbilityRuntime('mines').charges).toBe(MINE_CHARGES);
+    expect(createAbilityRuntime('caltrops').charges).toBe(CALTROPS_CHARGES);
     expect(createAbilityRuntime('scanner').charges).toBe(0);
     expect(createAbilityRuntime('shield').charges).toBe(0);
-    expect(createAbilityRuntime('caltrops').charges).toBe(0);
   });
 });
