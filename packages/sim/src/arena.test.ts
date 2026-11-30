@@ -20,9 +20,18 @@ describe('arena solids (all destructible, user direction 2026-11-25)', () => {
     }
   });
 
-  it('tree grids use distinct silhouettes', () => {
-    expect(solidGrid('tree').size.y).toBe(10);
-    expect(solidGrid('pine').size.y).toBe(9);
+  it('tree grids are larger than tanks with thick trunks', () => {
+    const tree = solidGrid('tree');
+    const pine = solidGrid('pine');
+    expect(tree.size).toMatchObject({ x: 11, y: 18, z: 11 });
+    expect(pine.size).toMatchObject({ x: 11, y: 24, z: 11 });
+    for (const g of [tree, pine]) {
+      for (let z = 3; z <= 7; z++) {
+        for (let x = 3; x <= 7; x++) expect(g.cells[x + z * g.size.x * g.size.y]).toBeTruthy();
+      }
+    }
+    expect(tree.cells.filter((c) => c).length).toBeGreaterThan(250);
+    expect(pine.cells.filter((c) => c).length).toBeGreaterThan(300);
   });
 
   it('a tank plows through a classic tree, smashing it', () => {
