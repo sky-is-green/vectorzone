@@ -30,3 +30,5 @@
 - Missile test: missile impacts a tree and reduces its cells.
 - Browser: under-canopy drive changed 1894 → 1894; ram produced chunks and
   cleared tree; missile impacted environment. Zero console errors.
+- Live deployment `2d81aee` served `index-B7csvy9e.js` with 13 pines and zero
+  console errors.
