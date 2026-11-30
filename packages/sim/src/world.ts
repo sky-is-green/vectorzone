@@ -47,6 +47,7 @@ import {
   CALTROPS_LIFE_TICKS,
   CALTROPS_RADIUS,
   CALTROPS_SLOW,
+  SCANNER_LIFE_TICKS,
   MINE_ARM_TICKS,
   MINE_BLAST_DAMAGE,
   MINE_BLAST_RADIUS,
@@ -514,14 +515,14 @@ function deployMine(w: World, t: Tank): void {
   });
 }
 
-/** Light AI tanks occasionally lay a mine while manoeuvring near a target. */
+/** AI tanks occasionally use their equipped ground ability near a target. */
 function stepAiAbilities(w: World): void {
   if (w.tick % 60 !== 0) return;
   for (const t of w.tanks) {
     if (t.id === 0 || !t.alive) continue;
     const ability = w.abilities.get(t.id);
     if (!ability || ability.charges <= 0 || w.tick < ability.cooldownUntil) continue;
-    if (ability.id !== 'mines' && ability.id !== 'caltrops') continue;
+    if (ability.id !== 'mines' && ability.id !== 'caltrops' && ability.id !== 'scanner') continue;
     const brain = w.brains.get(t.id);
     if (!brain || brain.targetId === null) continue;
     if (brain.mode !== 'engage' && brain.mode !== 'reposition') continue;
@@ -531,6 +532,7 @@ function stepAiAbilities(w: World): void {
     if (d < 10 || d > 45) continue;
     if (w.rng.next() > 0.18) continue;
     if (ability.id === 'caltrops') deployCaltrops(w, t);
+    else if (ability.id === 'scanner') deployScanner(w, t);
     else deployMine(w, t);
   }
 }
@@ -551,6 +553,26 @@ function deployCaltrops(w: World, t: Tank): void {
     radius: CALTROPS_RADIUS,
     untilTick: w.tick + CALTROPS_LIFE_TICKS,
   });
+}
+
+function deployScanner(w: World, t: Tank): void {
+  const ability = w.abilities.get(t.id);
+  if (!ability || ability.id !== 'scanner') return;
+  if (ability.charges <= 0 || w.tick < ability.cooldownUntil) return;
+  const live = w.structures.filter(
+    (s) => s.kind === 'beacon' && s.owner === t.id && s.grid.cells.some(Boolean),
+  ).length;
+  if (live >= 2) return;
+  ability.charges--;
+  ability.cooldownUntil = w.tick;
+  const back = 4.2;
+  const x = Math.max(-190, Math.min(190, t.x - Math.sin(t.heading) * back));
+  const z = Math.max(-190, Math.min(190, t.z - Math.cos(t.heading) * back));
+  const beacon = makeStructure(w.nextId++, 'beacon', x, z, t.id);
+  beacon.untilTick = w.tick + SCANNER_LIFE_TICKS;
+  w.structures.push(beacon);
+  // immediate local ping for HUD feedback; the periodic scan is in awareness
+  w.events.push({ kind: 'scanPing', owner: t.id, pos: [x, 0.5, z] });
 }
 
 /** Caltrops are indiscriminate: they slow every tank inside and chew treads. */
@@ -640,6 +662,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     if (cmd.deployPressed) {
       const ability = w.abilities.get(t.id);
       if (ability?.id === 'caltrops') deployCaltrops(w, t);
+      else if (ability?.id === 'scanner') deployScanner(w, t);
       else deployMine(w, t);
     }
     stepTank(t, cmd, TICK_DT, w.arenaHalf);
@@ -666,7 +689,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
   if (w.tick % 600 === 0) {
     for (const s of w.structures) {
       if (s.kind === 'scan' && s.grid.cells.some((c) => c)) {
-        w.events.push({ kind: 'scanPing' });
+        w.events.push({ kind: 'scanPing', pos: [s.x, 0.5, s.z] });
         break;
       }
     }

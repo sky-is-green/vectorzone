@@ -67,7 +67,7 @@ export type SimEvent =
   | { kind: 'tankKilled'; id: number; pos: V3; by: number | null; cause?: 'core' | 'selfDestruct'; source?: 'shell' | Blast['source'] }
   | { kind: 'selfDestructArmed'; id: number; pos: V3; seconds: number }
   | { kind: 'kill'; id: number; what: 'missile' | 'bomber'; by: number | null }
-  | { kind: 'scanPing' }
+  | { kind: 'scanPing'; owner?: number; pos?: V3 }
   | { kind: 'bomberInbound'; pos: V3 }
   | { kind: 'superSpawn'; pos: V3 }
   | { kind: 'volcanoRumble' }

@@ -31,11 +31,11 @@
 - The mine body is rebuilt once and repositioned each frame; removed mines
   dispose their geometry.
 
-## Locked abilities
+## Locked abilities (at this milestone)
 
-Scanner Beacon, Shield Emitter, and Caltrops remain visible in the menu but are
-disabled (`·LOCK`) and cannot be selected or persisted. This prevents a stored
-choice that silently does nothing in-match.
+At the time Mine Layer shipped, Scanner Beacon, Shield Emitter, and Caltrops
+were visible in the menu but disabled (`·LOCK`) and could not be selected. They
+were unlocked in later ability passes.
 
 ## Verification
 

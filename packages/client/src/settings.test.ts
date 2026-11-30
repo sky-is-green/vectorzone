@@ -23,12 +23,12 @@ describe('settings migration', () => {
   });
 
   it('falls back to a playable ability when stored choice is not implemented', () => {
-    const s = normaliseSettings({ ability: 'scanner' as never });
+    const s = normaliseSettings({ ability: 'shield' as never });
     expect(s.ability).toBe('mines');
   });
 
-  it('keeps the implemented caltrops loadout', () => {
-    const s = normaliseSettings({ ability: 'caltrops' });
-    expect(s.ability).toBe('caltrops');
+  it('keeps implemented caltrops and scanner loadouts', () => {
+    expect(normaliseSettings({ ability: 'caltrops' }).ability).toBe('caltrops');
+    expect(normaliseSettings({ ability: 'scanner' }).ability).toBe('scanner');
   });
 });

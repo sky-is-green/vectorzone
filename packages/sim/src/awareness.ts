@@ -6,6 +6,7 @@
  */
 import { raycastGrid, type V3 } from './raycast';
 import { worldToHull, worldToTurret, type Tank } from './tank';
+import { SCANNER_PING_TICKS, SCANNER_RADIUS } from './abilities';
 import type { World } from './world';
 
 export const PROXIMITY = 30;
@@ -119,6 +120,14 @@ function refresh(w: World, observer: Tank, t: Tank, source: ContactSource): void
 }
 
 export function stepAwareness(w: World): void {
+  // deployed scanner beacons expire by clearing their grid; the structure
+  // record stays so the client can rebuild its body as empty.
+  for (const s of w.structures) {
+    if (s.kind !== 'beacon' || s.untilTick === undefined || w.tick < s.untilTick) continue;
+    if (!s.grid.cells.some(Boolean)) continue;
+    s.grid.cells.fill(null);
+    s.grid.rev++;
+  }
   for (const [targetId, attackers] of w.incomingFire) {
     for (const [attackerId, tick] of attackers) {
       if (w.tick - tick > GUNFIRE_TICKS) attackers.delete(attackerId);
@@ -169,12 +178,28 @@ export function stepAwareness(w: World): void {
           recordIncomingFire(w, o.id, shooter.id);
         }
       }
-    } else if (ev.kind === 'scanPing') {
+    } else if (ev.kind === 'scanPing' && ev.owner === undefined) {
       for (const o of observers) {
         for (const t of w.tanks) {
           if (t.id !== o.id && targetable(w, t)) refresh(w, o, t, 'ping');
         }
       }
+    }
+  }
+
+  // Deployed scanner beacons reveal only to their owner, even through cover.
+  if (w.tick % SCANNER_PING_TICKS === 0) {
+    for (const b of w.structures) {
+      if (b.kind !== 'beacon' || b.owner === undefined || !b.grid.cells.some(Boolean)) continue;
+      const owner = w.tanks.find((t) => t.id === b.owner && t.alive);
+      if (!owner) continue;
+      for (const t of w.tanks) {
+        if (t.id === owner.id || !targetable(w, t)) continue;
+        if (Math.hypot(t.x - b.x, t.z - b.z) <= SCANNER_RADIUS) {
+          refresh(w, owner, t, 'ping');
+        }
+      }
+      w.events.push({ kind: 'scanPing', owner: b.owner, pos: [b.x, 0.5, b.z] });
     }
   }
 }

@@ -131,7 +131,7 @@ function spawnTank(w: World, kind: AiKind): void {
   t.spawnTick = w.tick;
   w.tanks.push(t);
   w.brains.set(t.id, createBrain(kind));
-  if (kind === 'slow') w.abilities.set(t.id, createAbilityRuntime('mines'));
+  if (kind === 'slow') w.abilities.set(t.id, createAbilityRuntime(t.id % 2 === 1 ? 'scanner' : 'mines'));
   else if (kind === 'super') w.abilities.set(t.id, createAbilityRuntime('caltrops'));
   if (kind === 'super') {
     w.events.push({ kind: 'superSpawn', pos: [p.x, 1, p.z] });

@@ -6,6 +6,8 @@ import {
   MINE_CHARGES,
   MINE_LIFE_TICKS,
   MINE_COOLDOWN_TICKS,
+  SCANNER_CHARGES,
+  createAbilityRuntime,
 } from './abilities';
 
 function quietWorld() {
@@ -86,7 +88,7 @@ describe('mine layer', () => {
     expect(w.mines).toHaveLength(0);
   });
 
-  it('gives light AI tanks their own mine charges', () => {
+  it('gives light AI tanks a playable ability loadout', () => {
     const w = createWorld(11);
     w.nextSpawnTick = 1;
     w.nextSuperTick = 1e9;
@@ -96,8 +98,9 @@ describe('mine layer', () => {
     const lights = w.tanks.filter((t) => t.id !== 0 && w.brains.get(t.id)?.kind === 'slow');
     expect(lights.length).toBeGreaterThan(0);
     for (const t of lights) {
-      expect(w.abilities.get(t.id)?.id).toBe('mines');
-      expect(w.abilities.get(t.id)?.charges).toBe(MINE_CHARGES);
+      const ability = w.abilities.get(t.id);
+      expect(['mines', 'scanner']).toContain(ability?.id);
+      expect(ability?.charges).toBe(ability?.id === 'scanner' ? SCANNER_CHARGES : MINE_CHARGES);
     }
   });
 
@@ -107,6 +110,7 @@ describe('mine layer', () => {
     stepWorld(w, [neutralCommand()]);
     const ai = w.tanks.find((t) => t.id !== 0)!;
     const brain = w.brains.get(ai.id)!;
+    w.abilities.set(ai.id, createAbilityRuntime('mines'));
     w.nextSpawnTick = 1e9;
     w.tanks[0].x = ai.x;
     w.tanks[0].z = ai.z + 20;

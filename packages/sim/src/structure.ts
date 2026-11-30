@@ -7,7 +7,7 @@ import { getCell, parseLayout, setCell, type BlockGrid } from './grid';
 import { SOLID_PLACEMENTS, solidGrid, type SolidKind } from './arena';
 import type { V3 } from './raycast';
 
-export type StructureKind = 'wall' | 'bunker' | 'tower' | 'depot' | 'rocks' | 'scan' | 'pylon' | SolidKind;
+export type StructureKind = 'wall' | 'bunker' | 'tower' | 'depot' | 'rocks' | 'scan' | 'beacon' | 'pylon' | SolidKind;
 
 export interface Structure {
   id: number;
@@ -15,6 +15,10 @@ export interface Structure {
   grid: BlockGrid;
   x: number;
   z: number;
+  /** Deployed ability owner, when applicable. */
+  owner?: number;
+  /** Tick at which a deployed structure is removed. */
+  untilTick?: number;
 }
 
 const WALL: string[][] = [
@@ -71,6 +75,16 @@ const PYLON: string[][] = [
   ['G'],
 ];
 
+/** Deployed scanner beacon: a compact destructible mast, not the map tower. */
+const BEACON: string[][] = [
+  ['SSS', 'SSS', 'SSS'],
+  ['.S.', 'SSS', '.S.'],
+  ['...', '.S.', '...'],
+  ['...', '.S.', '...'],
+  ['...', '.S.', '...'],
+  ['...', '.G.', '...'],
+];
+
 export function structureGrid(kind: StructureKind): BlockGrid {
   switch (kind) {
     case 'wall': return parseLayout(WALL);
@@ -79,13 +93,20 @@ export function structureGrid(kind: StructureKind): BlockGrid {
     case 'depot': return parseLayout(DEPOT);
     case 'rocks': return parseLayout(ROCKS);
     case 'scan': return parseLayout(SCAN);
+    case 'beacon': return parseLayout(BEACON);
     case 'pylon': return parseLayout(PYLON);
     case 'pine': return solidGrid('pine');
   }
 }
 
-export function makeStructure(id: number, kind: StructureKind, x: number, z: number): Structure {
-  return { id, kind, grid: structureGrid(kind), x, z };
+export function makeStructure(
+  id: number,
+  kind: StructureKind,
+  x: number,
+  z: number,
+  owner?: number,
+): Structure {
+  return { id, kind, grid: structureGrid(kind), x, z, owner };
 }
 
 /** Classic additions for M3: cover that erodes, a depot that chains. */

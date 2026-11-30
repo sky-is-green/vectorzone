@@ -131,7 +131,7 @@ scene.add(hull.group);
 let rebuilds = 0;
 const structureBodies = new Map<number, Body>();
 const structureMat = (kind: string): LineMaterial =>
-  kind === 'depot' ? depotEdgeMat : kind === 'scan' ? scanEdgeMat : objectEdgeMat;
+  kind === 'depot' ? depotEdgeMat : kind === 'scan' || kind === 'beacon' ? scanEdgeMat : objectEdgeMat;
 for (const s of world.structures) {
   const b = makeBody(s.grid, structureMat(s.kind));
   b.group.position.set(s.x, 0, s.z);
@@ -234,7 +234,7 @@ scene.add(trajLines);
 
 const hud = createHud();
 let lastBombBlip = -1e9;
-let lastScanPing = -1e9;
+const scanPulses: { x: number; z: number; born: number }[] = [];
 let matchReported = false;
 const killfeed: { text: string; born: number }[] = [];
 let hitFlash: { angle: number; born: number } | null = null;
@@ -1041,8 +1041,12 @@ function frame(now: number): void {
     else if (ev.kind === 'matchEnd') hud.alert('MATCH COMPLETE');
     else if (ev.kind === 'kill' && ev.what === 'bomber') hud.alert('BOMBER DOWN');
     else if (ev.kind === 'scanPing') {
-      lastScanPing = now;
-      hud.alert('SCAN PING');
+      if (ev.owner === undefined) {
+        hud.alert('SCAN PING');
+        if (ev.pos) scanPulses.push({ x: ev.pos[0], z: ev.pos[2], born: now });
+      } else if (ev.owner === 0 && ev.pos) {
+        scanPulses.push({ x: ev.pos[0], z: ev.pos[2], born: now });
+      }
     }
     else if (ev.kind === 'ionStorm') hud.alert('ION STORM — RADAR DOWN');
     else if (ev.kind === 'meteorInbound') hud.alert('METEOR INBOUND');
@@ -1269,7 +1273,13 @@ function frame(now: number): void {
     const b = world.brains.get(t.id);
     if (b?.kind === 'super') superIds.add(t.id);
   }
-  const scanner = world.structures.find((s) => s.kind === 'scan' && s.grid.cells.some((c) => c));
+  const scanners = world.structures
+    .filter((s) => (s.kind === 'scan' || (s.kind === 'beacon' && s.owner === 0)) && s.grid.cells.some((c) => c))
+    .map((s) => ({ x: s.x, z: s.z }));
+  while (scanPulses.length && now - scanPulses[0].born >= 1200) scanPulses.shift();
+  const scanRings = scanPulses
+    .map((p) => ({ x: p.x, z: p.z, progress: pulseProgress(now, p.born) }))
+    .filter((p): p is { x: number; z: number; progress: number } => p.progress !== null);
   const runtime = world.abilities.get(0);
   const spec = runtime ? ABILITIES.find((a) => a.id === runtime.id) : undefined;
   const ability = runtime && spec && PLAYABLE_ABILITY_IDS.includes(runtime.id)
@@ -1300,8 +1310,8 @@ function frame(now: number): void {
       mode: m.mode,
     })),
     missileLocks: world.missiles.filter((m) => m.alive && m.targetId === 0).length,
-    scanner: scanner ? { x: scanner.x, z: scanner.z } : null,
-    scanPulse: pulseProgress(now, lastScanPing),
+    scanners,
+    scanPulses: scanRings,
     bomber: world.bomber ? {
       x: world.bomber.pos[0],
       z: world.bomber.pos[2],

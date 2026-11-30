@@ -28,8 +28,8 @@ export interface HudState {
   tankTurrets: Map<number, number>;
   missiles: HudMissile[];
   missileLocks: number;
-  scanner: { x: number; z: number } | null;
-  scanPulse: number | null; // 0..1 progress, null when inactive
+  scanners: { x: number; z: number }[];
+  scanPulses: { x: number; z: number; progress: number }[];
   bomber: { x: number; z: number; heading: number } | null;
   bomberBlip: boolean;
   superIds: Set<number>;
@@ -179,10 +179,10 @@ export function createHud(): {
         }
       }
 
-      // Scanner objective: blue diamond, always legible while it stands.
-      if (s.scanner) {
-        const p = place(s.scanner.x, s.scanner.z);
-        ctx.fillStyle = '#35e0ff';
+      // Scanner markers: map scanner and the player's deployed beacons.
+      ctx.fillStyle = '#35e0ff';
+      for (const sc of s.scanners) {
+        const p = place(sc.x, sc.z);
         ctx.beginPath();
         ctx.moveTo(p.x, p.y - 4);
         ctx.lineTo(p.x + 4, p.y);
@@ -190,20 +190,22 @@ export function createHud(): {
         ctx.lineTo(p.x - 4, p.y);
         ctx.closePath();
         ctx.fill();
-        if (s.scanPulse !== null) {
-          const progress = Math.max(0, Math.min(1, s.scanPulse));
-          const radius = 4 + progress * 22;
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(cx, cy, RADAR_R, 0, Math.PI * 2);
-          ctx.clip();
+      }
+      if (s.scanPulses.length) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, RADAR_R, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.lineWidth = 1.5;
+        for (const pulse of s.scanPulses) {
+          const p = place(pulse.x, pulse.z);
+          const progress = Math.max(0, Math.min(1, pulse.progress));
           ctx.strokeStyle = `rgba(53,224,255,${(1 - progress).toFixed(3)})`;
-          ctx.lineWidth = 1.5;
           ctx.beginPath();
-          ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+          ctx.arc(p.x, p.y, 4 + progress * 22, 0, Math.PI * 2);
           ctx.stroke();
-          ctx.restore();
         }
+        ctx.restore();
       }
 
       // Own mines: small squares so they never read as tank contacts.

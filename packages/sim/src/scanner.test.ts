@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { createWorld, stepWorld } from './world';
+import { createTank, neutralCommand } from './tank';
+import { makeStructure } from './structure';
+import {
+  SCANNER_CHARGES,
+  SCANNER_LIFE_TICKS,
+  createAbilityRuntime,
+} from './abilities';
+
+function quietWorld() {
+  const w = createWorld(21, 'classic', 'scanner');
+  w.nextSpawnTick = 1e9;
+  w.nextSuperTick = 1e9;
+  w.nextMissileTick = 1e9;
+  w.nextBomberTick = 1e9;
+  return w;
+}
+
+function deploy(w: ReturnType<typeof createWorld>): void {
+  const cmd = neutralCommand();
+  cmd.deployPressed = true;
+  stepWorld(w, [cmd]);
+}
+
+describe('scanner beacon', () => {
+  it('deploys a destructible beacon behind the tank and spends its charge', () => {
+    const w = quietWorld();
+    const t = w.tanks[0];
+    t.x = 0;
+    t.z = 0;
+    t.heading = 0;
+    deploy(w);
+    const beacon = w.structures.find((s) => s.kind === 'beacon');
+    expect(beacon).toBeTruthy();
+    expect(beacon!.owner).toBe(0);
+    expect(beacon!.x).toBeCloseTo(0);
+    expect(beacon!.z).toBeCloseTo(-4.2);
+    expect(beacon!.grid.cells.some((c) => c)).toBe(true);
+    expect(beacon!.untilTick).toBe(w.tick + SCANNER_LIFE_TICKS);
+    expect(w.abilities.get(0)!.charges).toBe(SCANNER_CHARGES - 1);
+  });
+
+  it('reveals a hidden enemy in radius to its owner on the ping tick', () => {
+    const w = quietWorld();
+    deploy(w);
+    // Tower blocks line of sight between the player and the enemy.
+    w.structures.push(makeStructure(500, 'tower', 0, 20));
+    const enemy = createTank(1, 0, 35, 0);
+    enemy.spawnTick = w.tick - 300;
+    w.tanks.push(enemy);
+
+    for (let i = 0; i < 118; i++) stepWorld(w, [neutralCommand()]);
+    expect(w.awareness.get(0)?.has(1) ?? false).toBe(false);
+
+    stepWorld(w, [neutralCommand()]); // tick 120: beacon ping
+    expect(w.events.some((e) => e.kind === 'scanPing' && e.owner === 0)).toBe(true);
+    expect(w.awareness.get(0)?.has(1)).toBe(true);
+  });
+
+  it('does not reveal beyond its radius', () => {
+    const w = quietWorld();
+    deploy(w);
+    w.structures.push(makeStructure(501, 'tower', 0, 20));
+    const enemy = createTank(1, 0, 60, 0); // 64.2 m from the beacon
+    enemy.spawnTick = w.tick - 300;
+    w.tanks.push(enemy);
+    for (let i = 0; i < 120; i++) stepWorld(w, [neutralCommand()]);
+    expect(w.awareness.get(0)?.has(1) ?? false).toBe(false);
+  });
+
+  it('expires by clearing its grid', () => {
+    const w = quietWorld();
+    deploy(w);
+    const beacon = w.structures.find((s) => s.kind === 'beacon')!;
+    for (let i = 0; i < SCANNER_LIFE_TICKS + 2; i++) stepWorld(w, [neutralCommand()]);
+    expect(beacon.grid.cells.some((c) => c)).toBe(false);
+  });
+
+  it('lets an engaged AI tank deploy a scanner without player input', () => {
+    const w = quietWorld();
+    w.nextSpawnTick = 1;
+    stepWorld(w, [neutralCommand()]);
+    const ai = w.tanks.find((t) => t.id !== 0)!;
+    const brain = w.brains.get(ai.id)!;
+    w.abilities.set(ai.id, createAbilityRuntime('scanner'));
+    w.nextSpawnTick = 1e9;
+    w.tanks[0].x = ai.x;
+    w.tanks[0].z = ai.z + 20;
+    brain.mode = 'engage';
+    brain.targetId = 0;
+    ai.cooldown = 1e9;
+    let deployed = false;
+    for (let i = 0; i < 1800 && !deployed; i++) {
+      stepWorld(w, [neutralCommand()]);
+      deployed = w.structures.some((s) => s.kind === 'beacon' && s.owner === ai.id);
+    }
+    expect(deployed).toBe(true);
+  });
+});
