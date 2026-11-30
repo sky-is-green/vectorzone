@@ -26,8 +26,8 @@ describe('arena solids (all destructible, user direction 2026-11-25)', () => {
     expect(tree.size).toMatchObject({ x: 17, y: 30, z: 17 });
     expect(pine.size).toMatchObject({ x: 17, y: 40, z: 17 });
     for (const g of [tree, pine]) {
-      for (let z = 5; z <= 10; z++) {
-        for (let x = 5; x <= 10; x++) expect(g.cells[x + z * g.size.x * g.size.y]).toBeTruthy();
+      for (let z = 6; z <= 10; z++) {
+        for (let x = 6; x <= 10; x++) expect(g.cells[x + z * g.size.x * g.size.y]).toBeTruthy();
       }
     }
     expect(tree.cells.filter((c) => c).length).toBeGreaterThan(1000);

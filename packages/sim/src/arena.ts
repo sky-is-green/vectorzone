@@ -14,7 +14,7 @@ export interface SolidPlacement {
 }
 
 const SIZE = 17;
-const TRUNK = 6;
+const TRUNK = 5;
 
 function fillDisc(g: BlockGrid, y: number, radius: number): void {
   const c = (SIZE - 1) / 2;
