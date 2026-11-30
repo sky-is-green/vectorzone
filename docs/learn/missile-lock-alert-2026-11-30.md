@@ -21,3 +21,6 @@ removed it after 4.2 s even while the missile remained alive.
 - Browser: injected lock produced a visible flashing box; it remained for more
   than 4.2 s and disappeared immediately when the missile was removed.
 - Zero console errors. Full gate: 182 tests; 158.8 KB gzipped.
+- Live deployment `faae0e0` built successfully; cache-busted URL served
+  `index-B5dwXEOZ.js`. The lock indicator was present after 4.6 s with the
+  missile alive and cleared to zero pixels after destruction.
