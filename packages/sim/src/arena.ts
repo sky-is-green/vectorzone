@@ -13,8 +13,8 @@ export interface SolidPlacement {
   z: number;
 }
 
-const SIZE = 11;
-const TRUNK = 5;
+const SIZE = 17;
+const TRUNK = 6;
 
 function fillDisc(g: BlockGrid, y: number, radius: number): void {
   const c = (SIZE - 1) / 2;
@@ -27,33 +27,33 @@ function fillDisc(g: BlockGrid, y: number, radius: number): void {
   }
 }
 
-/** Broadleaf: 1.5 m trunk, wide layered crown, ~5.4 m tall. */
+/** Broadleaf: 2.1 m trunk, wide layered crown, ~9 m tall. */
 function treeGrid(): BlockGrid {
-  const g = createGrid({ x: SIZE, y: 18, z: SIZE });
-  const lo = (SIZE - TRUNK) / 2;
+  const g = createGrid({ x: SIZE, y: 30, z: SIZE });
+  const lo = Math.floor((SIZE - TRUNK) / 2);
   for (let z = lo; z < lo + TRUNK; z++) {
     for (let x = lo; x < lo + TRUNK; x++) {
-      for (let y = 0; y <= 11; y++) setCell(g, x, y, z, { type: 'hull', hp: BLOCK_HP.hull });
+      for (let y = 0; y <= 18; y++) setCell(g, x, y, z, { type: 'hull', hp: BLOCK_HP.hull });
     }
   }
-  const crown = [5, 5, 5, 5, 4, 4, 3, 3, 2, 1];
-  crown.forEach((r, i) => fillDisc(g, 8 + i, r));
+  const crown = [8, 8, 8, 8, 7, 7, 6, 6, 5, 4, 3, 2, 1, 1];
+  crown.forEach((r, i) => fillDisc(g, 16 + i, r));
   g.rev = 1;
   return g;
 }
 
-/** Pine: 1.5 m trunk with a tall tapered conifer crown, ~7.2 m tall. */
+/** Pine: 2.1 m trunk with a tall tapered conifer crown, ~12 m tall. */
 function pineGrid(): BlockGrid {
-  const g = createGrid({ x: SIZE, y: 24, z: SIZE });
-  const lo = (SIZE - TRUNK) / 2;
+  const g = createGrid({ x: SIZE, y: 40, z: SIZE });
+  const lo = Math.floor((SIZE - TRUNK) / 2);
   for (let z = lo; z < lo + TRUNK; z++) {
     for (let x = lo; x < lo + TRUNK; x++) {
-      for (let y = 0; y <= 10; y++) setCell(g, x, y, z, { type: 'hull', hp: BLOCK_HP.hull });
+      for (let y = 0; y <= 18; y++) setCell(g, x, y, z, { type: 'hull', hp: BLOCK_HP.hull });
     }
   }
-  for (let y = 7; y < 24; y++) {
-    const t = (y - 7) / 16;
-    fillDisc(g, y, Math.max(1, Math.round(5 * (1 - t))));
+  for (let y = 14; y < 40; y++) {
+    const t = (y - 14) / 25;
+    fillDisc(g, y, Math.max(1, Math.round(8 * (1 - t))));
   }
   g.rev = 1;
   return g;

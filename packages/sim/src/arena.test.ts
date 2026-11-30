@@ -23,15 +23,15 @@ describe('arena solids (all destructible, user direction 2026-11-25)', () => {
   it('tree grids are larger than tanks with thick trunks', () => {
     const tree = solidGrid('tree');
     const pine = solidGrid('pine');
-    expect(tree.size).toMatchObject({ x: 11, y: 18, z: 11 });
-    expect(pine.size).toMatchObject({ x: 11, y: 24, z: 11 });
+    expect(tree.size).toMatchObject({ x: 17, y: 30, z: 17 });
+    expect(pine.size).toMatchObject({ x: 17, y: 40, z: 17 });
     for (const g of [tree, pine]) {
-      for (let z = 3; z <= 7; z++) {
-        for (let x = 3; x <= 7; x++) expect(g.cells[x + z * g.size.x * g.size.y]).toBeTruthy();
+      for (let z = 5; z <= 10; z++) {
+        for (let x = 5; x <= 10; x++) expect(g.cells[x + z * g.size.x * g.size.y]).toBeTruthy();
       }
     }
-    expect(tree.cells.filter((c) => c).length).toBeGreaterThan(250);
-    expect(pine.cells.filter((c) => c).length).toBeGreaterThan(300);
+    expect(tree.cells.filter((c) => c).length).toBeGreaterThan(1000);
+    expect(pine.cells.filter((c) => c).length).toBeGreaterThan(1000);
   });
 
   it('a tank plows through a classic tree, smashing it', () => {
