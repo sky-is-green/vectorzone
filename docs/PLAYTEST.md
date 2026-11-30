@@ -79,6 +79,7 @@ tuning. A milestone with an un-run play-test is not fully done (BUILD.md §3).
 | F17 | 2026-11-30 | Missile lock HUD | One-shot lock alert expired after 4.2 s; now a persistent flashing indicator remains while any live missile targets the player and clears immediately when the last is destroyed | Acquire one and multiple locks; confirm the warning never fades while locked and disappears on destruction | **open — awaiting human session** |
 | F18 | 2026-11-30 | Tree collision | Fixed overhead canopy damage without contact, switched ramming to rotated-hull contact + falling chunks, and added missile/environment collision | Drive beneath a canopy without touching the trunk; ram a tree and watch pieces fall; fire missiles into trees/buildings and confirm detonation | **open — awaiting human session** |
 | F19 | 2026-11-30 | HP bars | Status squares showed block counts and ignored partial HP; now HULL/CORE/TRD/GUN/ENG bars use actual block HP with percentages | Take direct shell damage; confirm HULL and any affected subsystem bars move immediately, with low systems turning red | **open — awaiting human session** |
+| F20 | 2026-11-30 | Explosive rams | Ramming ammo cells previously removed them as inert chunks; contacted ammo now detonates and chains | Ram a red depot cell; confirm immediate blast and chain reaction | **open — awaiting human session** |
 
 ## Rule
 

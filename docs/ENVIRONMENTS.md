@@ -106,7 +106,7 @@ Same block grid, same types where sensible (`hull`, `ammo`, `core`-like anchor c
   15% per contact tick. This applies to all structures, including trees.
 - **Bunkers & buildings**: hollow interiors — blow through a wall and see the room inside; fight through rooms.
 - **Towers**: tall, top-heavy. Lose base blocks → **floor-by-floor collapse**. Falling chunks deal **crush damage** to anything beneath (telegraphed by a ground ring under the falling mass). A tower falling on a tank is a kill credit to whoever shot the base.
-- **Explosive sites**: one `ammo` cell detonating damages neighbors, which detonate… **chain reactions** are the showcase moment. Depot placement becomes a map-design lever: risky cover near a depot is cover that can delete you.
+- **Explosive sites**: one `ammo` cell detonating damages neighbors, which detonate… **chain reactions** are the showcase moment. Ramming or shooting an ammo cell detonates it; depot placement becomes a map-design lever: risky cover near a depot is cover that can delete you.
 
 ### 4.2 Reactive props (destruction with consequences)
 

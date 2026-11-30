@@ -85,6 +85,23 @@ describe('ramming & shot-blocking (user direction 2026-11-25)', () => {
     expect(sawChunk).toBe(true);
   });
 
+  it('detonates red ammo blocks when rammed', () => {
+    const w = createWorld(35);
+    w.nextSpawnTick = 1e9;
+    w.nextBomberTick = 1e9;
+    w.structures = [makeStructure(702, 'depot', 0, 12)];
+    const t = w.tanks[0];
+    t.x = 0;
+    t.z = 5;
+    t.heading = 0;
+    let exploded = false;
+    for (let i = 0; i < 300; i++) {
+      stepWorld(w, [{ ...N, throttle: 1 }]);
+      exploded ||= w.events.some((e) => e.kind === 'explosion' && e.source === 'ammo');
+    }
+    expect(exploded).toBe(true);
+  });
+
   it('match end freezes the world', () => {
     const w = createWorld(21);
     w.nextSpawnTick = 1e9;

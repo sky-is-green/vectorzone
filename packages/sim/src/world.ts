@@ -557,9 +557,24 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
       if (!touched.length) continue;
       const ctx: GridCtx = { g: s.grid, structure: s };
       const types = snapshotTypes(s.grid);
-      for (const c of touched) setCell(s.grid, c[0], c[1], c[2], null);
+      const chunks: V3[] = [];
+      for (const c of touched) {
+        const b = getCell(s.grid, c[0], c[1], c[2]);
+        if (b?.type === 'ammo') {
+          w.pendingExplosions.push({
+            pos: cellWorld(ctx, c),
+            radius: EXPLOSION_RADIUS,
+            damage: EXPLOSION_DAMAGE,
+            source: 'ammo',
+            by: t.id,
+          });
+        } else {
+          chunks.push(c);
+        }
+        setCell(s.grid, c[0], c[1], c[2], null);
+      }
       damaged.set(s.grid, ctx);
-      spawnChunk(w, ctx, touched, types);
+      spawnChunk(w, ctx, chunks, types);
       t.speed *= 0.85; // plowing through costs momentum, not a stop
     }
     // energy fences hard-stop tanks until a pylon falls
