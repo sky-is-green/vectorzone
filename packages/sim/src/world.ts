@@ -18,6 +18,8 @@ import {
   CHUNK_SETTLE_TICKS,
   EXPLOSION_DAMAGE,
   EXPLOSION_RADIUS,
+  LAVA_DAMAGE,
+  LAVA_DAMAGE_BLOCKS,
   PEN_COST,
   RUBBLE_CAP,
   SHELL_BUDGET,
@@ -34,12 +36,14 @@ import {
 } from './combat';
 import { recordIncomingFire, stepAwareness, targetable, type Known } from './awareness';
 import { thinkBrain, AI_KNOBS, type AiBrain } from './ai';
+import { tankEffectiveness, weaponReloadMul } from './systems';
 import { BOMBER_PERIOD, SCORE_VALUES, stepDirector, type Bomber, type DefenseShot, type Missile, type Telegraph } from './director';
 import { createVolcano, stepVolcano, type LavaPool, type Volcano } from './volcano';
 import {
   createAbilityRuntime,
   CALTROPS_COOLDOWN_TICKS,
   CALTROPS_DAMAGE,
+  CALTROPS_DAMAGE_BLOCKS,
   CALTROPS_LIFE_TICKS,
   CALTROPS_RADIUS,
   CALTROPS_SLOW,
@@ -244,6 +248,7 @@ function destroyCell(w: World, ctx: GridCtx, c: V3, damaged: Damaged, by: number
     const nb = getCell(ctx.g, nc[0], nc[1], nc[2]);
     if (!nb) continue;
     nb.hp -= SPLASH_DAMAGE;
+    if (ctx.tank) ctx.tank.systems = undefined;
     damaged.set(ctx.g, ctx);
     if (nb.hp <= 0) destroyCell(w, ctx, nc, damaged, by, source);
   }
@@ -253,6 +258,7 @@ function damageCell(w: World, ctx: GridCtx, c: V3, dmg: number, damaged: Damaged
   const b = getCell(ctx.g, c[0], c[1], c[2]);
   if (!b) return;
   b.hp -= dmg;
+  if (ctx.tank) ctx.tank.systems = undefined;
   damaged.set(ctx.g, ctx);
   if (ctx.tank) {
     w.lastHitSource.set(ctx.tank.id, source);
@@ -401,6 +407,7 @@ function stepIntegrity(w: World, damaged: Damaged): void {
   const processed = new Set<BlockGrid>();
   const ctxs = gridCtxs(w);
   for (const [g, ctx] of damaged) {
+    if (ctx.tank) ctx.tank.systems = undefined;
     if (processed.has(g)) continue;
     processed.add(g);
     const kind = ctx.structure ? 'structure' : ctx.part!;
@@ -562,8 +569,10 @@ function stepCaltrops(w: World, damaged: Damaged): void {
           for (let x = 0; x < t.hull.size.x; x++)
             if (getCell(t.hull, x, y, z)?.type === 'tread') treads.push([x, y, z]);
       if (!treads.length) continue;
-      const c = treads[Math.floor(w.rng.next() * treads.length)];
-      damageCell(w, { g: t.hull, tank: t, part: 'hull' }, c, CALTROPS_DAMAGE, damaged, f.owner, 'caltrops');
+      for (let n = 0; n < CALTROPS_DAMAGE_BLOCKS && treads.length; n++) {
+        const c = treads.splice(Math.floor(w.rng.next() * treads.length), 1)[0];
+        damageCell(w, { g: t.hull, tank: t, part: 'hull' }, c, CALTROPS_DAMAGE, damaged, f.owner, 'caltrops');
+      }
     }
   }
   w.caltrops = w.caltrops.filter((f) => w.tick < f.untilTick);
@@ -641,7 +650,8 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
       w.shells.push({ id: w.nextId++, owner: t.id, pos: muzzle, dir, budget: SHELL_BUDGET, alive: true });
       const brainK = w.brains.get(t.id)?.kind;
       const cd = brainK ? AI_KNOBS[brainK].cooldown : null;
-      t.cooldown = cd ? cd[0] + w.rng.next() * (cd[1] - cd[0]) : SHELL_COOLDOWN;
+      const reload = weaponReloadMul(tankEffectiveness(t).weapon);
+      t.cooldown = (cd ? cd[0] + w.rng.next() * (cd[1] - cd[0]) : SHELL_COOLDOWN) * reload;
       w.events.push({ kind: 'fire', pos: muzzle, dir, owner: t.id });
     }
   }
@@ -743,8 +753,10 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
             for (let x = 0; x < t.hull.size.x; x++)
               if (getCell(t.hull, x, y, z)) occupied.push([x, y, z]);
         if (occupied.length) {
-          const c = occupied[Math.floor(w.rng.next() * occupied.length)];
-          damageCell(w, { g: t.hull, tank: t, part: 'hull' }, c, 2, damaged, null, 'volcano');
+          for (let n = 0; n < LAVA_DAMAGE_BLOCKS && occupied.length; n++) {
+            const c = occupied.splice(Math.floor(w.rng.next() * occupied.length), 1)[0];
+            damageCell(w, { g: t.hull, tank: t, part: 'hull' }, c, LAVA_DAMAGE, damaged, null, 'volcano');
+          }
         }
       }
     }

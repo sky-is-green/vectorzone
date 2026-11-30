@@ -20,7 +20,6 @@ import {
   BLOCK_SIZE,
   createAbilityRuntime,
   createWorld,
-  createTank,
   stepWorld,
   TICK_DT,
   traceShot,
@@ -86,7 +85,6 @@ const scanEdgeMat = makeLineMaterial(0x35e0ff, 1.8);
 // --- sim + tank visuals ----------------------------------------------------
 const settings = loadSettings();
 const world = createWorld(0xb477e2, settings.map, settings.ability);
-const statusReference = createTank(-1, 0, 0, 0);
 let tank = world.tanks[0];
 let spectatedId: number | null = null;
 let lastKillerId: number | null = null;
@@ -1318,7 +1316,7 @@ function frame(now: number): void {
     secondsLeft: Math.max(0, (MATCH_TICKS - world.tick) / 60),
     palette: PALETTES[settings.palette % PALETTES.length],
     alive: tank.alive,
-    status: tankSystems(tank, statusReference),
+    status: tankSystems(tank),
     killfeed,
     hitFlash,
     threatBearing: playerThreat && now - playerThreat.born < 2500

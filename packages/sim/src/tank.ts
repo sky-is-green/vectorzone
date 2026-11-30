@@ -11,6 +11,16 @@ import {
   parseLayout,
   type BlockGrid,
 } from './grid';
+import {
+  driveAccelMul,
+  driveSpeedMul,
+  driveTurnMul,
+  systemsMax,
+  tankEffectiveness,
+  weaponSlewMul,
+  type TankEffectiveness,
+  type TankSystemsMax,
+} from './systems';
 import type { V3 } from './raycast';
 
 export interface TankCommand {
@@ -57,6 +67,10 @@ export interface Tank {
   turretYaw: number; // relative to hull
   gunPitch: number; // radians, + = up
   stats: TankStats;
+  /** Undamaged subsystem HP, used to turn current HP into effectiveness. */
+  maxHp: TankSystemsMax;
+  /** Cached live effectiveness; invalidated whenever a block takes damage. */
+  systems?: TankEffectiveness;
   /** Turret mount point in hull-local metres. */
   turretPivot: { x: number; y: number; z: number };
   alive: boolean;
@@ -128,6 +142,7 @@ export function createTank(id: number, x: number, z: number, heading: number): T
     turretYaw: 0,
     gunPitch: 0,
     stats: computeStats(hull, turret),
+    maxHp: systemsMax(hull, turret),
     turretPivot: { x: 0, y: hull.size.y * BLOCK_SIZE, z: 0.3 },
     alive: true,
     cooldown: 0,
@@ -185,6 +200,7 @@ export function createEnemyTank(
     turretYaw: 0,
     gunPitch: 0,
     stats,
+    maxHp: systemsMax(hull, turret),
     turretPivot: { x: 0, y: hull.size.y * BLOCK_SIZE, z: 0.3 },
     alive: true,
     cooldown: 0,
@@ -251,11 +267,12 @@ export function stepTank(
   dt: number,
   arenaHalf: number,
 ): void {
-  const target = clamp(cmd.throttle, -1, 1) * t.stats.topSpeed;
-  const maxDv = t.stats.accel * dt;
+  const eff = tankEffectiveness(t);
+  const target = clamp(cmd.throttle, -1, 1) * t.stats.topSpeed * driveSpeedMul(eff.drive);
+  const maxDv = t.stats.accel * driveAccelMul(eff.drive) * dt;
   t.speed += clamp(target - t.speed, -maxDv, maxDv);
 
-  t.heading += clamp(cmd.turn, -1, 1) * t.stats.turnRate * dt;
+  t.heading += clamp(cmd.turn, -1, 1) * t.stats.turnRate * driveTurnMul(eff.drive) * dt;
   t.x += Math.sin(t.heading) * t.speed * dt;
   t.z += Math.cos(t.heading) * t.speed * dt;
 
@@ -264,7 +281,7 @@ export function stepTank(
   t.x = clamp(t.x, -lim, lim);
   t.z = clamp(t.z, -lim, lim);
 
-  t.turretYaw += clamp(cmd.turretYaw, -1, 1) * t.stats.turretSlew * dt;
+  t.turretYaw += clamp(cmd.turretYaw, -1, 1) * t.stats.turretSlew * weaponSlewMul(eff.weapon) * dt;
   t.gunPitch = clamp(
     t.gunPitch + clamp(cmd.gunPitch, -1, 1) * GUN_PITCH_RATE * dt,
     GUN_PITCH_MIN,

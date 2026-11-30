@@ -50,9 +50,9 @@ export const CALTROPS_CHARGES = 2;
 export const CALTROPS_COOLDOWN_TICKS = 120;
 export const CALTROPS_RADIUS = 2.2;
 export const CALTROPS_LIFE_TICKS = 1800;
-export const CALTROPS_DAMAGE = 1;
+export const CALTROPS_DAMAGE = 2;
+export const CALTROPS_DAMAGE_BLOCKS = 5;
 export const CALTROPS_SLOW = 0.97;
-
 export function abilityCharges(id: AbilityId): number {
   if (id === 'mines') return MINE_CHARGES;
   if (id === 'caltrops') return CALTROPS_CHARGES;

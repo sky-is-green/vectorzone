@@ -14,6 +14,7 @@ export {
   CALTROPS_RADIUS,
   CALTROPS_LIFE_TICKS,
   CALTROPS_DAMAGE,
+  CALTROPS_DAMAGE_BLOCKS,
   CALTROPS_SLOW,
   abilityCharges,
   abilityCooldownTicks,
@@ -91,6 +92,7 @@ export {
   LAVA_RADIUS,
   LAVA_TICKS,
   LAVA_DAMAGE,
+  LAVA_DAMAGE_BLOCKS,
   SELF_DESTRUCT_TICKS,
   SELF_DESTRUCT_RADIUS,
   SELF_DESTRUCT_DAMAGE,
@@ -145,6 +147,18 @@ export {
   type Telegraph,
 } from './director';
 export { createEnemyTank } from './tank';
+export {
+  typeHp,
+  systemsMax,
+  tankEffectiveness,
+  driveSpeedMul,
+  driveTurnMul,
+  driveAccelMul,
+  weaponSlewMul,
+  weaponReloadMul,
+  type TankSystemsMax,
+  type TankEffectiveness,
+} from './systems';
 export { traceShot } from './awareness';
 export { MATCH_TICKS, VOLCANO_FINAL_TICKS, BOMB_DROP_TICKS } from './combat';
 export { createVolcano, stepVolcano, type Volcano, type LavaPool } from './volcano';

@@ -87,7 +87,7 @@ describe('caltrops', () => {
     expect(slowed.speed).toBeLessThan(control.speed * 0.85);
   });
 
-  it('damages tread blocks while a tank sits in the field', () => {
+  it('damages several tread blocks per tick while a tank sits in the field', () => {
     const w = quietWorld();
     deploy(w);
     const field = w.caltrops[0];
@@ -98,7 +98,8 @@ describe('caltrops', () => {
       t.z = field.z;
       stepWorld(w, [neutralCommand()]);
     }
-    expect(treadHp(w)).toBeLessThan(before);
+    // five blocks at 2 HP each on the first damage tick
+    expect(treadHp(w)).toBeLessThanOrEqual(before - 8);
   });
 
   it('affects the owner, unlike mines', () => {
