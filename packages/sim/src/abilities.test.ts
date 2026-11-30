@@ -6,6 +6,7 @@ import {
   MINE_CHARGES,
   PLAYABLE_ABILITY_IDS,
   SCANNER_CHARGES,
+  SHIELD_CHARGES,
   createAbilityRuntime,
 } from './abilities';
 
@@ -20,13 +21,13 @@ describe('approved grounded abilities', () => {
   });
 
   it('marks only implemented abilities as playable', () => {
-    expect(PLAYABLE_ABILITY_IDS).toEqual(['mines', 'caltrops', 'scanner']);
+    expect(PLAYABLE_ABILITY_IDS).toEqual(['mines', 'caltrops', 'scanner', 'shield']);
   });
 
-  it('gives implemented abilities charges and unimplemented abilities none', () => {
+  it('gives every implemented ability charges', () => {
     expect(createAbilityRuntime('mines').charges).toBe(MINE_CHARGES);
     expect(createAbilityRuntime('caltrops').charges).toBe(CALTROPS_CHARGES);
     expect(createAbilityRuntime('scanner').charges).toBe(SCANNER_CHARGES);
-    expect(createAbilityRuntime('shield').charges).toBe(0);
+    expect(createAbilityRuntime('shield').charges).toBe(SHIELD_CHARGES);
   });
 });

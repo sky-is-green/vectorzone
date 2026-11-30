@@ -4,7 +4,7 @@ export const ABILITY_IDS = ['mines', 'scanner', 'shield', 'caltrops'] as const;
 export type AbilityId = (typeof ABILITY_IDS)[number];
 
 /** Abilities with an actual in-game deployment implementation. */
-export const PLAYABLE_ABILITY_IDS: AbilityId[] = ['mines', 'caltrops', 'scanner'];
+export const PLAYABLE_ABILITY_IDS: AbilityId[] = ['mines', 'caltrops', 'scanner', 'shield'];
 
 export interface AbilitySpec {
   id: AbilityId;
@@ -59,10 +59,17 @@ export const SCANNER_LIFE_TICKS = 1800;
 export const SCANNER_RADIUS = 45;
 export const SCANNER_PING_TICKS = 120;
 
+export const SHIELD_CHARGES = 1;
+export const SHIELD_LIFE_TICKS = 1200;
+export const SHIELD_WIDTH = 6;
+export const SHIELD_HEIGHT = 2.0;
+export const SHIELD_DISTANCE = 5.5;
+
 export function abilityCharges(id: AbilityId): number {
   if (id === 'mines') return MINE_CHARGES;
   if (id === 'caltrops') return CALTROPS_CHARGES;
   if (id === 'scanner') return SCANNER_CHARGES;
+  if (id === 'shield') return SHIELD_CHARGES;
   return 0;
 }
 
@@ -70,6 +77,7 @@ export function abilityCooldownTicks(id: AbilityId): number {
   if (id === 'mines') return MINE_COOLDOWN_TICKS;
   if (id === 'caltrops') return CALTROPS_COOLDOWN_TICKS;
   if (id === 'scanner') return 0;
+  if (id === 'shield') return 0;
   return 0;
 }
 

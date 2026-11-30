@@ -16,6 +16,8 @@ export interface Fence {
   pylonA: number;
   pylonB: number;
   height: number;
+  /** Deployed shield owner; map fences leave this undefined. */
+  owner?: number;
 }
 
 export const CLASSIC_FENCES: Fence[] = [

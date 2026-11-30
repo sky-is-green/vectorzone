@@ -120,10 +120,10 @@ function refresh(w: World, observer: Tank, t: Tank, source: ContactSource): void
 }
 
 export function stepAwareness(w: World): void {
-  // deployed scanner beacons expire by clearing their grid; the structure
-  // record stays so the client can rebuild its body as empty.
+  // deployed beacons and shield emitters expire by clearing their grid; the
+  // structure record stays so the client can rebuild its body as empty.
   for (const s of w.structures) {
-    if (s.kind !== 'beacon' || s.untilTick === undefined || w.tick < s.untilTick) continue;
+    if (s.untilTick === undefined || w.tick < s.untilTick) continue;
     if (!s.grid.cells.some(Boolean)) continue;
     s.grid.cells.fill(null);
     s.grid.rev++;

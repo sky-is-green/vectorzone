@@ -52,6 +52,7 @@ export interface HudState {
   ability: { code: string; charges: number; cooldownFrac: number } | null;
   mineBlips: { x: number; z: number; armed: boolean }[];
   caltropBlips: { x: number; z: number }[];
+  shieldLines: { ax: number; az: number; bx: number; bz: number }[];
   now: number;
 }
 
@@ -220,6 +221,18 @@ export function createHud(): {
         const p = place(c.x, c.z);
         ctx.strokeStyle = '#ffb84d';
         ctx.strokeRect(p.x - 2, p.y - 2, 4, 4);
+      }
+
+      // Own shield walls: a short radar line between the emitter posts.
+      ctx.strokeStyle = hud + 'bb';
+      ctx.lineWidth = 1.5;
+      for (const line of s.shieldLines) {
+        const a = place(line.ax, line.az);
+        const b = place(line.bx, line.bz);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
       }
 
       // Missiles: orange arrows; player-targeted locks pulse larger.

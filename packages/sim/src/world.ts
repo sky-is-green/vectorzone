@@ -48,6 +48,10 @@ import {
   CALTROPS_RADIUS,
   CALTROPS_SLOW,
   SCANNER_LIFE_TICKS,
+  SHIELD_DISTANCE,
+  SHIELD_HEIGHT,
+  SHIELD_LIFE_TICKS,
+  SHIELD_WIDTH,
   MINE_ARM_TICKS,
   MINE_BLAST_DAMAGE,
   MINE_BLAST_RADIUS,
@@ -522,7 +526,7 @@ function stepAiAbilities(w: World): void {
     if (t.id === 0 || !t.alive) continue;
     const ability = w.abilities.get(t.id);
     if (!ability || ability.charges <= 0 || w.tick < ability.cooldownUntil) continue;
-    if (ability.id !== 'mines' && ability.id !== 'caltrops' && ability.id !== 'scanner') continue;
+    if (ability.id !== 'mines' && ability.id !== 'caltrops' && ability.id !== 'scanner' && ability.id !== 'shield') continue;
     const brain = w.brains.get(t.id);
     if (!brain || brain.targetId === null) continue;
     if (brain.mode !== 'engage' && brain.mode !== 'reposition') continue;
@@ -533,6 +537,7 @@ function stepAiAbilities(w: World): void {
     if (w.rng.next() > 0.18) continue;
     if (ability.id === 'caltrops') deployCaltrops(w, t);
     else if (ability.id === 'scanner') deployScanner(w, t);
+    else if (ability.id === 'shield') deployShield(w, t);
     else deployMine(w, t);
   }
 }
@@ -573,6 +578,41 @@ function deployScanner(w: World, t: Tank): void {
   w.structures.push(beacon);
   // immediate local ping for HUD feedback; the periodic scan is in awareness
   w.events.push({ kind: 'scanPing', owner: t.id, pos: [x, 0.5, z] });
+}
+
+/** A temporary two-emitter energy wall, reusing the map fence system. */
+function deployShield(w: World, t: Tank): void {
+  const ability = w.abilities.get(t.id);
+  if (!ability || ability.id !== 'shield') return;
+  if (ability.charges <= 0 || w.tick < ability.cooldownUntil) return;
+  ability.charges--;
+  ability.cooldownUntil = w.tick;
+  const h = t.heading;
+  const cx = Math.max(-190, Math.min(190, t.x - Math.sin(h) * SHIELD_DISTANCE));
+  const cz = Math.max(-190, Math.min(190, t.z - Math.cos(h) * SHIELD_DISTANCE));
+  const half = SHIELD_WIDTH / 2;
+  const px = Math.cos(h) * half;
+  const pz = -Math.sin(h) * half;
+  const ax = Math.max(-190, Math.min(190, cx + px));
+  const az = Math.max(-190, Math.min(190, cz + pz));
+  const bx = Math.max(-190, Math.min(190, cx - px));
+  const bz = Math.max(-190, Math.min(190, cz - pz));
+  const a = makeStructure(w.nextId++, 'pylon', ax, az);
+  const b = makeStructure(w.nextId++, 'pylon', bx, bz);
+  a.untilTick = w.tick + SHIELD_LIFE_TICKS;
+  b.untilTick = w.tick + SHIELD_LIFE_TICKS;
+  w.structures.push(a, b);
+  w.fences.push({
+    id: w.nextId++,
+    ax,
+    az,
+    bx,
+    bz,
+    pylonA: a.id,
+    pylonB: b.id,
+    height: SHIELD_HEIGHT,
+    owner: t.id,
+  });
 }
 
 /** Caltrops are indiscriminate: they slow every tank inside and chew treads. */
@@ -663,6 +703,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
       const ability = w.abilities.get(t.id);
       if (ability?.id === 'caltrops') deployCaltrops(w, t);
       else if (ability?.id === 'scanner') deployScanner(w, t);
+      else if (ability?.id === 'shield') deployShield(w, t);
       else deployMine(w, t);
     }
     stepTank(t, cmd, TICK_DT, w.arenaHalf);

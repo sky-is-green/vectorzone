@@ -1343,6 +1343,9 @@ function frame(now: number): void {
     ability,
     mineBlips: world.mines.filter((m) => m.owner === 0).map((m) => ({ x: m.x, z: m.z, armed: m.armed })),
     caltropBlips: world.caltrops.filter((c) => c.owner === 0).map((c) => ({ x: c.x, z: c.z })),
+    shieldLines: world.fences
+      .filter((f) => f.owner === 0 && fenceAlive(world, f))
+      .map((f) => ({ ax: f.ax, az: f.az, bx: f.bx, bz: f.bz })),
     now,
   });
 
