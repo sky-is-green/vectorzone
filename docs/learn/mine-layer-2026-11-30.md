@@ -45,3 +45,6 @@ choice that silently does nothing in-match.
   charge, armed the mine, an enemy entering the ring produced an `explosion`
   with source `mine`, and the tank was destroyed.
 - Full gate: 203 tests; 162.1 KB gzipped.
+- Live deployment `beb79ec` served `index-BelPmYUD.js`: one playable card
+  (Mine Layer), three locked cards, FFA, `MAP: FOREST`; pressing `E` deployed a
+  mine, it armed, and charges dropped 3 → 2. Zero console errors.
