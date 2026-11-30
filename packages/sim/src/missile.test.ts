@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createWorld, stepWorld, hashWorld } from './world';
 import { createEnemyTank, type TankCommand } from './tank';
 import { createBrain } from './ai';
+import { makeStructure } from './structure';
 import {
   missileTargets,
   spawnMissile,
@@ -153,6 +154,26 @@ describe('missile targeting + lifetime', () => {
     }
     expect(impact).toBe(true);
     expect(w.missiles).toHaveLength(0);
+  });
+
+  it('collides with destructible environment structures', () => {
+    const w = quietWorld();
+    const tree = makeStructure(700, 'pine', 0, 10);
+    w.structures = [tree];
+    const before = tree.grid.cells.filter((c) => c).length;
+    w.missiles.push(missile({
+      pos: [0, 1, 24],
+      dir: [0, 0, -1],
+      speed: 16,
+      targetId: 0,
+    }));
+    let impact = false;
+    for (let i = 0; i < 80 && w.missiles.length; i++) {
+      stepWorld(w, [N]);
+      impact ||= w.events.some((e) => e.kind === 'explosion' && e.source === 'missile');
+    }
+    expect(impact).toBe(true);
+    expect(tree.grid.cells.filter((c) => c).length).toBeLessThan(before);
   });
 
   it('uses swept 3-D collision above the old 3 m cutoff', () => {

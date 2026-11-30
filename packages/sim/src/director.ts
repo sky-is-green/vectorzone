@@ -10,7 +10,7 @@ import { BOMB_DROP_TICKS, VOLCANO_BLAST_RADIUS, VOLCANO_BLAST_DAMAGE } from './c
 import { bombAftermath } from './volcano';
 import { BLOCK_SIZE } from './grid';
 import type { World } from './world';
-import type { V3 } from './raycast';
+import { raycastGrid, type V3 } from './raycast';
 
 export type MissileTargetKind = 'tank' | 'bomber';
 
@@ -478,6 +478,25 @@ function stepDefenseShots(w: World): void {
   w.missiles = w.missiles.filter((m) => m.alive);
 }
 
+function missileStructureHit(w: World, prev: V3, pos: V3): V3 | null {
+  const d: V3 = [pos[0] - prev[0], pos[1] - prev[1], pos[2] - prev[2]];
+  const len = Math.hypot(d[0], d[1], d[2]);
+  if (len < 1e-6) return null;
+  const dir: V3 = [d[0] / len, d[1] / len, d[2] / len];
+  let best = len;
+  let hit: V3 | null = null;
+  for (const s of w.structures) {
+    if (!s.grid.cells.some((c) => c)) continue;
+    const lo: V3 = [prev[0] - s.x, prev[1], prev[2] - s.z];
+    const hits = raycastGrid(s.grid, lo, dir, best);
+    if (hits.length && hits[0].t < best) {
+      best = hits[0].t;
+      hit = [prev[0] + dir[0] * best, prev[1] + dir[1] * best, prev[2] + dir[2] * best];
+    }
+  }
+  return hit;
+}
+
 function stepMissiles(w: World): void {
   for (const m of w.missiles) {
     if (!m.alive) continue;
@@ -516,6 +535,18 @@ function stepMissiles(w: World): void {
       }
     }
     if (!m.alive) continue;
+
+    const structHit = missileStructureHit(w, prev, m.pos);
+    if (structHit) {
+      m.alive = false;
+      w.pendingExplosions.push({
+        pos: [structHit[0], Math.max(0.5, structHit[1]), structHit[2]],
+        radius: 3,
+        damage: 4,
+        source: 'missile',
+      });
+      continue;
+    }
 
     // Full 3-D swept collision: a descending missile can hit while its centre
     // is still above the old 3 m cutoff.

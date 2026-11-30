@@ -30,7 +30,7 @@ describe('ramming & shot-blocking (user direction 2026-11-25)', () => {
     const w = createWorld(21);
     w.nextSpawnTick = 1e9;
     w.nextBomberTick = 1e9;
-    const tree = w.structures.find((s) => s.kind === 'tree' && s.x === 24 && s.z === 30)!;
+    const tree = w.structures.find((s) => s.kind === 'pine' && s.x === 24 && s.z === 30)!;
     const t = w.tanks[0];
     t.x = 24;
     t.z = 10;
@@ -44,12 +44,45 @@ describe('ramming & shot-blocking (user direction 2026-11-25)', () => {
     const w = createWorld(21);
     w.nextSpawnTick = 1e9;
     w.nextBomberTick = 1e9;
-    const tree = w.structures.find((s) => s.kind === 'tree' && s.x === 24 && s.z === 30)!;
+    const tree = w.structures.find((s) => s.kind === 'pine' && s.x === 24 && s.z === 30)!;
     const before = tree.grid.cells.filter((c) => c).length;
     const sh: Shell = { id: 900, owner: -1, pos: [24, 0.5, 10], dir: [0, 0, 1], budget: 40, alive: true };
     w.shells.push(sh);
     for (let i = 0; i < 30; i++) stepWorld(w, [N]);
     expect(tree.grid.cells.filter((c) => c).length).toBeLessThan(before);
+  });
+
+  it('does not damage canopy while driving beneath it', () => {
+    const w = createWorld(33);
+    w.nextSpawnTick = 1e9;
+    w.nextBomberTick = 1e9;
+    w.structures = [makeStructure(700, 'pine', 0, 15)];
+    const tree = w.structures[0];
+    const before = tree.grid.cells.filter((c) => c).length;
+    const t = w.tanks[0];
+    t.x = 2.5; // under the canopy edge, outside the 1.5m trunk
+    t.z = 15;
+    t.heading = 0;
+    t.speed = 1;
+    stepWorld(w, [{ ...N, throttle: 1 }]);
+    expect(tree.grid.cells.filter((c) => c).length).toBe(before);
+  });
+
+  it('knocks contacted structure blocks loose as falling chunks', () => {
+    const w = createWorld(34);
+    w.nextSpawnTick = 1e9;
+    w.nextBomberTick = 1e9;
+    w.structures = [makeStructure(701, 'pine', 0, 12)];
+    const t = w.tanks[0];
+    t.x = 0;
+    t.z = 5;
+    t.heading = 0;
+    let sawChunk = false;
+    for (let i = 0; i < 300; i++) {
+      stepWorld(w, [{ ...N, throttle: 1 }]);
+      sawChunk ||= w.chunks.length > 0;
+    }
+    expect(sawChunk).toBe(true);
   });
 
   it('match end freezes the world', () => {

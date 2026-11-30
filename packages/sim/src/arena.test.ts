@@ -7,46 +7,39 @@ import type { TankCommand } from './tank';
 const N: TankCommand = { throttle: 0, turn: 0, turretYaw: 0, gunPitch: 0, fire: false };
 
 describe('arena solids (all destructible, user direction 2026-11-25)', () => {
-  it('classic layout places broadleaf and pine trees as structures', () => {
+  it('classic layout places pine trees as structures', () => {
     expect(SOLID_PLACEMENTS.length).toBeGreaterThan(8);
-    const trees = CLASSIC_STRUCTURES.filter((s) => s.kind === 'tree');
     const pines = CLASSIC_STRUCTURES.filter((s) => s.kind === 'pine');
-    expect(trees.length).toBe(7);
-    expect(pines.length).toBe(6);
-    for (const s of [...trees, ...pines]) {
+    expect(pines.length).toBe(13);
+    for (const s of pines) {
       expect(s.grid.cells.some((c) => c)).toBe(true);
       expect(Math.abs(s.x)).toBeLessThan(190);
       expect(Math.abs(s.z)).toBeLessThan(190);
     }
   });
 
-  it('tree grids are larger than tanks with thick trunks', () => {
-    const tree = solidGrid('tree');
+  it('pine grids are larger than tanks with thick trunks', () => {
     const pine = solidGrid('pine');
-    expect(tree.size).toMatchObject({ x: 17, y: 30, z: 17 });
     expect(pine.size).toMatchObject({ x: 17, y: 40, z: 17 });
-    for (const g of [tree, pine]) {
-      for (let z = 6; z <= 10; z++) {
-        for (let x = 6; x <= 10; x++) expect(g.cells[x + z * g.size.x * g.size.y]).toBeTruthy();
-      }
+    for (let z = 6; z <= 10; z++) {
+      for (let x = 6; x <= 10; x++) expect(pine.cells[x + z * pine.size.x * pine.size.y]).toBeTruthy();
     }
-    expect(tree.cells.filter((c) => c).length).toBeGreaterThan(1000);
     expect(pine.cells.filter((c) => c).length).toBeGreaterThan(1000);
   });
 
-  it('a tank plows through a classic tree, smashing it', () => {
+  it('a tank plows through a classic pine, smashing it', () => {
     const w = createWorld(31);
     w.nextSpawnTick = 1e9;
     w.nextBomberTick = 1e9;
-    const tree = w.structures.find((s) => s.kind === 'tree' && s.x === 24 && s.z === 30)!;
-    const before = tree.grid.cells.filter((c) => c).length;
+    const pine = w.structures.find((s) => s.kind === 'pine' && s.x === 24 && s.z === 30)!;
+    const before = pine.grid.cells.filter((c) => c).length;
     const t = w.tanks[0];
     t.x = 24;
     t.z = 20;
     t.heading = 0;
     for (let i = 0; i < 600; i++) stepWorld(w, [{ ...N, throttle: 1 }]);
     expect(t.z).toBeGreaterThan(31); // passed through
-    expect(tree.grid.cells.filter((c) => c).length).toBeLessThan(before);
+    expect(pine.grid.cells.filter((c) => c).length).toBeLessThan(before);
   });
 
   it('shells tunnel a classic pine', () => {

@@ -519,36 +519,48 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     }
   }
   stepExplosions(w, damaged);
-  // ramming: destructible structures fall apart instead of stopping the tank
-  // (indestructible solids still hard-stop, faithful to 1980)
+  // ramming: only blocks overlapping the tank's rotated hull footprint and
+  // vertical body are knocked loose. Contacted pieces become falling chunks;
+  // unsupported pieces above them detach through the normal integrity pass.
   for (const t of w.tanks) {
     if (!t.alive || Math.abs(t.speed) < 0.5) continue;
-    const r = (t.hull.size.z * BLOCK_SIZE) / 2;
+    const halfX = (t.hull.size.x * BLOCK_SIZE) / 2;
+    const halfZ = (t.hull.size.z * BLOCK_SIZE) / 2;
+    const reach = Math.hypot(halfX, halfZ) + BLOCK_SIZE;
+    const tankTop = t.hull.size.y * BLOCK_SIZE;
     for (const s of w.structures) {
-      const hx = (s.grid.size.x * BLOCK_SIZE) / 2 + r;
-      const hz = (s.grid.size.z * BLOCK_SIZE) / 2 + r;
+      const hx = (s.grid.size.x * BLOCK_SIZE) / 2 + reach;
+      const hz = (s.grid.size.z * BLOCK_SIZE) / 2 + reach;
       if (Math.abs(t.x - s.x) > hx || Math.abs(t.z - s.z) > hz) continue;
       const lx = t.x - s.x;
       const lz = t.z - s.z;
-      const x0 = Math.max(0, Math.floor((lx - r) / BLOCK_SIZE + s.grid.size.x / 2));
-      const x1 = Math.min(s.grid.size.x - 1, Math.ceil((lx + r) / BLOCK_SIZE + s.grid.size.x / 2));
-      const z0 = Math.max(0, Math.floor((lz - r) / BLOCK_SIZE + s.grid.size.z / 2));
-      const z1 = Math.min(s.grid.size.z - 1, Math.ceil((lz + r) / BLOCK_SIZE + s.grid.size.z / 2));
-      let smashed = false;
+      const x0 = Math.max(0, Math.floor((lx - reach) / BLOCK_SIZE + s.grid.size.x / 2));
+      const x1 = Math.min(s.grid.size.x - 1, Math.ceil((lx + reach) / BLOCK_SIZE + s.grid.size.x / 2));
+      const z0 = Math.max(0, Math.floor((lz - reach) / BLOCK_SIZE + s.grid.size.z / 2));
+      const z1 = Math.min(s.grid.size.z - 1, Math.ceil((lz + reach) / BLOCK_SIZE + s.grid.size.z / 2));
+      const touched: V3[] = [];
       for (let z = z0; z <= z1; z++) {
         for (let x = x0; x <= x1; x++) {
           for (let y = 0; y < s.grid.size.y; y++) {
+            if (y * BLOCK_SIZE >= tankTop) break;
             if (!getCell(s.grid, x, y, z)) continue;
             const wx = s.x + (x - s.grid.size.x / 2 + 0.5) * BLOCK_SIZE;
             const wz = s.z + (z - s.grid.size.z / 2 + 0.5) * BLOCK_SIZE;
-            if (Math.hypot(wx - t.x, wz - t.z) < r + 0.2) {
-              damageCell(w, { g: s.grid, structure: s }, [x, y, z], 3, damaged, t.id);
-              smashed = true;
+            const lp = worldToHull(t, [wx, 0, wz]);
+            if (Math.abs(lp[0]) <= halfX + BLOCK_SIZE * 0.5 &&
+                Math.abs(lp[2]) <= halfZ + BLOCK_SIZE * 0.5) {
+              touched.push([x, y, z]);
             }
           }
         }
       }
-      if (smashed) t.speed *= 0.85; // plowing through costs momentum, not a stop
+      if (!touched.length) continue;
+      const ctx: GridCtx = { g: s.grid, structure: s };
+      const types = snapshotTypes(s.grid);
+      for (const c of touched) setCell(s.grid, c[0], c[1], c[2], null);
+      damaged.set(s.grid, ctx);
+      spawnChunk(w, ctx, touched, types);
+      t.speed *= 0.85; // plowing through costs momentum, not a stop
     }
     // energy fences hard-stop tanks until a pylon falls
     for (const f of w.fences) {

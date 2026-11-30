@@ -80,7 +80,6 @@ export function structureGrid(kind: StructureKind): BlockGrid {
     case 'rocks': return parseLayout(ROCKS);
     case 'scan': return parseLayout(SCAN);
     case 'pylon': return parseLayout(PYLON);
-    case 'tree': return solidGrid('tree');
     case 'pine': return solidGrid('pine');
   }
 }

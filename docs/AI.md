@@ -86,7 +86,8 @@ Everything above lives in the shared sim, seeded → identical on host and clien
 - Initial cruise is horizontal, so a lock does not dive immediately and fly
   over the target. Lifetime is distance-based (**20–50 s**) with a 280 m safety
   boundary; swept 3-D collision prevents a descending missile from passing over
-  its target.
+  its target. Missiles also raycast against all structures and detonate on
+  contact with trees, walls, bunkers, and other environment grids.
 - Target selection keeps the existing **55% player-lock chance**. The remaining
   weighted pool favors supertanks and the bomber over light tanks, creating
   point-defense spectacles without removing player pressure.

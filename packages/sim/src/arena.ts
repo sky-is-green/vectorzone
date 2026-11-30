@@ -5,7 +5,7 @@
  */
 import { BLOCK_HP, createGrid, setCell, type BlockGrid } from './grid';
 
-export type SolidKind = 'tree' | 'pine';
+export type SolidKind = 'pine';
 
 export interface SolidPlacement {
   kind: SolidKind;
@@ -27,22 +27,7 @@ function fillDisc(g: BlockGrid, y: number, radius: number): void {
   }
 }
 
-/** Broadleaf: 2.1 m trunk, wide layered crown, ~9 m tall. */
-function treeGrid(): BlockGrid {
-  const g = createGrid({ x: SIZE, y: 30, z: SIZE });
-  const lo = Math.floor((SIZE - TRUNK) / 2);
-  for (let z = lo; z < lo + TRUNK; z++) {
-    for (let x = lo; x < lo + TRUNK; x++) {
-      for (let y = 0; y <= 18; y++) setCell(g, x, y, z, { type: 'hull', hp: BLOCK_HP.hull });
-    }
-  }
-  const crown = [8, 8, 8, 8, 7, 7, 6, 6, 5, 4, 3, 2, 1, 1];
-  crown.forEach((r, i) => fillDisc(g, 16 + i, r));
-  g.rev = 1;
-  return g;
-}
-
-/** Pine: 2.1 m trunk with a tall tapered conifer crown, ~12 m tall. */
+/** Pine: 1.5 m trunk with a tall tapered conifer crown, ~12 m tall. */
 function pineGrid(): BlockGrid {
   const g = createGrid({ x: SIZE, y: 40, z: SIZE });
   const lo = Math.floor((SIZE - TRUNK) / 2);
@@ -59,19 +44,19 @@ function pineGrid(): BlockGrid {
   return g;
 }
 
-export function solidGrid(kind: SolidKind): BlockGrid {
-  return kind === 'tree' ? treeGrid() : pineGrid();
+export function solidGrid(_kind: SolidKind): BlockGrid {
+  return pineGrid();
 }
 
-/** Same scatter as the old solid set, now large organic cover. */
+/** Same scatter as the old solid set, now all conifer cover. */
 export const SOLID_PLACEMENTS: SolidPlacement[] = [
-  { kind: 'tree', x: 24, z: 30 },
-  { kind: 'tree', x: -38, z: 12 },
-  { kind: 'tree', x: 60, z: -45 },
-  { kind: 'tree', x: -70, z: -60 },
-  { kind: 'tree', x: 10, z: -90 },
-  { kind: 'tree', x: 95, z: 70 },
-  { kind: 'tree', x: -110, z: 85 },
+  { kind: 'pine', x: 24, z: 30 },
+  { kind: 'pine', x: -38, z: 12 },
+  { kind: 'pine', x: 60, z: -45 },
+  { kind: 'pine', x: -70, z: -60 },
+  { kind: 'pine', x: 10, z: -90 },
+  { kind: 'pine', x: 95, z: 70 },
+  { kind: 'pine', x: -110, z: 85 },
   { kind: 'pine', x: -15, z: 55 },
   { kind: 'pine', x: 45, z: 80 },
   { kind: 'pine', x: -60, z: -20 },

@@ -86,7 +86,7 @@ DORMANT ──► RUMBLE ──► ERUPT ──► COOLDOWN ──► DORMANT
 
 | Class | Examples | Behavior |
 |---|---|---|
-| **Battlefield trees** (destructible) | broadleaf trees, pines | Narrow trunk, wide canopy; provide sight/cover but shred under fire or ramming. |
+| **Battlefield trees** (destructible) | pines | Thick trunk, tall layered canopy; provide sight/cover but shred under fire or ramming. |
 | **Destructible structures** | walls, bunkers, buildings, towers | Tank-style block grids. Chip, tunnel, collapse. |
 | **Explosive sites** | fuel depots, ammo dumps | Clusters of `ammo` blocks → chain reactions. |
 | **Reactive props** | scan towers, radar dishes, beacons | Idle animation + a gameplay effect when destroyed. |
@@ -98,11 +98,12 @@ DORMANT ──► RUMBLE ──► ERUPT ──► COOLDOWN ──► DORMANT
 Same block grid, same types where sensible (`hull`, `ammo`, `core`-like anchor cells), same penetration/blow-through, same flood-fill structural integrity:
 
 - **Walls / barricades** (1–2 blocks tall): chip away to open firing lanes. Sustained fire erodes cover in real time.
-- **Ramming (user direction 2026-11-25)**: destructible structures do NOT stop a
-  tank — plowing through smashes the blocks in the tank's path (momentum costs
-  15% per contact tick), so cover falls apart under impact just as it does
-  under fire. This applies to ALL environment objects, including the classic
-  trees (user override: no indestructible class).
+- **Ramming (user direction 2026-11-30)**: destructible structures do NOT stop a
+  tank. Only blocks inside the tank's rotated footprint at body height are
+  knocked loose; they become **falling chunks** rather than exploding. Any
+  unsupported canopy/upper section then detaches through normal structural
+  integrity. Overhead brush is not damaged without contact, and momentum costs
+  15% per contact tick. This applies to all structures, including trees.
 - **Bunkers & buildings**: hollow interiors — blow through a wall and see the room inside; fight through rooms.
 - **Towers**: tall, top-heavy. Lose base blocks → **floor-by-floor collapse**. Falling chunks deal **crush damage** to anything beneath (telegraphed by a ground ring under the falling mass). A tower falling on a tank is a kill credit to whoever shot the base.
 - **Explosive sites**: one `ammo` cell detonating damages neighbors, which detonate… **chain reactions** are the showcase moment. Depot placement becomes a map-design lever: risky cover near a depot is cover that can delete you.
