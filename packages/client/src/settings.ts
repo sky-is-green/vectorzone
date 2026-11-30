@@ -4,7 +4,7 @@
  */
 import { ABILITIES, ABILITY_IDS, MAP_IDS, MAPS, type AbilityId, type MapId } from '@vectorzone/sim';
 
-export type GameMode = 'solo' | 'tdm';
+export type GameMode = 'ffa' | 'tdm';
 
 export interface Settings {
   palette: number;
@@ -33,7 +33,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fov: 60,
   res: 1,
   map: 'classic',
-  mode: 'solo',
+  mode: 'ffa',
   ability: 'mines',
   devMode: false,
   volMaster: 0.8,
@@ -45,7 +45,8 @@ const KEY = 'vectorzone-settings';
 export function normaliseSettings(raw: Partial<Settings> | null): Settings {
   const s: Settings = { ...DEFAULT_SETTINGS, ...(raw ?? {}) };
   if (!ABILITY_IDS.includes(s.ability)) s.ability = DEFAULT_SETTINGS.ability;
-  if (s.mode !== 'solo' && s.mode !== 'tdm') s.mode = 'solo';
+  if ((s.mode as string) === 'solo') s.mode = 'ffa';
+  if (s.mode !== 'ffa' && s.mode !== 'tdm') s.mode = 'ffa';
   return s;
 }
 
@@ -191,15 +192,15 @@ export function buildPanel(
   const mode = document.createElement('select');
   {
     const solo = document.createElement('option');
-    solo.value = 'solo';
-    solo.textContent = 'SOLO';
+    solo.value = 'ffa';
+    solo.textContent = 'FFA';
     const tdm = document.createElement('option');
     tdm.value = 'tdm';
     tdm.textContent = 'TDM (LOCKED)';
     tdm.disabled = true;
     mode.append(solo, tdm);
   }
-  mode.value = 'solo';
+  mode.value = 'ffa';
   row('mode', mode);
 
   const ability = document.createElement('select');

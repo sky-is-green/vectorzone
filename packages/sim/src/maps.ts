@@ -37,7 +37,7 @@ const fence = (id: number, ax: number, az: number, bx: number, bz: number, pa: n
 export const MAPS: Record<MapId, MapDef> = {
   classic: {
     id: 'classic',
-    label: 'CLASSIC',
+    label: 'FOREST',
     placements: [
       { kind: 'wall', x: -20, z: -35 },
       { kind: 'wall', x: 35, z: 55 },
@@ -48,6 +48,11 @@ export const MAPS: Record<MapId, MapDef> = {
       { kind: 'pylon', x: -6, z: 70 },
       { kind: 'pylon', x: 6, z: 70 },
       ...solids(),
+      { kind: 'pine', x: -130, z: 20 },
+      { kind: 'pine', x: 130, z: -60 },
+      { kind: 'pine', x: -20, z: 125 },
+      { kind: 'pine', x: 110, z: 125 },
+      { kind: 'pine', x: -140, z: 120 },
     ],
     fences: [fence(300, -6, 70, 6, 70, 106, 107)],
     sky: { storm: false, meteors: false, volcano: true },

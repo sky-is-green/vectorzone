@@ -260,7 +260,7 @@ Each milestone lists: **Read** (design sections), **Build**, **Accept** (objecti
 ### M8 — Polish & ship
 
 **Read:** ENVIRONMENTS §3.3, §6; NEW-ERA A4, A7.
-**Build:** gamepad (left stick drive, right stick aim, trigger fire); screen shake; settings page; meteor shower + ion storm + per-map event profiles; four arena presets (Classic / Outpost / Ruins / Stormfield); perf pass; deploy static client (GitHub Pages or itch.io); package the self-host server (`npx`-runnable); player-facing README section.
+**Build:** gamepad (left stick drive, right stick aim, trigger fire); screen shake; settings page; meteor shower + ion storm + per-map event profiles; four arena presets (Forest / Outpost / Ruins / Stormfield); perf pass; deploy static client (GitHub Pages or itch.io); package the self-host server (`npx`-runnable); player-facing README section.
 **Accept:**
 - A1: 60 fps on integrated graphics in the heaviest map (measure and record numbers in learning notes).
 - A2: all four arenas load and play; event profiles differ as designed.

@@ -161,7 +161,7 @@ Full design in **[`docs/ENVIRONMENTS.md`](docs/ENVIRONMENTS.md)**. Summary:
 - **Reactive props**: scan towers ping everyone onto radar until destroyed; energy fences block shots/movement until a pylon dies.
 - **Rubble persists** as capped, destructible low cover — the battlefield evolves during the fight.
 - **Every hazard telegraphs** (ground ring + audio ≥1.5 s); orange/red palette reserved for danger; all events seeded in the sim → identical for every client.
-- Arenas are data (layouts + event profiles): Classic, Outpost, Ruins, Stormfield.
+- Arenas are data (layouts + event profiles): Forest, Outpost, Ruins, Stormfield.
 
 ---
 

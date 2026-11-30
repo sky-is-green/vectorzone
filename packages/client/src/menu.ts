@@ -24,7 +24,7 @@ export function createStartMenu(
   const solo = document.createElement('button');
   solo.type = 'button';
   solo.className = 'mode-card active';
-  solo.textContent = 'SOLO';
+  solo.textContent = 'FFA';
   const tdm = document.createElement('button');
   tdm.type = 'button';
   tdm.className = 'mode-card';

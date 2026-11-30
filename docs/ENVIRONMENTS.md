@@ -137,7 +137,7 @@ One sim system schedules everything:
 - **Seeded RNG** → identical events on host and all clients; no net traffic beyond normal snapshots.
 - **Phase machine** per event: `idle → telegraph → active → cooldown`. The telegraph phase is mandatory for anything that deals damage.
 - **At most one major event** (eruption / meteor / storm) active at a time; idle animations (smoke, dishes, beacons, fence shimmer, dust) run always and cost ~nothing.
-- **Per-map profiles** tune frequency and which events exist: Classic gets the faithful volcano; competitive deathmatch can disable storms; Stormfield cranks everything.
+- **Per-map profiles** tune frequency and which events exist: Forest gets the faithful volcano; competitive deathmatch can disable storms; Stormfield cranks everything.
 - Events emit sim events (`eruptionStart`, `bombImpact`, `collapse`, `fenceDown`, `scanPing`…) → renderer spawns particles, audio synth fires, HUD reacts. Same event bus as combat.
 
 **Balance rules:**
@@ -154,7 +154,7 @@ One sim system schedules everything:
 
 | Map | Character | Event profile |
 |---|---|---|
-| **Classic** | Faithful 1980 layout with battlefield trees, open ground, volcano horizon | Volcano only, mostly spectacle |
+| **FOREST** | Dense pine battlefield with a few military structures, open lanes, volcano horizon | Volcano only, mostly spectacle |
 | **Outpost** | Destructible base: walls, bunkers, fuel depot, scan tower, fences | Volcano + depot chains; tactical |
 | **Ruins** | Dense buildings, tight lanes, lots of collapse potential | Volcano bombs love the tight lanes |
 | **Stormfield** | Pylons, fences, crystals, open sightlines | Everything on: meteors, storms, eruptions |

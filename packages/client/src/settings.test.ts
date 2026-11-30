@@ -6,14 +6,19 @@ describe('settings migration', () => {
     const s = normaliseSettings({ palette: 2, map: 'ruins' });
     expect(s.palette).toBe(2);
     expect(s.map).toBe('ruins');
-    expect(s.mode).toBe('solo');
+    expect(s.mode).toBe('ffa');
     expect(s.ability).toBe('mines');
     expect(s.devMode).toBe(false);
+  });
+
+  it('migrates legacy solo mode to ffa', () => {
+    const s = normaliseSettings({ mode: 'solo' as never });
+    expect(s.mode).toBe('ffa');
   });
 
   it('rejects unknown ability and mode values', () => {
     const s = normaliseSettings({ ability: 'nope' as never, mode: 'ctf' as never });
     expect(s.ability).toBe(DEFAULT_SETTINGS.ability);
-    expect(s.mode).toBe('solo');
+    expect(s.mode).toBe('ffa');
   });
 });
