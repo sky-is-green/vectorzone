@@ -339,18 +339,26 @@ export function createHud(): {
       ctx.textAlign = 'left';
     }
 
-    // blocky status readout
+    // subsystem HP bars
     const rows: [string, number][] = [
       ['CORE', s.status.core], ['TRD', s.status.tread],
       ['GUN', s.status.gun], ['ENG', s.status.engine],
     ];
+    const barX = 44;
+    const barW = 78;
     ctx.font = '10px monospace';
-    rows.forEach(([label, n], i) => {
+    rows.forEach(([label, frac], i) => {
       const y = h - 64 + i * 14;
       ctx.fillStyle = hud + 'cc';
       ctx.fillText(label, 12, y + 4);
-      ctx.fillStyle = P.worldCss + 'cc';
-      for (let k = 0; k < Math.min(n, 12); k++) ctx.fillRect(44 + k * 7, y - 3, 5, 5);
+      ctx.fillStyle = hud + '22';
+      ctx.fillRect(barX, y - 3, barW, 7);
+      ctx.fillStyle = frac < 0.35 ? hud : P.worldCss;
+      ctx.fillRect(barX, y - 3, barW * frac, 7);
+      ctx.strokeStyle = hud + '77';
+      ctx.strokeRect(barX + 0.5, y - 2.5, barW - 1, 6);
+      ctx.fillStyle = hud + 'cc';
+      ctx.fillText(`${Math.round(frac * 100)}%`, barX + barW + 7, y + 4);
     });
 
     // killfeed

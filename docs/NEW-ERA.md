@@ -30,7 +30,7 @@ These are holes in the current docs. None block M0–M4; each gets locked at the
 
 ### A3. HUD completeness (needed by M5)
 
-Beyond radar + score band: reticle with elevation tick, reload arc, **blocky status readout** (core/treads/gun/engine health as tiny vector icons — damage you can read), directional hit flash, event ticker (`HUNTER INBOUND`, `ERUPTION IMMINENT`, `SCAN PING`), killfeed. All canvas/DOM, vector-styled.
+Beyond radar + score band: reticle with elevation tick, reload arc, **subsystem HP bars** (CORE/TRD/GUN/ENG percentages that react to partial block damage), directional hit flash, event ticker (`HUNTER INBOUND`, `ERUPTION IMMINENT`, `SCAN PING`), killfeed. All canvas/DOM, vector-styled.
 
 ### A4. Settings & accessibility (needed by M4/M8)
 
