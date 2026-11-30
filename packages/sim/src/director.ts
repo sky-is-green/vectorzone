@@ -5,6 +5,7 @@
  * the arena with limited-turn guidance. Bomber every 2 min in every mode.
  */
 import { createBrain, type AiKind } from './ai';
+import { createAbilityRuntime } from './abilities';
 import { createEnemyTank, turretToWorld } from './tank';
 import { BOMB_DROP_TICKS, VOLCANO_BLAST_RADIUS, VOLCANO_BLAST_DAMAGE } from './combat';
 import { bombAftermath } from './volcano';
@@ -130,6 +131,7 @@ function spawnTank(w: World, kind: AiKind): void {
   t.spawnTick = w.tick;
   w.tanks.push(t);
   w.brains.set(t.id, createBrain(kind));
+  if (kind === 'slow') w.abilities.set(t.id, createAbilityRuntime('mines'));
   if (kind === 'super') {
     w.events.push({ kind: 'superSpawn', pos: [p.x, 1, p.z] });
     w.nextSuperVolleyTick = w.tick + 480;

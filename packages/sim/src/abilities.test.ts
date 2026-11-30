@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ABILITIES, ABILITY_IDS } from './abilities';
+import {
+  ABILITIES,
+  ABILITY_IDS,
+  MINE_CHARGES,
+  PLAYABLE_ABILITY_IDS,
+  createAbilityRuntime,
+} from './abilities';
 
 describe('approved grounded abilities', () => {
   it('exposes the four selected loadout options', () => {
@@ -9,5 +15,16 @@ describe('approved grounded abilities', () => {
       expect(a.label.length).toBeGreaterThan(0);
       expect(a.description.length).toBeGreaterThan(20);
     }
+  });
+
+  it('marks only implemented abilities as playable', () => {
+    expect(PLAYABLE_ABILITY_IDS).toEqual(['mines']);
+  });
+
+  it('gives mines charges and unimplemented abilities none', () => {
+    expect(createAbilityRuntime('mines').charges).toBe(MINE_CHARGES);
+    expect(createAbilityRuntime('scanner').charges).toBe(0);
+    expect(createAbilityRuntime('shield').charges).toBe(0);
+    expect(createAbilityRuntime('caltrops').charges).toBe(0);
   });
 });

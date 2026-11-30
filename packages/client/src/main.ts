@@ -26,6 +26,7 @@ import {
   turretToWorld,
   fenceAlive,
   MATCH_TICKS,
+  MINE_COOLDOWN_TICKS,
   SHELL_COOLDOWN,
   type SimEvent,
   type TankCommand,
@@ -81,7 +82,7 @@ const scanEdgeMat = makeLineMaterial(0x35e0ff, 1.8);
 
 // --- sim + tank visuals ----------------------------------------------------
 const settings = loadSettings();
-const world = createWorld(0xb477e2, settings.map);
+const world = createWorld(0xb477e2, settings.map, settings.ability);
 const statusReference = createTank(-1, 0, 0, 0);
 let tank = world.tanks[0];
 let spectatedId: number | null = null;
@@ -146,6 +147,21 @@ rubbleLines.frustumCulled = false;
 scene.add(rubbleMesh, rubbleLines);
 let rubbleRev = -1;
 const chunkGroups = new Map<number, LineSegments2>();
+const mineArmingMat = makeLineMaterial(0x39ff6b, 1.4, { transparent: true, opacity: 0.4 });
+const mineArmedMat = makeLineMaterial(0xffaa33, 2.0);
+const MINE_GEOMETRY = (() => {
+  const pos: number[] = [];
+  const apex = [0, 0.8, 0];
+  const ring = [[0.62, 0.1, 0], [0, 0.1, 0.62], [-0.62, 0.1, 0], [0, 0.1, -0.62]];
+  for (const p of ring) pos.push(apex[0], apex[1], apex[2], p[0], p[1], p[2]);
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i];
+    const b = ring[(i + 1) % ring.length];
+    pos.push(a[0], a[1], a[2], b[0], b[1], b[2]);
+  }
+  return new Float32Array(pos);
+})();
+const mineGroups = new Map<number, { lines: LineSegments2; armed: boolean }>();
 const fenceGroups = new Map<number, LineSegments2>();
 const fenceMat = makeLineMaterial(0x39ff6b, 1.2, { transparent: true, opacity: 0.6 });
 const lavaMat = makeLineMaterial(0xff3b2f, 3.6, { transparent: true, opacity: 0.8 });
@@ -662,6 +678,30 @@ function frame(now: number): void {
     }
   }
 
+  // deployed mines: dim while arming, amber once armed and blinking briefly
+  for (const m of world.mines) {
+    let g = mineGroups.get(m.id);
+    if (!g) {
+      const lines = makeFatLinesFromPositions(MINE_GEOMETRY, m.armed ? mineArmedMat : mineArmingMat);
+      scene.add(lines);
+      g = { lines, armed: m.armed };
+      mineGroups.set(m.id, g);
+    }
+    if (g.armed !== m.armed) {
+      g.armed = m.armed;
+      g.lines.material = m.armed ? mineArmedMat : mineArmingMat;
+    }
+    g.lines.position.set(m.x, 0, m.z);
+    g.lines.visible = m.armed || Math.floor(world.tick / 8) % 2 === 0;
+  }
+  for (const [id, g] of mineGroups) {
+    if (!world.mines.some((m) => m.id === id)) {
+      scene.remove(g.lines);
+      g.lines.geometry.dispose();
+      mineGroups.delete(id);
+    }
+  }
+
   // shell tracers: bright streaks in the shared pool
   for (const sh of world.shells) {
     smoke.spawn(
@@ -1151,6 +1191,16 @@ function frame(now: number): void {
     if (b?.kind === 'super') superIds.add(t.id);
   }
   const scanner = world.structures.find((s) => s.kind === 'scan' && s.grid.cells.some((c) => c));
+  const runtime = world.abilities.get(0);
+  const ability = runtime && runtime.id === 'mines'
+    ? {
+        code: 'MINE',
+        charges: runtime.charges,
+        cooldownFrac: runtime.cooldownUntil <= world.tick
+          ? 1
+          : 1 - (runtime.cooldownUntil - world.tick) / MINE_COOLDOWN_TICKS,
+      }
+    : null;
   hud.draw({
     tick: world.tick,
     heading: tank.heading,
@@ -1200,6 +1250,8 @@ function frame(now: number): void {
     } : null,
     deathcam: deathCam && deathCam.stage !== 'spectator' ? deathLabel : null,
     respawnReady: canSpectate && !tank.alive && world.respawnTick > 0 && world.tick >= world.respawnTick,
+    ability,
+    mineBlips: world.mines.filter((m) => m.owner === 0).map((m) => ({ x: m.x, z: m.z, armed: m.armed })),
     now,
   });
 

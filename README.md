@@ -17,10 +17,11 @@ Glowing vector-edge tanks made of destructible blocks — shoot a hole clean thr
 | ← / → | rotate turret |
 | ↑ / ↓ | gun elevation |
 | Space | fire |
+| E | deploy selected ability |
 | C | periscope / chase camera |
 | X | AI debug overlay |
 | R | restart (after match end) |
-| Gamepad | left stick drive, right stick aim, A/RT fire |
+| Gamepad | left stick drive, right stick aim, A/RT fire, X/Square deploy |
 
 Everything is destructible: ram it, shoot it, undermine it. Watch the radar —
 it only shows what fires or comes within 30 m. The volcano erupts in the final

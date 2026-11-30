@@ -1,8 +1,19 @@
 export {
   ABILITY_IDS,
   ABILITIES,
+  PLAYABLE_ABILITY_IDS,
+  MINE_CHARGES,
+  MINE_COOLDOWN_TICKS,
+  MINE_ARM_TICKS,
+  MINE_LIFE_TICKS,
+  MINE_TRIGGER_RADIUS,
+  MINE_BLAST_RADIUS,
+  MINE_BLAST_DAMAGE,
+  createAbilityRuntime,
   type AbilityId,
   type AbilitySpec,
+  type AbilityRuntime,
+  type Mine,
 } from './abilities';
 export { createRng, type Rng } from './rng';
 export {

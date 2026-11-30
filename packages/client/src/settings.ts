@@ -2,7 +2,7 @@
  * Settings (NEW-ERA A4): persisted to localStorage, applied live.
  * A small vector-styled DOM panel; the full settings page arrives in M8.
  */
-import { ABILITIES, ABILITY_IDS, MAP_IDS, MAPS, type AbilityId, type MapId } from '@vectorzone/sim';
+import { ABILITIES, ABILITY_IDS, MAP_IDS, MAPS, PLAYABLE_ABILITY_IDS, type AbilityId, type MapId } from '@vectorzone/sim';
 
 export type GameMode = 'ffa' | 'tdm';
 
@@ -45,6 +45,9 @@ const KEY = 'vectorzone-settings';
 export function normaliseSettings(raw: Partial<Settings> | null): Settings {
   const s: Settings = { ...DEFAULT_SETTINGS, ...(raw ?? {}) };
   if (!ABILITY_IDS.includes(s.ability)) s.ability = DEFAULT_SETTINGS.ability;
+  // Selected loadouts whose gameplay is not implemented yet fall back to a
+  // playable ability instead of silently doing nothing in match.
+  if (!PLAYABLE_ABILITY_IDS.includes(s.ability)) s.ability = DEFAULT_SETTINGS.ability;
   if ((s.mode as string) === 'solo') s.mode = 'ffa';
   if (s.mode !== 'ffa' && s.mode !== 'tdm') s.mode = 'ffa';
   return s;
@@ -207,7 +210,8 @@ export function buildPanel(
   for (const a of ABILITIES) {
     const o = document.createElement('option');
     o.value = a.id;
-    o.textContent = a.label;
+    o.textContent = PLAYABLE_ABILITY_IDS.includes(a.id) ? a.label : `${a.label} (LOCKED)`;
+    o.disabled = !PLAYABLE_ABILITY_IDS.includes(a.id);
     ability.append(o);
   }
   ability.value = s.ability;

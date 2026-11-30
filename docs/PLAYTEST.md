@@ -17,7 +17,7 @@ tuning. A milestone with an un-run play-test is not fully done (BUILD.md §3).
 ## Setup
 
 - `npm run dev` → http://localhost:5173
-- Controls: **WASD** hull · **←/→** turret yaw · **↑/↓** gun elevation · **space** fire (inert until M3)
+- Controls: **WASD** hull · **←/→** turret yaw · **↑/↓** gun elevation · **space** fire · **E** deploy ability (Mine Layer available)
 - ~10 minutes of free play per session, then the checklist below.
 - Record results in `docs/learn/playtest-YYYY-MM-DD.md`: per item **pass / feel-issue / bug**, with quotes from the player. Feel issues get hypotheses, not guessed fixes.
 
@@ -80,7 +80,8 @@ tuning. A milestone with an un-run play-test is not fully done (BUILD.md §3).
 | F18 | 2026-11-30 | Tree collision | Fixed overhead canopy damage without contact, switched ramming to rotated-hull contact + falling chunks, and added missile/environment collision | Drive beneath a canopy without touching the trunk; ram a tree and watch pieces fall; fire missiles into trees/buildings and confirm detonation | **open — awaiting human session** |
 | F19 | 2026-11-30 | HP bars | Status squares showed block counts and ignored partial HP; now HULL/CORE/TRD/GUN/ENG bars use actual block HP with percentages | Take direct shell damage; confirm HULL and any affected subsystem bars move immediately, with low systems turning red | **open — awaiting human session** |
 | F20 | 2026-11-30 | Explosive rams | Ramming ammo cells previously removed them as inert chunks; contacted ammo now detonates and chains | Ram a red depot cell; confirm immediate blast and chain reaction | **open — awaiting human session** |
-| F21 | 2026-11-30 | Menu/loadout | Pre-match menu, persisted four-ability loadout, FFA active / TDM locked, FOREST default map, collapsible top-right options, and persisted dev overlays are implemented; abilities do not yet deploy in-game | Confirm menu pauses match, loadout survives reload, TDM is clearly locked, map shows FOREST, options/dev toggle cleanly | **open — awaiting human session** |
+| F21 | 2026-11-30 | Menu/loadout | Pre-match menu, persisted loadout, FFA active / TDM locked, FOREST default map, collapsible top-right options, and persisted dev overlays are implemented; only Mine Layer is playable, the other three cards are locked | Confirm menu pauses match, loadout survives reload, TDM is clearly locked, map shows FOREST, options/dev toggle cleanly | **open — awaiting human session** |
+| F22 | 2026-11-30 | Mine layer | Mines deploy behind the tank with E, arm after 1 s, ignore their owner, expire after 60 s, and detonate on enemy contact; light AI tanks also lay mines | Lay three mines, back over one without detonating, watch an AI cross one, and confirm the amber mine marker is visible and fair | **open — awaiting human session** |
 
 ## Rule
 

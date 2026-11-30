@@ -21,6 +21,10 @@ export interface TankCommand {
   fire: boolean;
   /** True only on the tick/frame the fire button was newly pressed. */
   firePressed?: boolean;
+  /** Grounded ability deploy input (held). */
+  deploy?: boolean;
+  /** True only on the tick/frame deploy was newly pressed. */
+  deployPressed?: boolean;
 }
 
 export const neutralCommand = (): TankCommand => ({
@@ -30,6 +34,8 @@ export const neutralCommand = (): TankCommand => ({
   gunPitch: 0,
   fire: false,
   firePressed: false,
+  deploy: false,
+  deployPressed: false,
 });
 
 export interface TankStats {

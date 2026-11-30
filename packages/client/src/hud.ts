@@ -49,6 +49,8 @@ export interface HudState {
   spectator: { label: string; secondsLeft: number } | null;
   deathcam: string | null;
   respawnReady: boolean;
+  ability: { code: string; charges: number; cooldownFrac: number } | null;
+  mineBlips: { x: number; z: number; armed: boolean }[];
   now: number;
 }
 
@@ -201,6 +203,13 @@ export function createHud(): {
           ctx.stroke();
           ctx.restore();
         }
+      }
+
+      // Own mines: small squares so they never read as tank contacts.
+      for (const m of s.mineBlips) {
+        const p = place(m.x, m.z);
+        ctx.fillStyle = m.armed ? hud : hud + '55';
+        ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
       }
 
       // Missiles: orange arrows; player-targeted locks pulse larger.
@@ -360,6 +369,21 @@ export function createHud(): {
       ctx.fillStyle = hud + 'cc';
       ctx.fillText(`${Math.round(frac * 100)}%`, barX + barW + 7, y + 4);
     });
+
+    // grounded ability charges, bottom-right above the killfeed
+    if (s.ability) {
+      const ready = s.ability.charges > 0 && s.ability.cooldownFrac >= 1;
+      ctx.font = 'bold 11px monospace';
+      ctx.textAlign = 'right';
+      ctx.fillStyle = ready ? hud : hud + '77';
+      const suffix = s.ability.charges <= 0
+        ? ' · EMPTY'
+        : s.ability.cooldownFrac < 1
+          ? ' · RECHARGING'
+          : ' · [E]';
+      ctx.fillText(`${s.ability.code} ×${s.ability.charges}${suffix}`, w - 12, h - 80);
+      ctx.textAlign = 'left';
+    }
 
     // killfeed
     ctx.font = '11px monospace';

@@ -1,4 +1,4 @@
-import { ABILITIES, MAPS, type AbilityId } from '@vectorzone/sim';
+import { ABILITIES, MAPS, PLAYABLE_ABILITY_IDS, type AbilityId } from '@vectorzone/sim';
 import type { Settings } from './settings';
 
 export function createStartMenu(
@@ -37,17 +37,20 @@ export function createStartMenu(
   grid.className = 'ability-grid';
   const cards = new Map<AbilityId, HTMLButtonElement>();
   for (const a of ABILITIES) {
+    const playable = PLAYABLE_ABILITY_IDS.includes(a.id);
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'ability-card';
+    card.disabled = !playable;
     const code = document.createElement('strong');
-    code.textContent = a.code;
+    code.textContent = playable ? a.code : `${a.code}·LOCK`;
     const label = document.createElement('span');
     label.textContent = a.label;
     const desc = document.createElement('small');
-    desc.textContent = a.description;
+    desc.textContent = playable ? a.description : `${a.description} Coming soon.`;
     card.append(code, label, desc);
     card.onclick = () => {
+      if (!playable) return;
       settings.ability = a.id;
       onChange(settings);
       for (const [id, el] of cards) el.classList.toggle('selected', id === a.id);
@@ -56,6 +59,11 @@ export function createStartMenu(
     grid.append(card);
   }
   panel.append(grid);
+
+  const hint = document.createElement('p');
+  hint.className = 'menu-hint';
+  hint.textContent = 'WASD DRIVE · ARROWS AIM · SPACE FIRE · E DEPLOY';
+  panel.append(hint);
 
   const footer = document.createElement('div');
   footer.className = 'menu-footer';

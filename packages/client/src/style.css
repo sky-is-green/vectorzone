@@ -216,6 +216,14 @@ canvas {
   gap: 12px;
 }
 
+#start-menu .menu-hint {
+  margin: 0 0 12px;
+  text-align: center;
+  letter-spacing: 1px;
+  font-size: 10px;
+  opacity: 0.55;
+}
+
 #start-menu .menu-footer span {
   opacity: 0.7;
   letter-spacing: 1px;

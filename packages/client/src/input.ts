@@ -17,8 +17,9 @@ export function hullTurnAxisFromKeys(left: boolean, right: boolean): number {
 
 const HELD = new Set<string>();
 let fireWasDown = false;
+let deployWasDown = false;
 const CAPTURED = new Set([
-  'KeyW', 'KeyA', 'KeyS', 'KeyD',
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE',
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
   'Space',
 ]);
@@ -52,6 +53,10 @@ export function readCommand(): TankCommand {
   c.fire = fireDown;
   c.firePressed = fireDown && !fireWasDown;
   fireWasDown = fireDown;
+  const deployDown = HELD.has('KeyE');
+  c.deploy = deployDown;
+  c.deployPressed = deployDown && !deployWasDown;
+  deployWasDown = deployDown;
   // gamepad: left stick drive, right stick aim, A/RT fire (M8)
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   for (const p of pads) {
@@ -62,13 +67,17 @@ export function readCommand(): TankCommand {
     const rx = dz(p.axes[2] ?? 0);
     const ry = dz(p.axes[3] ?? 0);
     const fire = !!p.buttons[0]?.pressed || !!p.buttons[7]?.pressed;
-    if (lx || ly || rx || ry || fire) {
+    const deploy = !!p.buttons[2]?.pressed; // X / Square
+    if (lx || ly || rx || ry || fire || deploy) {
       c.throttle = -ly;
       c.turn = -lx;
       // camera screen-right is -X: left stick left (lx<0) gives positive yaw
       c.turretYaw = -rx;
       c.gunPitch = -ry;
       c.fire = fire;
+      c.deploy = deploy;
+      c.deployPressed = deploy && !deployWasDown;
+      deployWasDown = deploy;
       break;
     }
   }

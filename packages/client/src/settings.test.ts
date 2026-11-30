@@ -21,4 +21,9 @@ describe('settings migration', () => {
     expect(s.ability).toBe(DEFAULT_SETTINGS.ability);
     expect(s.mode).toBe('ffa');
   });
+
+  it('falls back to a playable ability when stored choice is not implemented', () => {
+    const s = normaliseSettings({ ability: 'scanner' as never });
+    expect(s.ability).toBe('mines');
+  });
 });

@@ -32,10 +32,22 @@ import {
   type SimEvent,
   type Blast,
 } from './combat';
-import { recordIncomingFire, stepAwareness, type Known } from './awareness';
+import { recordIncomingFire, stepAwareness, targetable, type Known } from './awareness';
 import { thinkBrain, AI_KNOBS, type AiBrain } from './ai';
 import { BOMBER_PERIOD, SCORE_VALUES, stepDirector, type Bomber, type DefenseShot, type Missile, type Telegraph } from './director';
 import { createVolcano, stepVolcano, type LavaPool, type Volcano } from './volcano';
+import {
+  createAbilityRuntime,
+  MINE_ARM_TICKS,
+  MINE_BLAST_DAMAGE,
+  MINE_BLAST_RADIUS,
+  MINE_COOLDOWN_TICKS,
+  MINE_LIFE_TICKS,
+  MINE_TRIGGER_RADIUS,
+  type AbilityId,
+  type AbilityRuntime,
+  type Mine,
+} from './abilities';
 import { fenceAlive, fenceHitT, fencePush, type Fence } from './fence';
 import { MAPS, type MapId, type SkyProfile } from './maps';
 import { stepSky } from './sky';
@@ -80,6 +92,8 @@ export interface World {
   incomingFire: Map<number, Map<number, number>>;
   missiles: Missile[];
   defenseShots: DefenseShot[];
+  mines: Mine[];
+  abilities: Map<number, AbilityRuntime>;
   bomber: Bomber | null;
   telegraphs: Telegraph[];
   fences: Fence[];
@@ -107,7 +121,7 @@ export interface World {
 export const TICK_RATE = 60;
 export const TICK_DT = 1 / TICK_RATE;
 
-export function createWorld(seed: number, map: MapId = 'classic'): World {
+export function createWorld(seed: number, map: MapId = 'classic', playerAbility: AbilityId = 'mines'): World {
   const def = MAPS[map];
   return {
     seed,
@@ -130,6 +144,8 @@ export function createWorld(seed: number, map: MapId = 'classic'): World {
     incomingFire: new Map(),
     missiles: [],
     defenseShots: [],
+    mines: [],
+    abilities: new Map([[0, createAbilityRuntime(playerAbility)]]),
     bomber: null,
     telegraphs: [],
     fences: def.fences.map((f) => ({ ...f })),
@@ -464,6 +480,74 @@ function stepChunks(w: World): void {
   w.events.push({ kind: 'rubbleChanged' });
 }
 
+function deployMine(w: World, t: Tank): void {
+  const ability = w.abilities.get(t.id);
+  if (!ability || ability.id !== 'mines') return;
+  if (ability.charges <= 0 || w.tick < ability.cooldownUntil) return;
+  if (w.mines.length >= 12) return;
+  ability.charges--;
+  ability.cooldownUntil = w.tick + MINE_COOLDOWN_TICKS;
+  const back = 2.6;
+  w.mines.push({
+    id: w.nextId++,
+    owner: t.id,
+    x: Math.max(-190, Math.min(190, t.x - Math.sin(t.heading) * back)),
+    z: Math.max(-190, Math.min(190, t.z - Math.cos(t.heading) * back)),
+    armedTick: w.tick + MINE_ARM_TICKS,
+    untilTick: w.tick + MINE_LIFE_TICKS,
+    armed: false,
+  });
+}
+
+/** Light AI tanks occasionally lay a mine while manoeuvring near a target. */
+function stepAiMines(w: World): void {
+  if (w.tick % 60 !== 0) return;
+  for (const t of w.tanks) {
+    if (t.id === 0 || !t.alive) continue;
+    const ability = w.abilities.get(t.id);
+    if (!ability || ability.id !== 'mines' || ability.charges <= 0 || w.tick < ability.cooldownUntil) continue;
+    const brain = w.brains.get(t.id);
+    if (!brain || brain.targetId === null) continue;
+    if (brain.mode !== 'engage' && brain.mode !== 'reposition') continue;
+    const target = w.tanks.find((x) => x.id === brain.targetId);
+    if (!target || !target.alive) continue;
+    const d = Math.hypot(target.x - t.x, target.z - t.z);
+    if (d < 10 || d > 45) continue;
+    if (w.rng.next() > 0.18) continue;
+    deployMine(w, t);
+  }
+}
+
+function stepMines(w: World): void {
+  const live: Mine[] = [];
+  for (const mine of w.mines) {
+    if (w.tick >= mine.untilTick) continue;
+    if (!mine.armed && w.tick >= mine.armedTick) mine.armed = true;
+    let triggered = false;
+    if (mine.armed) {
+      for (const t of w.tanks) {
+        if (!t.alive || t.id === mine.owner || !targetable(w, t)) continue;
+        if (Math.hypot(t.x - mine.x, t.z - mine.z) <= MINE_TRIGGER_RADIUS) {
+          triggered = true;
+          break;
+        }
+      }
+    }
+    if (triggered) {
+      w.pendingExplosions.push({
+        pos: [mine.x, 0.4, mine.z],
+        radius: MINE_BLAST_RADIUS,
+        damage: MINE_BLAST_DAMAGE,
+        source: 'mine',
+        by: mine.owner,
+      });
+    } else {
+      live.push(mine);
+    }
+  }
+  w.mines = live;
+}
+
 // --- the tick ---------------------------------------------------------------
 
 export function stepWorld(w: World, commands: TankCommand[] = []): void {
@@ -484,6 +568,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     const fresh = createTank(0, Math.sin(a) * 120, Math.cos(a) * 120, w.rng.next() * Math.PI * 2);
     fresh.spawnTick = w.tick;
     w.tanks[0] = fresh;
+    w.abilities.set(0, createAbilityRuntime(w.abilities.get(0)?.id ?? 'mines'));
     w.respawnTick = 0;
   }
 
@@ -492,6 +577,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     if (!t.alive) continue;
     const brain = w.brains.get(t.id);
     const cmd = i === 0 ? (commands[0] ?? neutralCommand()) : brain ? thinkBrain(w, brain, t) : neutralCommand();
+    if (cmd.deployPressed) deployMine(w, t);
     stepTank(t, cmd, TICK_DT, w.arenaHalf);
     t.cooldown = Math.max(0, t.cooldown - TICK_DT);
     if (cmd.fire && t.cooldown === 0 && anchorCells(t.turret, 'turret').length > 0) {
@@ -509,6 +595,8 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
   stepDirector(w);
   stepVolcano(w);
   stepSky(w);
+  stepAiMines(w);
+  stepMines(w);
   // scan towers ping everyone onto every radar while they stand
   if (w.tick % 600 === 0) {
     for (const s of w.structures) {
@@ -659,6 +747,8 @@ export function hashWorld(w: World): string {
     `mis${w.missiles.length}`,
     `dfs${w.defenseShots.length}`,
     `bmb${w.bomber ? 1 : 0}`,
+    `mine${w.mines.map((m) => `${m.id}:${m.x.toFixed(3)}:${m.z.toFixed(3)}:${m.armed ? 1 : 0}`).join(',')}`,
+    `abil${[...w.abilities.entries()].sort((a, b) => a[0] - b[0]).map(([id, a]) => `${id}:${a.id}:${a.charges}:${a.cooldownUntil}`).join(',')}`,
     `tel${w.telegraphs.length}`,
     `vol${w.volcano.state}`,
     `lava${w.lavaPools.length}`,

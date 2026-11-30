@@ -72,6 +72,7 @@ Everything above lives in the shared sim, seeded → identical on host and clien
 - **State machine**: `PATROL` (no contacts → waypoint movement + slow turret scan) → `INVESTIGATE` (ping/gunfire/proximity without LOS → drive to last-known position, never fire) → `ENGAGE` (visual confirmation → seek cover, or circle if none; advance/retreat to maintain range; fire while moving) → repeat when target dies/contact expires. `REPOSITION` is stuck recovery only.
 - **Retaliation**: a visible recent attacker outranks ordinary contacts for ~6 s. A hidden attacker never pulls the AI away from a visible threat; it is investigated when no visible target exists.
 - **Outnumbered**: 2+ **observed incoming shots** within 3 s trigger pressure. The AI locks onto the closest visible attacker with range hysteresis, keeps firing when alignment/LOS allow, and flees independently of target visibility. Cover must block a hull shot while preserving the AI's firing line; otherwise it breaks away from the weighted attacker positions.
+- **Mine layer**: light tanks carry the same three charges as the player and drop one while engaged/repositioning 10–45 m from a target, attempting every 1 s with an 18% chance. Mines are visible, arm after 1 s, and do not trigger on their owner.
 - Direct, predictable, forgiving. The tutorial opponent that never stops being useful.
 
 ### 5.2 Missile — the airborne committed threat
