@@ -111,7 +111,7 @@ export const MAPS: Record<MapId, MapDef> = {
       { kind: 'pylon', x: -60, z: -30 },
       { kind: 'pylon', x: -60, z: 10 },
       { kind: 'scan', x: 70, z: 30 },
-      ...solids((p) => p.kind === 'pyramid'),
+      ...solids((p) => p.kind === 'pine'),
     ],
     fences: [
       fence(300, -20, 60, 20, 60, 104, 105),

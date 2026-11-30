@@ -158,7 +158,7 @@ Each milestone lists: **Read** (design sections), **Build**, **Accept** (objecti
 ### M2 — The arena
 
 **Read:** PLAN §6; ENVIRONMENTS §2–3.
-**Build:** 400×400 m bounded arena; wireframe ground grid fading into fog; procedural mountain line-strip ring; crescent moon; indestructible cubes/pyramids with collision; **dormant volcano with pooled smoke particles**; camera modes (periscope / chase) toggle.
+**Build:** 400×400 m bounded arena; wireframe ground grid fading into fog; procedural mountain line-strip ring; crescent moon; destructible battlefield trees with collision; **dormant volcano with pooled smoke particles**; camera modes (periscope / chase) toggle.
 **Accept:**
 - A1: obstacles block tank movement (unit test + visual).
 - A2: horizon, moon, and fog-faded grid visible.

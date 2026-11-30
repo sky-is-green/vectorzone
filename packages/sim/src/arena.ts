@@ -1,12 +1,11 @@
 /**
- * Solid placements (PLAN §6, ENVIRONMENTS §4). User direction 2026-11-25:
- * ALL environment objects are destructible block assemblies — the faithful
- * cube/pyramid SHAPES stay, but the indestructible class is retired. They
- * ram apart and tunnel like any other structure.
+ * Environmental solid placements (PLAN §6, ENVIRONMENTS §4). User direction
+ * 2026-11-30: replace the abstract cube/pyramid solids with battlefield trees.
+ * They remain fully destructible block assemblies and keep the same footprints.
  */
 import { parseLayout, type BlockGrid } from './grid';
 
-export type SolidKind = 'cube' | 'pyramid';
+export type SolidKind = 'tree' | 'pine';
 
 export interface SolidPlacement {
   kind: SolidKind;
@@ -14,53 +13,50 @@ export interface SolidPlacement {
   z: number;
 }
 
-const CUBE_LAYERS: string[][] = [
-  ['HHHHHH', 'HHHHHH', 'HHHHHH', 'HHHHHH', 'HHHHHH', 'HHHHHH'],
-  ['HHHHHH', 'HHHHHH', 'HHHHHH', 'HHHHHH', 'HHHHHH', 'HHHHHH'],
-  ['HHHHHH', 'HHHHHH', 'HHHHHH', 'HHHHHH', 'HHHHHH', 'HHHHHH'],
-  ['HHHHHH', 'HHHHHH', 'HHHHHH', 'HHHHHH', 'HHHHHH', 'HHHHHH'],
-  ['HHHHHH', 'HHHHHH', 'HHHHHH', 'HHHHHH', 'HHHHHH', 'HHHHHH'],
-  ['HHHHHH', 'HHHHHH', 'HHHHHH', 'HHHHHH', 'HHHHHH', 'HHHHHH'],
+/** Broadleaf tree: narrow trunk, wide layered canopy. */
+const TREE_LAYERS: string[][] = [
+  ['.....', '.....', '..H..', '.....', '.....'],
+  ['.....', '.....', '..H..', '.....', '.....'],
+  ['.....', '.....', '..H..', '.....', '.....'],
+  ['.....', '.....', '..H..', '.....', '.....'],
+  ['.....', '.....', '..H..', '.....', '.....'],
+  ['.....', '.HHH.', 'HHHHH', '.HHH.', '.....'],
+  ['HHHHH', 'HHHHH', 'HHHHH', 'HHHHH', 'HHHHH'],
+  ['.HHH.', 'HHHHH', 'HHHHH', 'HHHHH', '.HHH.'],
+  ['.....', '.HHH.', '.HHH.', '.HHH.', '.....'],
+  ['.....', '.....', '..H..', '.....', '.....'],
 ];
 
-const PYRAMID_LAYERS: string[][] = [
-  [
-    'HHHHHHHHH', 'HHHHHHHHH', 'HHHHHHHHH', 'HHHHHHHHH', 'HHHHHHHHH',
-    'HHHHHHHHH', 'HHHHHHHHH', 'HHHHHHHHH', 'HHHHHHHHH',
-  ],
-  [
-    '', '.HHHHHHH.', '.HHHHHHH.', '.HHHHHHH.', '.HHHHHHH.', '.HHHHHHH.',
-    '.HHHHHHH.', '.HHHHHHH.', '',
-  ],
-  [
-    '', '', '..HHHHH..', '..HHHHH..', '..HHHHH..', '..HHHHH..', '..HHHHH..',
-    '', '',
-  ],
-  [
-    '', '', '', '...HHH...', '...HHH...', '...HHH...', '', '', '',
-  ],
-  [
-    '', '', '', '', '....H....', '', '', '', '',
-  ],
+/** Conifer: narrower stepped crown around a taller trunk. */
+const PINE_LAYERS: string[][] = [
+  ['.....', '.....', '..H..', '.....', '.....'],
+  ['.....', '.....', '..H..', '.....', '.....'],
+  ['.....', '.....', '..H..', '.....', '.....'],
+  ['.....', '.....', '..H..', '.....', '.....'],
+  ['.....', '..H..', '.HHH.', '..H..', '.....'],
+  ['.....', '.HHH.', 'HHHHH', '.HHH.', '.....'],
+  ['.....', '..H..', '.HHH.', '..H..', '.....'],
+  ['.....', '.....', '..H..', '.....', '.....'],
+  ['.....', '.....', '..H..', '.....', '.....'],
 ];
 
 export function solidGrid(kind: SolidKind): BlockGrid {
-  return parseLayout(kind === 'cube' ? CUBE_LAYERS : PYRAMID_LAYERS);
+  return parseLayout(kind === 'tree' ? TREE_LAYERS : PINE_LAYERS);
 }
 
-/** Classic: sparse cubes & pyramids, faithful shapes (now destructible). */
+/** Same scatter as the old solid set, now organic cover. */
 export const SOLID_PLACEMENTS: SolidPlacement[] = [
-  { kind: 'cube', x: 24, z: 30 },
-  { kind: 'cube', x: -38, z: 12 },
-  { kind: 'cube', x: 60, z: -45 },
-  { kind: 'cube', x: -70, z: -60 },
-  { kind: 'cube', x: 10, z: -90 },
-  { kind: 'cube', x: 95, z: 70 },
-  { kind: 'cube', x: -110, z: 85 },
-  { kind: 'pyramid', x: -15, z: 55 },
-  { kind: 'pyramid', x: 45, z: 80 },
-  { kind: 'pyramid', x: -60, z: -20 },
-  { kind: 'pyramid', x: 80, z: -10 },
-  { kind: 'pyramid', x: -95, z: -105 },
-  { kind: 'pyramid', x: 130, z: 20 },
+  { kind: 'tree', x: 24, z: 30 },
+  { kind: 'tree', x: -38, z: 12 },
+  { kind: 'tree', x: 60, z: -45 },
+  { kind: 'tree', x: -70, z: -60 },
+  { kind: 'tree', x: 10, z: -90 },
+  { kind: 'tree', x: 95, z: 70 },
+  { kind: 'tree', x: -110, z: 85 },
+  { kind: 'pine', x: -15, z: 55 },
+  { kind: 'pine', x: 45, z: 80 },
+  { kind: 'pine', x: -60, z: -20 },
+  { kind: 'pine', x: 80, z: -10 },
+  { kind: 'pine', x: -95, z: -105 },
+  { kind: 'pine', x: 130, z: 20 },
 ];

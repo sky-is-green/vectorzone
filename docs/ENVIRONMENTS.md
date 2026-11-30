@@ -86,7 +86,7 @@ DORMANT ──► RUMBLE ──► ERUPT ──► COOLDOWN ──► DORMANT
 
 | Class | Examples | Behavior |
 |---|---|---|
-| **Classic solids** (faithful shapes, destructible) | cubes, pyramids | Same block grids as everything else (user override 2026-11-25): ram apart, tunnel, collapse. No indestructible class remains. |
+| **Battlefield trees** (destructible) | broadleaf trees, pines | Narrow trunk, wide canopy; provide sight/cover but shred under fire or ramming. |
 | **Destructible structures** | walls, bunkers, buildings, towers | Tank-style block grids. Chip, tunnel, collapse. |
 | **Explosive sites** | fuel depots, ammo dumps | Clusters of `ammo` blocks → chain reactions. |
 | **Reactive props** | scan towers, radar dishes, beacons | Idle animation + a gameplay effect when destroyed. |
@@ -102,7 +102,7 @@ Same block grid, same types where sensible (`hull`, `ammo`, `core`-like anchor c
   tank — plowing through smashes the blocks in the tank's path (momentum costs
   15% per contact tick), so cover falls apart under impact just as it does
   under fire. This applies to ALL environment objects, including the classic
-  cubes and pyramids (user override: no indestructible class).
+  trees (user override: no indestructible class).
 - **Bunkers & buildings**: hollow interiors — blow through a wall and see the room inside; fight through rooms.
 - **Towers**: tall, top-heavy. Lose base blocks → **floor-by-floor collapse**. Falling chunks deal **crush damage** to anything beneath (telegraphed by a ground ring under the falling mass). A tower falling on a tank is a kill credit to whoever shot the base.
 - **Explosive sites**: one `ammo` cell detonating damages neighbors, which detonate… **chain reactions** are the showcase moment. Depot placement becomes a map-design lever: risky cover near a depot is cover that can delete you.
@@ -153,7 +153,7 @@ One sim system schedules everything:
 
 | Map | Character | Event profile |
 |---|---|---|
-| **Classic** | Faithful 1980: sparse cubes & pyramids, open ground, volcano horizon | Volcano only, mostly spectacle |
+| **Classic** | Faithful 1980 layout with battlefield trees, open ground, volcano horizon | Volcano only, mostly spectacle |
 | **Outpost** | Destructible base: walls, bunkers, fuel depot, scan tower, fences | Volcano + depot chains; tactical |
 | **Ruins** | Dense buildings, tight lanes, lots of collapse potential | Volcano bombs love the tight lanes |
 | **Stormfield** | Pylons, fences, crystals, open sightlines | Everything on: meteors, storms, eruptions |
@@ -184,7 +184,7 @@ Arenas are JSON-ish layouts (object placements + block grids + event profile), s
 
 | Milestone | Environment work |
 |---|---|
-| M2 | Ground grid, mountains, moon, cubes/pyramids, fog, **dormant volcano with smoke** |
+| M2 | Ground grid, mountains, moon, battlefield trees, fog, **dormant volcano with smoke** |
 | M3 | Destructible structures, blow-through, rubble settling, scorch rings, **fuel-depot chain explosions** |
 | M4 | Hazard palette (orange/red), bloom tuned for lava, fence shimmer shader |
 | M5 | **Full volcano state machine + telegraphed bombs**, scan tower ↔ AI/radar interplay, event scheduler |

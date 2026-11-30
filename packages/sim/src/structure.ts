@@ -80,8 +80,8 @@ export function structureGrid(kind: StructureKind): BlockGrid {
     case 'rocks': return parseLayout(ROCKS);
     case 'scan': return parseLayout(SCAN);
     case 'pylon': return parseLayout(PYLON);
-    case 'cube': return solidGrid('cube');
-    case 'pyramid': return solidGrid('pyramid');
+    case 'tree': return solidGrid('tree');
+    case 'pine': return solidGrid('pine');
   }
 }
 
@@ -99,7 +99,7 @@ export const CLASSIC_STRUCTURES: Structure[] = [
   makeStructure(105, 'scan', -40, -80),
   makeStructure(106, 'pylon', -6, 70),
   makeStructure(107, 'pylon', 6, 70),
-  // the faithful cubes & pyramids — destructible like everything else
+  // battlefield trees — destructible like everything else
   ...SOLID_PLACEMENTS.map((p, i) => makeStructure(200 + i, p.kind, p.x, p.z)),
 ];
 

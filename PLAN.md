@@ -154,8 +154,8 @@ Full design in **[`docs/ENVIRONMENTS.md`](docs/ENVIRONMENTS.md)**. Summary:
 - **Three layers**: horizon spectacle (mountains, moon, **erupting volcano state machine**, rare meteors/ion storms), arena matter (fully reactive objects), ambient dust (pooled line particles).
 - **Flat arena** (faithful), bounded, ~400 × 400 m; ground grid fading into fog; scorch-ring decals instead of terrain deformation.
 - **All environment objects are destructible block assemblies** (user override
-  2026-11-25: the faithful "indestructible solids" class is retired): cubes and
-  pyramids keep their 1980 shapes but ram apart and tunnel like walls,
+  2026-11-25: the faithful "indestructible solids" class is retired; 2026-11-30:
+  cube/pyramid silhouettes become battlefield trees), which ram apart and tunnel like walls,
   bunkers, towers, and depots. Walls erode, buildings tunnel, towers collapse
   floor-by-floor with crush damage, fuel depots chain-explode.
 - **Reactive props**: scan towers ping everyone onto radar until destroyed; energy fences block shots/movement until a pylon dies.
@@ -233,7 +233,7 @@ Each milestone ends with something you can play. Concepts listed are what that s
 |---|---|---|---|
 | M0 | **Hello, vector** | Vite + TS + three.js; a glowing wireframe cube spinning in the void | scene, camera, renderer, geometry vs material vs mesh, render loop, resize handling |
 | M1 | **Block tank** | A tank assembled from blocks; WASD drive, arrow-key turret, space to fire | groups & transforms, `BufferGeometry`, `EdgesGeometry`, geometry merging, input handling |
-| M2 | **The arena** | Ground grid, mountain horizon, moon, cubes/pyramids, fog, dormant smoking volcano, chase/periscope camera | fog, procedural geometry, camera rigs, world vs local space |
+| M2 | **The arena** | Ground grid, mountain horizon, moon, battlefield trees, fog, dormant smoking volcano, chase/periscope camera | fog, procedural geometry, camera rigs, world vs local space |
 | M3 | **Fire & destroy** | Shells, voxel hit detection, blow-through holes, debris, structural collapse | raycasting math (DDA), dynamic geometry rebuilds, object pooling, fixed timestep |
 | M4 | **Phosphor** | Bloom, CRT scanlines/vignette, phosphor palette modes (green/amber/cyan/B&W), wireframe-mode toggle | `EffectComposer`, render targets, first GLSL `ShaderMaterial` |
 | M5 | **The enemy** | Faithful-but-fair AI roster (docs/AI.md), solo director, the bomber, score & lives, radar HUD, erupting volcano + telegraphed bombs, event scheduler | AI state machines, LOS & memory, orthographic/DOM overlays |
@@ -294,7 +294,7 @@ vectorzone/
 7. **Enemy AI**: faithful escalation & personalities, toned down with imperfect info and human-like aiming (`docs/AI.md`). ✔
 8. **Radar**: reveals anything that fires (~3 s blip) + enemies within 30 m; scan pings/storms as designed; AI mirrors the same rules (`docs/RADAR.md`). ✔
 9. **Positioning & tech**: try-once tech demo, no retention features; adopted spatial audio, phosphor palette modes, PixelQR join codes (`docs/NEW-ERA.md`). ✔
-10. **All environment objects destructible** (user override 2026-11-25): cubes/pyramids keep their faithful shapes but ram apart and tunnel; no indestructible class. ✔
+10. **All environment objects destructible** (user override 2026-11-25): battlefield trees replace cube/pyramid silhouettes and ram apart/tunnel like everything else; no indestructible class. ✔
 
 ## 15. Immediate next step
 
