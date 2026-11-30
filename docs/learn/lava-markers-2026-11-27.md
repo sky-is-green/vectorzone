@@ -34,3 +34,5 @@ thin, and visually subtle, so the hazard marker appeared to disappear.
 - Exact-radius deployment `d48c34c` built successfully; cache-busted URL served
   `index-p0EUXhqA.js` with marker radius 7 m and 32 rendered segments. Zero
   console errors.
+- Visibility deployment `2862949` built successfully; cache-busted URL served
+  `index-4ef1de89.js` with a 7 m marker and 96 fill vertices. Zero console errors.
