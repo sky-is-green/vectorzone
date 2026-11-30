@@ -52,3 +52,6 @@ targets the turret.
   showed DRIVE 50% and WEAPON 50%, and measured speed dropped from 5.68 m/s
   base to 2.32 m/s under load.
 - Full gate: 221 tests; 163.1 KB gzipped.
+- Live deployment `d9fe377` served `index-Bh5tZIru.js`: DRIVE and WEAPON both
+  showed 50%, measured speed 2.32 m/s against a 5.68 m/s base, zero console
+  errors.
