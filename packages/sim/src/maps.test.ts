@@ -10,7 +10,6 @@ describe('arena presets', () => {
   it('both maps build with valid fence pylon references', () => {
     for (const id of MAP_IDS) {
       const w = createWorld(5, id);
-      expect(w.structures.length).toBeGreaterThan(0);
       for (const f of w.fences) {
         expect(w.structures.some((s) => s.id === f.pylonA)).toBe(true);
         expect(w.structures.some((s) => s.id === f.pylonB)).toBe(true);
@@ -32,8 +31,9 @@ describe('arena presets', () => {
     expect(MAPS.battleground.placements.every((p) => p.kind !== 'pine')).toBe(true);
     const w = createWorld(9, 'battleground');
     expect(w.structures.filter((s) => s.kind === 'pine')).toHaveLength(0);
-    expect(w.mines.filter((m) => m.owner < 0).length).toBeGreaterThanOrEqual(35);
-    expect(w.caltrops.filter((c) => c.owner < 0)).toHaveLength(6);
+    expect(w.structures).toHaveLength(0);
+    expect(w.mines.filter((m) => m.owner < 0).length).toBeGreaterThanOrEqual(60);
+    expect(w.caltrops.filter((c) => c.owner < 0)).toHaveLength(10);
   });
 });
 

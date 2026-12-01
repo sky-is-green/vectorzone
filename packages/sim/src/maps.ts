@@ -59,21 +59,8 @@ export const MAPS: Record<MapId, MapDef> = {
   battleground: {
     id: 'battleground',
     label: 'BATTLEGROUND',
-    // No trees, only hard cover around the hazard field.
-    placements: [
-      { kind: 'bunker', x: -60, z: -60 },
-      { kind: 'bunker', x: 60, z: -60 },
-      { kind: 'bunker', x: -60, z: 60 },
-      { kind: 'bunker', x: 60, z: 60 },
-      { kind: 'wall', x: -32, z: 0 },
-      { kind: 'wall', x: 32, z: 0 },
-      { kind: 'wallZ', x: 0, z: -32 },
-      { kind: 'wallZ', x: 0, z: 32 },
-      { kind: 'tower', x: 0, z: -92 },
-      { kind: 'tower', x: 0, z: 92 },
-      { kind: 'rocks', x: -98, z: 0 },
-      { kind: 'rocks', x: 98, z: 0 },
-    ],
+    // No trees and no random structures: the map is an open hazard field.
+    placements: [],
     fences: [],
     sky: { storm: false, meteors: false, volcano: true },
   },

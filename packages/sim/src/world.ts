@@ -396,22 +396,35 @@ const FOREST_CALTROP_FIELDS = [
 // BATTLEGROUND is deliberately hazard-dense: no trees, more mine and caltrop
 // fields spread across the open centre.
 const BATTLEGROUND_MINE_FIELDS = [
-  { x: -90, z: 0 },
-  { x: 90, z: 0 },
-  { x: 0, z: -45 },
-  { x: -45, z: 60 },
-  { x: 45, z: -60 },
-  { x: -45, z: -60 },
-  { x: 45, z: 60 },
+  // Dense central ring around the FFA spawn (but not on it).
+  { x: 0, z: 20 },
+  { x: 20, z: 0 },
+  { x: 0, z: -20 },
+  { x: -20, z: 0 },
+  { x: 14, z: 14 },
+  { x: -14, z: 14 },
+  { x: 14, z: -14 },
+  { x: -14, z: -14 },
+  // Mid-ring fields.
+  { x: 0, z: 50 },
+  { x: 50, z: 0 },
+  { x: 0, z: -50 },
+  { x: -50, z: 0 },
 ] as const;
 
 const BATTLEGROUND_CALTROP_FIELDS = [
-  { x: -100, z: -45 },
-  { x: 100, z: 45 },
-  { x: -60, z: 100 },
-  { x: 60, z: -100 },
-  { x: 60, z: 100 },
-  { x: -60, z: -100 },
+  // Central belt.
+  { x: 0, z: 32 },
+  { x: 32, z: 0 },
+  { x: 0, z: -32 },
+  { x: -32, z: 0 },
+  { x: 24, z: 24 },
+  { x: -24, z: 24 },
+  { x: 24, z: -24 },
+  { x: -24, z: -24 },
+  // North/south gates of the hazard field.
+  { x: 0, z: 72 },
+  { x: 0, z: -72 },
 ] as const;
 
 /** Neutral mine clusters and permanent caltrop zones. */
