@@ -70,7 +70,7 @@ FFA spawns at the arena perimeter. Hazard fields are kept clear of every spawn.
 | **Mine Layer** | Lays armed pressure mines behind the tank. Mines detonate on enemy contact and can be shot. |
 | **Scanner Beacon** | A destructible beacon that reveals enemies through cover every 2 s inside its radius. |
 | **Shield Emitter** | A temporary 6 m energy fence that blocks shells and tanks, while its owner can pass and shoot through. |
-| **Caltrops** | A persistent hazard field that slows tanks and chews treads. |
+| **Caltrops** | A temporary hazard field that slows tanks and chews treads. |
 
 ## Kill-streak rewards
 
@@ -81,8 +81,8 @@ FFA spawns at the arena perimeter. Hazard fields are kept clear of every spawn.
 | 7 | **Bomber Run** — fly a bomber with chase/under-belly cameras and a live bombsight |
 | 9 | **Artillery Bombard** — once per match, select an area from a top-down view and call a four-shell salvo |
 
-Tokens persist through death until used. The artillery call is match-wide: only
-one player gets it.
+Tokens persist through death until used. The artillery call is limited to once
+per match.
 
 ## Getting started
 
@@ -133,10 +133,6 @@ and the tests execute it headlessly.
   fat lines; post-processing adds bloom, CRT scanlines, and phosphor palettes.
 - **No runtime assets.** `npm run check` rejects binary asset files; the SVG
   concept art is not shipped.
-
-## Multiplayer status
-
-**Multiplayer is not implemented yet.** v1.0 is single-player.
 
 ## Verification
 
