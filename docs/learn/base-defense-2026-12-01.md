@@ -69,9 +69,12 @@ Each base is a T-shaped compound at the map end.
   115–170 draw calls, zero console errors. Head-on impact stops cleanly; a
   glancing approach slides along the wall.
 - Full gate: 266 tests; 172.7 KB gzipped.
-- Live deployment `d1b6622` served `index-DMH2y0-R.js`: a destroyed tread and
-  turret block both reappeared at blueprint HP after 2.5 s on the repair pad.
-  Zero console errors.
+- Live deployment `8f499d8` served `index-B2docWW_.js`: 20 turrets, mirrored
+  base structures (29 per side excluding map pines), mirrored turret stages,
+  final capture at `(-184, -18, r8)`, and zero console errors.
+- Earlier deployment `d1b6622` served `index-DMH2y0-R.js`: a destroyed tread
+  and turret block both reappeared at blueprint HP after 2.5 s on the repair
+  pad.
 - Earlier deployment `c3829c4` served `index-p4dissu5.js`: 12-layer (3.6 m)
   walls, 3 stages, 20 turrets, 12 drones, 46 pines, 117 draw calls, 165 FPS.
   Head-on impact stopped at the wall face with a 0.26 m maximum single-tick
