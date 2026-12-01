@@ -45,7 +45,7 @@
   (up = closer) and `[` / `]` zoom out/in. The selected range is shown as
   `RADAR 200M` under the timer and persisted in localStorage.
 - The incoming-damage bearing now lasts **4 s** (was 2.5 s), with a brighter
-  arrow and a red rim arc; it stays at full strength for the first 55% and then
+  arrow and an amber rim arc; it stays at full strength for the first 55% and then
   fades.
 - The directional hit flash now lasts **1.4 s** (was 450 ms), uses hazard red
   instead of phosphor green, and draws a thick screen-edge arc plus two inward

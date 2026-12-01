@@ -292,13 +292,19 @@ export function createHud(): {
       const py = cy - Math.cos(a) * r;
       const progress = Math.max(0, Math.min(1, s.threatBearing.progress));
       const alpha = progress < 0.55 ? 1 : Math.max(0, (1 - progress) / 0.45);
-      const size = 9 + Math.sin(s.now / 110) * 1.5;
-      ctx.strokeStyle = `rgba(255,68,51,${(alpha * 0.9).toFixed(3)})`;
+      const size = 10 + Math.sin(s.now / 110) * 2;
+      // amber warning: reads against the red P1 HUD rim as well as amber/cyan/BW
+      ctx.strokeStyle = `rgba(0,0,0,${(alpha * 0.7).toFixed(3)})`;
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, a - 0.4, a + 0.4);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(255,204,0,${alpha.toFixed(3)})`;
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(cx, cy, r, a - 0.32, a + 0.32);
+      ctx.arc(cx, cy, r, a - 0.4, a + 0.4);
       ctx.stroke();
-      triangle(px, py, a, size, `rgba(255,68,51,${alpha.toFixed(3)})`);
+      triangle(px, py, a, size, `rgba(255,204,0,${alpha.toFixed(3)})`);
     }
 
     // View-aligned scope: hull arrow rotates relative to the camera/turret.
@@ -542,6 +548,11 @@ export function createHud(): {
       const R = Math.min(w, h) / 2 - 34;
       const px = w / 2 + Math.sin(a) * R;
       const py = h / 2 - Math.cos(a) * R;
+      ctx.strokeStyle = `rgba(0,0,0,${(alpha * 0.8).toFixed(3)})`;
+      ctx.lineWidth = 13;
+      ctx.beginPath();
+      ctx.arc(w / 2, h / 2, R - 10, a - 0.26, a + 0.26);
+      ctx.stroke();
       ctx.strokeStyle = col;
       ctx.lineWidth = 7;
       ctx.beginPath();
