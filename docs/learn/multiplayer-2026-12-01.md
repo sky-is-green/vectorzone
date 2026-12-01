@@ -48,6 +48,7 @@ Starting point: tag **v1.0.0** (single-player release).
 
 - **291 tests**, full `npm run check` green.
 - **176.4 KB gzipped** client (budget 300 KB).
+- Deployed alongside v1.0.0 (`index-BFOhNlR4.js`, Pages commit `e282935`).
 - New tests cover:
   - two independent human tanks and per-player state,
   - independent command routing and respawn,
