@@ -149,9 +149,14 @@ calls. Human F31 should confirm the draw-call increase does not hurt feel.
 - Browser traversal and stationary probes above; zero console errors.
 - Browser chunk probe: a pine hit rebuilt one 17×20×17 half in 0.7–0.9 ms;
   wall halves rebuilt in 0.5–1.1 ms.
-- Live deployment `83b2a0c` served `index-DTXJ33xa.js` before chunking: 107
-  structures, **0 duplicate ids**, 0.73 ms mean / 142 calls at the green spawn,
-  1.09 ms / 262 calls at midfield, 1.11 ms / 159 calls at the red base. Zero
-  console errors.
+- Live deployment `a3c1b74` served `index-vJrlMCfM.js`: 107 structures, **0
+  duplicate ids**, **191 / 384 / 204 draw calls** at green spawn, midfield, and
+  red base, with a 0.9 ms pine-half rebuild. Zero console errors.
+- FPS in this final automated run was not meaningful: the browser window lost
+  focus (`document.hasFocus() === false`) and rAF was throttled to ~30 Hz.
+  Callback timings and draw-call/rebuild metrics above are unaffected.
+- Pre-chunking deployment `83b2a0c` served `index-DTXJ33xa.js`: 0.73 ms mean /
+  142 calls at spawn, 1.09 ms / 262 calls at midfield, 1.11 ms / 159 calls at
+  the red base.
 - Desktop GPU for these numbers: AMD Radeon RX 7900 XT via ANGLE/radeonsi,
   1000×700–1936×1217 canvas, 165 Hz vsync.
