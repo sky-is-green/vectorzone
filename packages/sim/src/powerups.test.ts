@@ -136,6 +136,19 @@ describe('kill-streak powerups', () => {
     expect(w.bomber).toBeNull();
   });
 
+  it('slows the player bomber below cruise when holding S', () => {
+    const w = tdmWorld();
+    w.powerups.bomber = true;
+    stepWorld(w, [{ ...neutralCommand(), powerup: 'bomber' }]);
+    const b = w.bomber!;
+    expect(b.playerControlled).toBe(true);
+    for (let i = 0; i < 60; i++) stepWorld(w, [{ ...neutralCommand(), throttle: -1 }]);
+    expect(b.speed).toBeLessThan(10);
+    expect(b.speed).toBeGreaterThanOrEqual(6);
+    for (let i = 0; i < 50; i++) stepWorld(w, [{ ...neutralCommand(), throttle: 1 }]);
+    expect(b.speed).toBeGreaterThan(30);
+  });
+
   it('keeps earned tokens through death', () => {
     const w = tdmWorld();
     w.powerups.missile = true;

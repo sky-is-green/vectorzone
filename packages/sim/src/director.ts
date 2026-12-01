@@ -688,7 +688,10 @@ function stepBomber(w: World): void {
     const cmd = w.bomberCommand ?? neutralCommand();
     const a = Math.atan2(b.dir[0], b.dir[2]) + clamp(cmd.turn, -1, 1) * 1.0 / 60;
     b.dir = [Math.sin(a), 0, Math.cos(a)];
-    b.speed = 20 + 22 * clamp(cmd.throttle, 0, 1);
+    // W = 42 m/s, neutral = 20 m/s, S = 6 m/s. Smooth the change so the
+    // airbrake reads as deceleration rather than an instant speed snap.
+    const targetSpeed = Math.max(6, 20 + 22 * clamp(cmd.throttle, -1, 1));
+    b.speed += Math.max(-0.7, Math.min(0.6, targetSpeed - b.speed));
     b.pos[0] += b.dir[0] * b.speed / 60;
     b.pos[2] += b.dir[2] * b.speed / 60;
     // Fixed 1.5 s fall time: the marker and the bomb use the same lead.

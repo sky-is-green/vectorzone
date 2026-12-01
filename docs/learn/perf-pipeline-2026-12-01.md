@@ -144,7 +144,7 @@ calls. Human F31 should confirm the draw-call increase does not hurt feel.
 
 ## Verification
 
-- 263 tests; 172.6 KB gzipped.
+- 264 tests; 172.7 KB gzipped.
 - No duplicate structure ids in FFA or TDM with dense forest.
 - Browser traversal and stationary probes above; zero console errors.
 - Browser chunk probe: a pine hit rebuilt one 17×20×17 half in 0.7–0.9 ms;

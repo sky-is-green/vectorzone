@@ -1810,6 +1810,9 @@ function frame(now: number): void {
     streak: world.playerStreak,
     powerups: world.powerups,
     bomberRun: world.bomber?.playerControlled === true,
+    bomberSecondsLeft: world.bomber?.playerControlled === true
+      ? Math.max(0, ((world.bomber.runUntilTick ?? world.tick) - world.tick) / 60)
+      : null,
     now,
   });
   const hudMs = performance.now() - hudStart;

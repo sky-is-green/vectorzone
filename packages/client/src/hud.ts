@@ -63,6 +63,7 @@ export interface HudState {
   streak: number;
   powerups: { missile: boolean; supertank: boolean; bomber: boolean };
   bomberRun: boolean;
+  bomberSecondsLeft: number | null;
   now: number;
 }
 
@@ -432,9 +433,15 @@ export function createHud(): {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffaa33';
       ctx.fillText('BOMBER RUN', w / 2, h * 0.28);
+      if (s.bomberSecondsLeft !== null) {
+        const left = Math.max(0, Math.ceil(s.bomberSecondsLeft));
+        ctx.font = 'bold 14px monospace';
+        ctx.fillStyle = left <= 5 ? '#ff4433' : '#ffcc66';
+        ctx.fillText(`CONTROL ${left}s`, w / 2, h * 0.28 + 20);
+      }
       ctx.font = '11px monospace';
       ctx.fillStyle = hud + 'cc';
-      ctx.fillText('W/S THROTTLE · A/D STEER · C CAMERA · SPACE BOMB', w / 2, h * 0.28 + 20);
+      ctx.fillText('W/S THROTTLE · A/D STEER · C CAMERA · SPACE BOMB', w / 2, h * 0.28 + 38);
       ctx.textAlign = 'left';
     }
 

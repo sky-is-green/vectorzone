@@ -63,7 +63,7 @@ Each base is a T-shaped compound at the map end.
 - Browser: T base with 44 large 3.6 m walls, 20 turrets, 12 drones, 46 pines,
   115–170 draw calls, zero console errors. Head-on impact stops cleanly; a
   glancing approach slides along the wall.
-- Full gate: 263 tests; 172.6 KB gzipped.
+- Full gate: 264 tests; 172.7 KB gzipped.
 - Live deployment `d1b6622` served `index-DMH2y0-R.js`: a destroyed tread and
   turret block both reappeared at blueprint HP after 2.5 s on the repair pad.
   Zero console errors.
