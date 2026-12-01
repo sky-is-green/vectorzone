@@ -16,7 +16,7 @@ export function createStartMenu(
   title.textContent = 'VECTORZONE';
   const sub = document.createElement('p');
   sub.className = 'menu-sub';
-  sub.textContent = 'SELECT MODE, MAP AND LOADOUT';
+  sub.textContent = 'V1.0 · SELECT MODE, MAP AND LOADOUT';
   panel.append(title, sub);
 
   const modes = document.createElement('div');

@@ -36,7 +36,9 @@ BATTLEGROUND map.
 
 ## Status
 
-**M8 complete** (polish + deployed to GitHub Pages). Remaining: M6 sound, M7 multiplayer (last, per user sequence).
+**v1.0 — single-player release** (2026-12-01). The complete FFA/TDM
+single-player game is human-accepted and deployed. Sound is not part of v1.
+Multiplayer (M7) is the next milestone.
 
 ## Documents
 
