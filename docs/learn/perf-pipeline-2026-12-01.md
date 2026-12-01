@@ -118,5 +118,8 @@ are the next candidate for a rebuild budget or chunked structure geometry.
 - 259 tests; 171.3 KB gzipped.
 - No duplicate structure ids in FFA or TDM with dense forest.
 - Browser traversal and stationary probes above; zero console errors.
+- Live deployment `83b2a0c` served `index-DTXJ33xa.js`: 107 structures, **0
+  duplicate ids**, 0.73 ms mean / 142 calls at the green spawn, 1.09 ms / 262
+  calls at midfield, 1.11 ms / 159 calls at the red base. Zero console errors.
 - Desktop GPU for these numbers: AMD Radeon RX 7900 XT via ANGLE/radeonsi,
   1000×700–1936×1217 canvas, 165 Hz vsync.
