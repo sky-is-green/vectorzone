@@ -73,9 +73,13 @@ Each base is a T-shaped compound at the map end.
   115–170 draw calls, zero console errors. Head-on impact stops cleanly; a
   glancing approach slides along the wall.
 - Full gate: 267 tests; 172.5 KB gzipped.
-- Live deployment `8f499d8` served `index-B2docWW_.js`: 20 turrets, mirrored
+- Live deployment `0b2788a` served `index-C0K9rWKq.js`: zero random base
+  structures, four drone launcher pads, final guards at `(±7, ±7)` around the
+  capture circle, and a dormant drone resting at `y = 1.2` on its pad. Zero
+  console errors.
+- Earlier deployment `8f499d8` served `index-B2docWW_.js`: 20 turrets, mirrored
   base structures (29 per side excluding map pines), mirrored turret stages,
-  final capture at `(-184, -18, r8)`, and zero console errors.
+  final capture at `(-184, -18, r8)`.
 - Earlier deployment `d1b6622` served `index-DMH2y0-R.js`: a destroyed tread
   and turret block both reappeared at blueprint HP after 2.5 s on the repair
   pad.
