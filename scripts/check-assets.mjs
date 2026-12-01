@@ -1,8 +1,10 @@
-// Gate I4: zero binary asset files. Everything in this game is procedural.
+// Gate I4: zero binary runtime assets. Everything the game loads is procedural;
+// documentation captures under docs/media are exempt.
 import { readdirSync, statSync } from 'node:fs';
-import { join, extname } from 'node:path';
+import { join, extname, sep } from 'node:path';
 
 const SKIP = new Set(['node_modules', '.git', 'dist', 'coverage', '.vite']);
+const DOC_MEDIA = join('docs', 'media') + sep;
 const BANNED = new Set([
   '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp',
   '.mp3', '.wav', '.ogg', '.flac', '.m4a',
@@ -22,10 +24,11 @@ function* walk(dir) {
 
 let fail = false;
 for (const f of walk('.')) {
+  if (f.startsWith(DOC_MEDIA)) continue;
   if (BANNED.has(extname(f).toLowerCase())) {
     console.error(`asset file forbidden: ${f}`);
     fail = true;
   }
 }
 if (fail) process.exit(1);
-console.log('check:assets — zero assets ✓');
+console.log('check:assets — zero runtime assets ✓');

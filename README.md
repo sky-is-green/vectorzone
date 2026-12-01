@@ -6,7 +6,8 @@
 
 VECTORZONE is a fast, procedural tank-combat game built with **three.js** and
 **TypeScript**. Every tank, tree, wall, explosion, and particle is generated at
-runtime from code — there are no textures, models, fonts, or binary assets.
+runtime from code — the shipped game has no textures, models, fonts, or runtime
+asset downloads.
 
 - **Destructible block tanks.** Shoot a hole clean through a hull, detach
   chunks, collapse walls, and leave persistent rubble cover.
@@ -27,6 +28,15 @@ runtime from code — there are no textures, models, fonts, or binary assets.
 **Live:** **https://sky-is-green.github.io/vectorzone/**
 
 No install. Keyboard and mouse in a current desktop browser.
+
+## Media
+
+60 fps captures, no HUD. Click a still to watch the clip.
+
+| TDM base assault | Volcano eruption | Bomber run |
+|---|---|---|
+| [![TDM base assault](docs/media/base-assault.jpg)](docs/media/base-assault.mp4) | [![Volcano eruption](docs/media/volcano-eruption.jpg)](docs/media/volcano-eruption.mp4) | [![Bomber run](docs/media/bomber-missile.jpg)](docs/media/bomber-missile.mp4) |
+| Turrets fire while the player holds the courtyard. | Projectiles, lava pools, and tanks lost to both. | Point defense, a missile shootdown, and a bomb kill. |
 
 ## Modes
 
@@ -131,17 +141,17 @@ and the tests execute it headlessly.
 - **Command-driven.** The player and AI produce the same command shape.
 - **Procedural rendering.** Block grids become unlit vector faces and glowing
   fat lines; post-processing adds bloom, CRT scanlines, and phosphor palettes.
-- **No runtime assets.** `npm run check` rejects binary asset files; the SVG
-  concept art is not shipped.
+- **No runtime assets.** The shipped client is fully procedural; `npm run check`
+  rejects binary runtime assets. README captures live in `docs/media/`.
 
 ## Verification
 
 | Check | Current |
 |---|---|
 | Tests | **291** |
-| Client size | **176.4 KB gzipped** (budget 300 KB) |
+| Client size | **176.7 KB gzipped** (budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
-| Assets | Zero binary assets |
+| Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |
 
 ## Design documents
