@@ -90,6 +90,7 @@ const scanEdgeMat = makeLineMaterial(0x35e0ff, 1.8);
 const settings = loadSettings();
 const world = createWorld(0xb477e2, settings.map, settings.ability, settings.mode, {
   denseForest: settings.map === 'classic',
+  ffaEdgeSpawns: true,
 });
 let tank = world.tanks[0];
 let spectatedId: number | null = null;

@@ -37,7 +37,7 @@ import {
   type Blast,
 } from './combat';
 import { hasLos, recordIncomingFire, stepAwareness, targetable, type Known } from './awareness';
-import { baseSpawnPoint } from './spawn';
+import { FFA_SPAWNS, baseSpawnPoint, ffaSpawnPoint } from './spawn';
 import { thinkBrain, createBrain, AI_KNOBS, type AiBrain } from './ai';
 import { tankEffectiveness, weaponReloadMul } from './systems';
 import { BOMBER_PERIOD, SCORE_VALUES, spawnMissile, stepDirector, type Bomber, type DefenseShot, type Missile, type Telegraph } from './director';
@@ -184,6 +184,8 @@ export interface World {
   tick: number;
   rng: Rng;
   arenaHalf: number;
+  /** FFA edge spawns; enabled by the client and always on BATTLEGROUND. */
+  ffaEdgeSpawns: boolean;
   tanks: Tank[];
   bases: BaseZone[];
   structures: Structure[];
@@ -393,6 +395,25 @@ const FOREST_CALTROP_FIELDS = [
   { x: 0, z: -46 },
 ] as const;
 
+const FOREST_FFA_MINE_FIELDS = [
+  { x: -60, z: 0 },
+  { x: 60, z: 0 },
+  { x: 0, z: 60 },
+  { x: 0, z: -60 },
+  { x: -80, z: -80 },
+  { x: 80, z: 80 },
+  { x: -80, z: 80 },
+  { x: 80, z: -80 },
+] as const;
+
+const FOREST_FFA_CALTROP_FIELDS = [
+  { x: -90, z: 0 },
+  { x: 90, z: 0 },
+  { x: 0, z: 90 },
+  { x: 0, z: -90 },
+  { x: 0, z: 35 },
+] as const;
+
 // BATTLEGROUND is deliberately hazard-dense: no trees, more mine and caltrop
 // fields spread across the open centre.
 const BATTLEGROUND_MINE_FIELDS = [
@@ -427,13 +448,45 @@ const BATTLEGROUND_CALTROP_FIELDS = [
   { x: 0, z: -72 },
 ] as const;
 
+const BATTLEGROUND_FFA_MINE_FIELDS = [
+  ...BATTLEGROUND_MINE_FIELDS,
+  // Outer ring: cover the rest of the arena while leaving the edge spawns clear.
+  { x: -100, z: 0 },
+  { x: 100, z: 0 },
+  { x: 0, z: 100 },
+  { x: 0, z: -100 },
+  { x: -75, z: -75 },
+  { x: 75, z: -75 },
+  { x: -75, z: 75 },
+  { x: 75, z: 75 },
+] as const;
+
+const BATTLEGROUND_FFA_CALTROP_FIELDS = [
+  ...BATTLEGROUND_CALTROP_FIELDS,
+  { x: -130, z: 0 },
+  { x: 130, z: 0 },
+  { x: 0, z: 130 },
+  { x: 0, z: -130 },
+] as const;
+
 /** Neutral mine clusters and permanent caltrop zones. */
-function addNeutralHazards(w: World, map: MapId): void {
+function addNeutralHazards(w: World, map: MapId, mode: 'ffa' | 'tdm'): void {
   const battleground = map === 'battleground';
-  const mineFields = battleground ? BATTLEGROUND_MINE_FIELDS : FOREST_MINE_FIELDS;
-  const caltropFields = battleground ? BATTLEGROUND_CALTROP_FIELDS : FOREST_CALTROP_FIELDS;
+  const ffaBattleground = battleground && mode === 'ffa';
+  const ffaForest = !battleground && mode === 'ffa';
+  const mineFields = ffaBattleground
+    ? BATTLEGROUND_FFA_MINE_FIELDS
+    : battleground ? BATTLEGROUND_MINE_FIELDS
+      : ffaForest ? FOREST_FFA_MINE_FIELDS : FOREST_MINE_FIELDS;
+  const caltropFields = ffaBattleground
+    ? BATTLEGROUND_FFA_CALTROP_FIELDS
+    : battleground ? BATTLEGROUND_CALTROP_FIELDS
+      : ffaForest ? FOREST_FFA_CALTROP_FIELDS : FOREST_CALTROP_FIELDS;
   const minesPerField = battleground ? 5 : 4;
+  const clearOfSpawn = (x: number, z: number, pad: number): boolean =>
+    mode !== 'ffa' || FFA_SPAWNS.every((p) => Math.hypot(x - p.x, z - p.z) > pad);
   for (const field of mineFields) {
+    if (!clearOfSpawn(field.x, field.z, 30)) continue;
     for (let n = 0; n < minesPerField; n++) {
       const a = (n / minesPerField) * Math.PI * 2;
       w.mines.push({
@@ -448,6 +501,7 @@ function addNeutralHazards(w: World, map: MapId): void {
     }
   }
   for (const field of caltropFields) {
+    if (!clearOfSpawn(field.x, field.z, 28)) continue;
     w.caltrops.push({
       id: w.nextId++,
       owner: -1,
@@ -484,26 +538,29 @@ export function createWorld(
   map: MapId = 'classic',
   playerAbility: AbilityId = 'mines',
   mode: 'ffa' | 'tdm' = 'ffa',
-  options: { denseForest?: boolean } = {},
+  options: { denseForest?: boolean; ffaEdgeSpawns?: boolean } = {},
 ): World {
   const def = MAPS[map];
   const forestTdm = mode === 'tdm' && map === 'classic';
+  const ffaEdgeSpawns = mode === 'ffa' && (map === 'battleground' || options.ffaEdgeSpawns === true);
   // Forest TDM keeps only trees from the map; fixed bases and neutral mines
   // are added separately.
   const placements = forestTdm ? def.placements.filter((p) => p.kind === 'pine') : def.placements;
   const bases = mode === 'tdm' ? TDM_BASES.map((b) => ({ ...b })) : [];
   const start = bases[0];
+  const ffaStart = FFA_SPAWNS[0];
+  const spawnX = start ? start.spawnX : ffaEdgeSpawns ? ffaStart.x : 0;
+  const spawnZ = start ? start.spawnZ : ffaEdgeSpawns ? ffaStart.z : 0;
   const heading = start
     ? Math.atan2(start.stages[0].x - start.spawnX, start.stages[0].z - start.spawnZ)
-    : 0;
-  const spawnX = start ? start.spawnX : 0;
-  const spawnZ = start ? start.spawnZ : 0;
+    : ffaEdgeSpawns ? Math.atan2(-spawnX, -spawnZ) : 0;
   const w: World = {
     seed,
     mode,
     tick: 0,
     rng: createRng(seed),
     arenaHalf: 200,
+    ffaEdgeSpawns,
     tanks: [createTank(0, spawnX, spawnZ, heading, 0)],
     bases,
     // fresh grids per world: module-level layouts must never be shared/mutated.
@@ -560,7 +617,7 @@ export function createWorld(
   };
   if (mode === 'tdm') setupTdmBases(w);
   if (options.denseForest && map === 'classic') addDenseForest(w);
-  if (forestTdm || map === 'battleground') addNeutralHazards(w, map);
+  if (forestTdm || map === 'battleground' || (mode === 'ffa' && ffaEdgeSpawns)) addNeutralHazards(w, map, mode);
   return w;
 }
 
@@ -1525,6 +1582,11 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     let heading: number;
     if (w.mode === 'tdm') {
       const spawn = baseSpawnPoint(w, 0);
+      x = spawn.x;
+      z = spawn.z;
+      heading = spawn.heading;
+    } else if (w.ffaEdgeSpawns) {
+      const spawn = ffaSpawnPoint(w);
       x = spawn.x;
       z = spawn.z;
       heading = spawn.heading;

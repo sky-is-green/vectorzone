@@ -165,7 +165,7 @@ export {
 } from './director';
 export { createEnemyTank } from './tank';
 export { createBaseTurret } from './tank';
-export { baseSpawnPoint, type SpawnPoint } from './spawn';
+export { FFA_SPAWNS, baseSpawnPoint, ffaSpawnPoint, type SpawnPoint } from './spawn';
 export {
   POWERUP_THRESHOLDS,
   POWERUP_LABELS,

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createWorld, stepWorld } from './world';
 import { MAPS, MAP_IDS } from './maps';
 import { fenceAlive } from './fence';
+import { FFA_SPAWNS } from './spawn';
 import type { TankCommand } from './tank';
 
 const N: TankCommand = { throttle: 0, turn: 0, turretYaw: 0, gunPitch: 0, fire: false };
@@ -25,6 +26,17 @@ describe('arena presets', () => {
     }
   });
 
+  it('FFA spawns at the arena edge with scattered neutral hazards', () => {
+    const forest = createWorld(10, 'classic', 'mines', 'ffa', { ffaEdgeSpawns: true });
+    expect(Math.hypot(forest.tanks[0].x, forest.tanks[0].z)).toBeGreaterThan(150);
+    expect(forest.mines.filter((m) => m.owner < 0).length).toBeGreaterThanOrEqual(32);
+    expect(forest.caltrops.filter((c) => c.owner < 0)).toHaveLength(5);
+    for (const p of FFA_SPAWNS) {
+      expect(forest.mines.every((m) => Math.hypot(m.x - p.x, m.z - p.z) > 30)).toBe(true);
+      expect(forest.caltrops.every((c) => Math.hypot(c.x - p.x, c.z - p.z) > 28)).toBe(true);
+    }
+  });
+
   it('only FOREST has trees; BATTLEGROUND is hazard-dense', () => {
     expect(MAPS.classic.label).toBe('FOREST');
     expect(MAPS.battleground.label).toBe('BATTLEGROUND');
@@ -32,8 +44,13 @@ describe('arena presets', () => {
     const w = createWorld(9, 'battleground');
     expect(w.structures.filter((s) => s.kind === 'pine')).toHaveLength(0);
     expect(w.structures).toHaveLength(0);
-    expect(w.mines.filter((m) => m.owner < 0).length).toBeGreaterThanOrEqual(60);
-    expect(w.caltrops.filter((c) => c.owner < 0)).toHaveLength(10);
+    expect(Math.hypot(w.tanks[0].x, w.tanks[0].z)).toBeGreaterThan(150);
+    expect(w.mines.filter((m) => m.owner < 0).length).toBeGreaterThanOrEqual(100);
+    expect(w.caltrops.filter((c) => c.owner < 0)).toHaveLength(14);
+    for (const p of FFA_SPAWNS) {
+      expect(w.mines.every((m) => Math.hypot(m.x - p.x, m.z - p.z) > 30)).toBe(true);
+      expect(w.caltrops.every((c) => Math.hypot(c.x - p.x, c.z - p.z) > 28)).toBe(true);
+    }
   });
 });
 

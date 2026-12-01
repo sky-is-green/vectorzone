@@ -7,7 +7,7 @@
 import { createBrain } from './ai';
 import { createAbilityRuntime } from './abilities';
 import { createEnemyTank, neutralCommand, turretToWorld } from './tank';
-import { baseSpawnPoint } from './spawn';
+import { baseSpawnPoint, ffaSpawnPoint } from './spawn';
 import { BOMB_DROP_TICKS, VOLCANO_BLAST_RADIUS, VOLCANO_BLAST_DAMAGE } from './combat';
 import { bombAftermath } from './volcano';
 import { BLOCK_SIZE } from './grid';
@@ -145,6 +145,8 @@ function spawnTank(
     p = spawn;
   } else if (w.mode === 'tdm') {
     p = baseSpawnPoint(w, team);
+  } else if (w.ffaEdgeSpawns) {
+    p = ffaSpawnPoint(w);
   } else {
     const s = spawnPoint(w);
     p = { ...s, heading: Math.atan2(w.tanks[0].x - s.x, w.tanks[0].z - s.z) };
