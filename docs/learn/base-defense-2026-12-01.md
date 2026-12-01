@@ -63,3 +63,6 @@ Each team base is now a deep three-stage assault at the map end:
   front capture, drones visibly repositioning, capture HUD, zero console errors.
 - Renderer: ~391 draw calls at 163 FPS in the current desktop probe.
 - Full gate: 256 tests; 169.8 KB gzipped.
+- Live deployment `ca15d2a` served `index-pfKNgD4c.js`: 3 stages, 20 turrets,
+  12 drones, 61 walls, 58 pines, spawn 55 m from the front capture. Zero console
+  errors.
