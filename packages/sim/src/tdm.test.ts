@@ -280,6 +280,71 @@ describe('TDM teams and bases', () => {
     expect(w.events.some((e) => e.kind === 'baseCaptured' && e.team === 1)).toBe(true);
   });
 
+  it('base turrets do not fire beyond 50 m', () => {
+    const far = tdmWorld();
+    stepWorld(far, [neutralCommand()]);
+    const farTurret = far.tanks.find((t) => t.stationary && t.team === 0 && !t.dormant)!;
+    far.tanks = [far.tanks[0], farTurret];
+    for (const id of [...far.brains.keys()]) {
+      if (!far.tanks.some((t) => t.id === id)) far.brains.delete(id);
+    }
+    const farTarget = createEnemyTank(98, 'slow', farTurret.x + 60, farTurret.z, 0, 1);
+    farTarget.spawnTick = far.tick - 300;
+    far.tanks.push(farTarget);
+    for (let i = 0; i < 300; i++) stepWorld(far, [neutralCommand()]);
+    expect(far.events.some((e) => e.kind === 'fire' && e.owner === farTurret.id)).toBe(false);
+
+    const near = tdmWorld();
+    stepWorld(near, [neutralCommand()]);
+    const nearTurret = near.tanks.find((t) => t.stationary && t.team === 0 && !t.dormant)!;
+    near.tanks = [near.tanks[0], nearTurret];
+    for (const id of [...near.brains.keys()]) {
+      if (!near.tanks.some((t) => t.id === id)) near.brains.delete(id);
+    }
+    const nearTarget = createEnemyTank(99, 'slow', nearTurret.x + 40, nearTurret.z, 0, 1);
+    nearTarget.spawnTick = near.tick - 300;
+    near.tanks.push(nearTarget);
+    let fired = false;
+    for (let i = 0; i < 300 && !fired; i++) {
+      stepWorld(near, [neutralCommand()]);
+      fired = near.events.some((e) => e.kind === 'fire' && e.owner === nearTurret.id);
+    }
+    expect(fired).toBe(true);
+  });
+
+  it('mirrors the two base layouts exactly', () => {
+    const w = createWorld(8, 'classic', 'mines', 'tdm');
+    const baseStructures = w.structures.filter((s) => s.id >= 126);
+    const west = baseStructures.filter((s) => s.x < 0);
+    const east = baseStructures.filter((s) => s.x > 0);
+    expect(west).toHaveLength(east.length);
+    for (const s of west) {
+      expect(east.some((o) =>
+        o.kind === s.kind &&
+        Math.abs(o.x + s.x) < 0.01 &&
+        Math.abs(o.z - s.z) < 0.01
+      )).toBe(true);
+    }
+    const turrets = w.tanks.filter((t) => t.stationary);
+    for (const t of turrets.filter((x) => x.team === 0)) {
+      expect(turrets.some((o) =>
+        o.team === 1 &&
+        o.defenseStage === t.defenseStage &&
+        o.dormant === t.dormant &&
+        Math.abs(o.x + t.x) < 0.01 &&
+        Math.abs(o.z - t.z) < 0.01
+      )).toBe(true);
+    }
+    for (const d of w.drones.filter((x) => x.team === 0)) {
+      expect(w.drones.some((o) =>
+        o.team === 1 &&
+        o.stage === d.stage &&
+        Math.abs(o.x + d.x) < 0.01 &&
+        Math.abs(o.z - d.z) < 0.01
+      )).toBe(true);
+    }
+  });
+
   it('base turrets shoot enemies in range', () => {
     const w = tdmWorld();
     stepWorld(w, [neutralCommand()]);

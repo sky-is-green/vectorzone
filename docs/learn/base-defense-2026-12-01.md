@@ -4,25 +4,30 @@
 
 Each base is a T-shaped compound at the map end.
 
-- **Stem**: two capture stages along the middle (`z = 0`) at x `±140` (stage 1,
-  2 turrets) and `±160` (stage 2, 4 turrets + 2 drones).
-- **Crossbar**: the back of the T at x `±190`. The **final capture zone** is at
-  `(±190, -18)` with 4 turrets + 4 drones. The **spawn pad** is at
-  `(±190, +20)`, at the opposite end of the crossbar. The repair pad is at
-  `(±190, +27)`, beside the spawn.
-- The crossbar connects to the stem through a wide front opening. The spawn and
-  final capture are on opposite ends of the crossbar.
-- The base is built from large 12 m × 0.9 m × 3.6 m wall pieces, **three cells
-  thick** and twelve layers high, so they tower over a tank and block sightlines.
-  They are solid to tanks and cannot be rammed through. Shells can still destroy
-  wall blocks, opening holes and eventually passages.
-- Wall collision treats the tank as a bounding circle against each surviving
-  block, resolves the deepest overlap first, and iterates. Glancing hits slide
-  along a wall; head-on hits stop without jitter, penetration, or ejection.
-- Guards are procedurally placed around each stage. Stages 2/3 are dormant until
-  the preceding stage is captured.
-- Interior buildings are procedurally scattered through the stem and crossbar,
-  avoiding capture circles, the spawn/repair area, and guards.
+- Capture zones are placed first, inside the wall outline:
+  - **Stem**: x `±140` (stage 1, 2 turrets) and `±160` (stage 2, 4 turrets + 2
+    drones), both `z = 0`, radius 8.
+  - **Crossbar**: the back of the T runs from x `±172` to `±196` with
+    `|z| ≤ 36`. The **final capture zone** is at `(±184, -18)`, radius 8, fully
+    inside the back wall. The **spawn pad** is at `(±186, +20)` and the repair
+    pad at `(±186, +28)`, at the opposite end of the crossbar.
+- The clean T outline uses 12 m × 0.9 m × 3.6 m modules laid **flush**, 22
+  modules per base: six on the back, four on each crossbar end/front pair, and
+  four on each stem side. Every corner and T-junction meets without random
+  overlap.
+- Walls are **three cells thick** and twelve layers high, solid to tanks and
+  shell-destructible. Wall collision treats the tank as a bounding circle
+  against each surviving block, resolves the deepest overlap first, and
+  iterates. Glancing hits slide; head-on hits stop without jitter or ejection.
+- Guards use fixed mirrored patterns around each capture circle: 2 / 4 / 4.
+  Two final-stage turrets sit against the back wall as wall-mounted
+  emplacements. Base turrets fire only within **50 m** of themselves.
+- Turrets now have a wide 5×3×5 emplacement and a 5×2×9 gun with a long forward
+  barrel.
+- Interior buildings are generated once on the green side and mirrored exactly
+  onto the red side, avoiding capture circles, spawn/repair, walls, and guards.
+- Both bases are exact mirrors; a sim test compares every base wall, building,
+  turret, and drone by mirrored coordinates.
 
 ## Capture
 
@@ -56,14 +61,14 @@ Each base is a T-shaped compound at the map end.
 ## Verification
 
 - Sim tests: 10 turrets per base, 6 drones per base, staged dormancy, drone
-  launch/reposition/fire, repair of damaged and destroyed blocks, staged
-  capture, final capture, solid-wall tank
-  blocking, wall sliding without ejection, shell destruction, dense-forest
+  launch/reposition/fire, 50 m turret range, repair of damaged and destroyed
+  blocks, staged capture, final capture, solid-wall tank blocking, wall sliding
+  without ejection, shell destruction, exact base mirroring, dense-forest
   determinism, and base-generation determinism.
 - Browser: T base with 44 large 3.6 m walls, 20 turrets, 12 drones, 46 pines,
   115–170 draw calls, zero console errors. Head-on impact stops cleanly; a
   glancing approach slides along the wall.
-- Full gate: 264 tests; 172.7 KB gzipped.
+- Full gate: 266 tests; 172.7 KB gzipped.
 - Live deployment `d1b6622` served `index-DMH2y0-R.js`: a destroyed tread and
   turret block both reappeared at blueprint HP after 2.5 s on the repair pad.
   Zero console errors.

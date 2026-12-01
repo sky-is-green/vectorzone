@@ -35,7 +35,7 @@ export const AI_KNOBS: Record<AiKind, AiKnobs> = {
   },
   turret: {
     speedMul: 0, slew: 1.6, thinkTicks: 15, err: 0.03,
-    cooldown: [1.2, 2.0], range: [0, 130], turretShotChance: 0.2,
+    cooldown: [1.2, 2.0], range: [0, 50], turretShotChance: 0.2,
   },
 };
 
@@ -137,13 +137,9 @@ function pickTarget(w: World, t: Tank, brain: AiBrain): TargetCandidate | null {
     const visual =
       dist2(t, target) <= SIGHT_RANGE &&
       hasLos(w, [t.x, 1.2, t.z], [target.x, 1.2, target.z]);
-    candidates.push({
-      id,
-      k,
-      target,
-      visual,
-      distance: visual ? dist2(t, target) : dist2(t, k),
-    });
+    const distance = visual ? dist2(t, target) : dist2(t, k);
+    if (brain.kind === 'turret' && distance > AI_KNOBS.turret.range[1]) continue;
+    candidates.push({ id, k, target, visual, distance });
   }
 
   const current = candidates.find((c) => c.id === brain.targetId);
@@ -635,7 +631,10 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
     cmd.gunPitch = clamp((wantPitch - t.gunPitch) * 3, -1, 1);
 
     // Fire ONLY with current visual confirmation, alignment, range and cooldown.
-    if (brain.mode === 'engage' && brain.debug.los && Math.abs(dYaw) < 0.1 && d < K.range[1] + 40 && t.cooldown === 0) {
+    // Base turrets are deliberately short-ranged (50 m); mobile AI can still
+    // take a slightly longer speculative shot.
+    const fireRange = K.range[1] + (brain.kind === 'turret' ? 0 : 40);
+    if (brain.mode === 'engage' && brain.debug.los && Math.abs(dYaw) < 0.1 && d < fireRange && t.cooldown === 0) {
       const widening = 1 + d / 100 + (target ? target.speed * Math.abs(Math.sin(target.heading - angTo(t, target))) / 10 : 0);
       const ranging = brain.shotsAtContact === 0 ? 2 : 1;
       const err = K.err * widening * ranging;

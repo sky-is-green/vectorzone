@@ -159,8 +159,8 @@ export interface DroneShot {
 
 const WEST_STAGES: CaptureStage[] = [
   { x: -140, z: 0, radius: 8, turrets: 2, drones: 0 },
-  { x: -160, z: 0, radius: 9, turrets: 4, drones: 2 },
-  { x: -190, z: -18, radius: 9, turrets: 4, drones: 4 },
+  { x: -160, z: 0, radius: 8, turrets: 4, drones: 2 },
+  { x: -184, z: -18, radius: 8, turrets: 4, drones: 4 },
 ];
 const EAST_STAGES: CaptureStage[] = WEST_STAGES.map((s) => ({ ...s, x: -s.x }));
 
@@ -168,12 +168,12 @@ export const TDM_BASES: BaseZone[] = [
   {
     team: 0, x: WEST_STAGES[0].x, z: 0, radius: WEST_STAGES[0].radius,
     stages: WEST_STAGES,
-    spawnX: -190, spawnZ: 20, repairX: -190, repairZ: 27, repairRadius: 3.5,
+    spawnX: -186, spawnZ: 20, repairX: -186, repairZ: 28, repairRadius: 3.5,
   },
   {
     team: 1, x: EAST_STAGES[0].x, z: 0, radius: EAST_STAGES[0].radius,
     stages: EAST_STAGES,
-    spawnX: 190, spawnZ: 20, repairX: 190, repairZ: 27, repairRadius: 3.5,
+    spawnX: 186, spawnZ: 20, repairX: 186, repairZ: 28, repairRadius: 3.5,
   },
 ];
 
@@ -253,131 +253,142 @@ function structureBlocked(w: World, x: number, z: number, margin = 3): boolean {
 }
 
 function setupTdmBases(w: World): void {
-  const kinds: StructureKind[] = ['bunker', 'tower', 'wall', 'wallZ', 'wallLong', 'wallZLong'];
+  const buildingKinds: StructureKind[] = ['bunker', 'tower', 'wall', 'wallZ', 'wallLong', 'wallZLong'];
+  const westBuildings: { kind: StructureKind; x: number; z: number }[] = [];
   for (const base of w.bases) {
     const side = base.team === 0 ? -1 : 1;
+    const frontDir = -side;
     const stages = base.stages;
     const front = stages[0];
     const final = stages[stages.length - 1];
-    const frontDir = -side;
-    const stemFrontX = front.x - side * 10;
-    const crossFrontX = final.x - side * 18;
-    const crossBackX = final.x + side * 6;
-    const stemHalfZ = 14;
-    const crossHalfZ = 34;
 
-    // T stem: long walls down the middle.
-    for (let i = 0; i < 4; i++) {
-      const x = crossFrontX + frontDir * (6 + i * 12);
-      for (const z of [-stemHalfZ, stemHalfZ]) {
-        w.structures.push(makeStructure(w.nextId++, 'baseWallX', x, z));
-      }
-    }
+    // Capture zones are defined first in TDM_BASES. The clean T outline is
+    // built around them from 12 m modules, so every corner meets flush and
+    // neither base can clip a capture circle through a wall.
+    const stemHalfZ = 12;
+    const crossHalfZ = 36;
+    const crossBackX = final.x + side * 12;
+    const crossFrontX = final.x - side * 12;
+    const stemFrontX = front.x - side * 16;
+
     // Crossbar back.
-    for (const z of [-28, -16, -4, 8, 20, 32]) {
+    for (let z = -30; z <= 30; z += 12) {
       w.structures.push(makeStructure(w.nextId++, 'baseWallZ', crossBackX, z));
     }
     // Crossbar ends.
-    for (let i = 0; i < 2; i++) {
-      const x = crossBackX + frontDir * (6 + i * 12);
-      for (const z of [-crossHalfZ, crossHalfZ]) {
-        w.structures.push(makeStructure(w.nextId++, 'baseWallX', x, z));
+    for (const z of [-crossHalfZ, crossHalfZ]) {
+      for (const offset of [6, 18]) {
+        w.structures.push(makeStructure(
+          w.nextId++, 'baseWallX', crossBackX + frontDir * offset, z,
+        ));
       }
     }
-    // Crossbar front, split around the stem opening.
-    for (const z of [-31, -19, 19, 31]) {
+    // Crossbar front, split around the stem opening (|z| < 12).
+    for (const z of [-30, -18, 18, 30]) {
       w.structures.push(makeStructure(w.nextId++, 'baseWallZ', crossFrontX, z));
     }
-
-    const stemLo = Math.min(crossFrontX, stemFrontX) + 2;
-    const stemHi = Math.max(crossFrontX, stemFrontX) - 2;
-    const crossLo = Math.min(crossBackX, crossFrontX) + 2;
-    const crossHi = Math.max(crossBackX, crossFrontX) - 2;
-
-    // Staged guards: 2 / 4 / 4.
-    for (let si = 0; si < stages.length; si++) {
-      const stage = stages[si];
-      const xLo = si < 2 ? stemLo : crossLo;
-      const xHi = si < 2 ? stemHi : crossHi;
-      const zHi = si < 2 ? stemHalfZ - 4 : crossHalfZ - 5;
-      for (let n = 0; n < stage.turrets; n++) {
-        let placed = false;
-        for (let attempt = 0; attempt < 60 && !placed; attempt++) {
-          const a = w.rng.next() * Math.PI * 2;
-          const r = stage.radius + 4 + w.rng.next() * 4;
-          const x = Math.max(xLo, Math.min(xHi, stage.x + Math.sin(a) * r));
-          const z = Math.max(-zHi, Math.min(zHi, stage.z + Math.cos(a) * r));
-          if (stages.some((s) => Math.hypot(x - s.x, z - s.z) < s.radius + 2)) continue;
-          if (Math.hypot(x - base.spawnX, z - base.spawnZ) < 6) continue;
-          if (Math.hypot(x - base.repairX, z - base.repairZ) < 6) continue;
-          if (structureBlocked(w, x, z, 3)) continue;
-          if (w.tanks.some((t) => t.stationary && Math.hypot(t.x - x, t.z - z) < 4)) continue;
-          const id = w.nextId++;
-          const turret = createBaseTurret(id, base.team, x, z, frontDir * Math.PI / 2);
-          turret.defenseStage = si;
-          turret.defenseBaseTeam = base.team;
-          turret.dormant = si > 0;
-          w.tanks.push(turret);
-          w.brains.set(id, createBrain('turret'));
-          placed = true;
-        }
-        if (!placed) {
-          const z = Math.max(-zHi, Math.min(zHi, stage.z + (n % 2 === 0 ? -1 : 1) * (stage.radius + 5)));
-          const x = Math.max(xLo, Math.min(xHi, stage.x));
-          const id = w.nextId++;
-          const turret = createBaseTurret(id, base.team, x, z, frontDir * Math.PI / 2);
-          turret.defenseStage = si;
-          turret.defenseBaseTeam = base.team;
-          turret.dormant = si > 0;
-          w.tanks.push(turret);
-          w.brains.set(id, createBrain('turret'));
-        }
+    // Stem side walls, flush with the crossbar front posts.
+    for (const z of [-stemHalfZ, stemHalfZ]) {
+      for (const offset of [6, 18, 30, 42]) {
+        w.structures.push(makeStructure(
+          w.nextId++, 'baseWallX', crossFrontX + frontDir * offset, z,
+        ));
       }
     }
 
-    // Procedural interior buildings: five in the stem, five in the crossbar.
-    for (let n = 0; n < 10; n++) {
-      const stem = n < 5;
-      for (let attempt = 0; attempt < 50; attempt++) {
-        const x = stem
-          ? stemLo + 3 + w.rng.next() * (stemHi - stemLo - 6)
-          : crossLo + 3 + w.rng.next() * (crossHi - crossLo - 6);
-        const z = stem
-          ? (w.rng.next() * 2 - 1) * (stemHalfZ - 6)
-          : (w.rng.next() * 2 - 1) * (crossHalfZ - 4);
-        if (Math.abs(z) < 5) continue;
-        if (stages.some((s) => Math.hypot(x - s.x, z - s.z) < s.radius + 4)) continue;
-        if (Math.hypot(x - base.spawnX, z - base.spawnZ) < 7) continue;
-        if (Math.hypot(x - base.repairX, z - base.repairZ) < 7) continue;
-        if (structureBlocked(w, x, z, 4)) continue;
-        if (w.tanks.some((t) => t.stationary && Math.hypot(t.x - x, t.z - z) < 5)) continue;
-        const kind = kinds[Math.floor(w.rng.next() * kinds.length)];
-        w.structures.push(makeStructure(w.nextId++, kind, x, z));
-        break;
+    const placeTurret = (stageIndex: number, x: number, z: number): void => {
+      const id = w.nextId++;
+      const turret = createBaseTurret(id, base.team, x, z, frontDir * Math.PI / 2);
+      turret.defenseStage = stageIndex;
+      turret.defenseBaseTeam = base.team;
+      turret.dormant = stageIndex > 0;
+      w.tanks.push(turret);
+      w.brains.set(id, createBrain('turret'));
+    };
+
+    // Fixed mirrored guard patterns: two on the front stage, four around the
+    // mid stage, and four around the final stage. Two of the final guards sit
+    // against the back wall as wall-mounted emplacements.
+    const wallX = crossBackX - side * 1.2;
+    const stageOffsets: { x: number; z: number }[][] = [
+      [
+        { x: front.x + side * 2, z: -9.5 },
+        { x: front.x + side * 2, z: 9.5 },
+      ],
+      [
+        { x: stages[1].x + side * 8, z: -6 },
+        { x: stages[1].x - side * 8, z: -6 },
+        { x: stages[1].x + side * 8, z: 6 },
+        { x: stages[1].x - side * 8, z: 6 },
+      ],
+      [
+        { x: wallX, z: final.z - 10 },
+        { x: wallX, z: final.z + 10 },
+        { x: final.x + side * 2, z: final.z - 10 },
+        { x: final.x + side * 2, z: final.z + 10 },
+      ],
+    ];
+    for (let si = 0; si < stageOffsets.length; si++) {
+      for (const p of stageOffsets[si]) placeTurret(si, p.x, p.z);
+    }
+
+    // Generate the interior once on the green side, then mirror those exact
+    // positions onto the red side. This keeps the two layouts identical even
+    // where the surrounding map scenery differs.
+    if (base.team === 0) {
+      const rng = createRng(0x51de ^ w.seed);
+      const stemLo = Math.min(crossFrontX, stemFrontX) + 2;
+      const stemHi = Math.max(crossFrontX, stemFrontX) - 2;
+      const crossLo = Math.min(crossBackX, crossFrontX) + 2;
+      const crossHi = Math.max(crossBackX, crossFrontX) - 2;
+      for (let n = 0; n < 10; n++) {
+        const stem = n < 5;
+        for (let attempt = 0; attempt < 60; attempt++) {
+          const x = stem
+            ? stemLo + 3 + rng.next() * (stemHi - stemLo - 6)
+            : crossLo + 3 + rng.next() * (crossHi - crossLo - 6);
+          const z = stem
+            ? (rng.next() * 2 - 1) * (stemHalfZ - 4)
+            : (rng.next() * 2 - 1) * (crossHalfZ - 5);
+          if (stem && Math.abs(z) < 5) continue;
+          if (stages.some((st) => Math.hypot(x - st.x, z - st.z) < st.radius + 4)) continue;
+          if (Math.hypot(x - base.spawnX, z - base.spawnZ) < 7) continue;
+          if (Math.hypot(x - base.repairX, z - base.repairZ) < 7) continue;
+          if (structureBlocked(w, x, z, 4)) continue;
+          if (w.tanks.some((t) => t.stationary && Math.hypot(t.x - x, t.z - z) < 5)) continue;
+          const kind = buildingKinds[Math.floor(rng.next() * buildingKinds.length)];
+          w.structures.push(makeStructure(w.nextId++, kind, x, z));
+          westBuildings.push({ kind, x, z });
+          break;
+        }
+      }
+    } else {
+      for (const p of westBuildings) {
+        w.structures.push(makeStructure(w.nextId++, p.kind, -p.x, p.z));
       }
     }
 
-    // Stage drones.
+    // Drones use fixed mirrored angles so both bases have the same layout.
     for (let si = 0; si < stages.length; si++) {
       const stage = stages[si];
       for (let n = 0; n < stage.drones; n++) {
-        const a = w.rng.next() * Math.PI * 2;
+        const a = ((n + 0.5) / Math.max(1, stage.drones)) * Math.PI * 2;
         w.drones.push({
           id: w.nextId++,
           team: base.team,
           baseTeam: base.team,
           stage: si,
-          x: stage.x + Math.sin(a) * 6,
+          x: stage.x + side * Math.sin(a) * 6,
           y: 8,
           z: stage.z + Math.cos(a) * 6,
-          dirX: Math.sin(a),
+          dirX: side * Math.sin(a),
           dirZ: Math.cos(a),
           hp: 3,
           alive: true,
           active: false,
           cooldown: 0,
-          angle: a,
-          orbitDir: w.rng.next() < 0.5 ? -1 : 1,
+          angle: a * side,
+          orbitDir: n % 2 === 0 ? 1 : -1,
           targetId: null,
         });
       }

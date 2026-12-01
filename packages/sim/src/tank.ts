@@ -324,14 +324,21 @@ export function stepTank(
   // cmd.fire is captured but inert until M3.
 }
 
-/** Static base turret: a small fortified block with a single gun. */
+/** Static base turret: a wide fortified emplacement with a long gun barrel. */
 const BASE_TURRET_HULL: string[][] = [
-  ['HHH', 'HCH', 'HHH'],
-  ['HHH', 'HHH', 'HHH'],
+  ['.HHH.', 'HHHHH', 'HHCHH', 'HHHHH', '.HHH.'],
+  ['HHHHH', 'HHHHH', 'HHHHH', 'HHHHH', 'HHHHH'],
+  ['.HHH.', 'HHHHH', 'HHHHH', 'HHHHH', '.HHH.'],
 ];
 const BASE_TURRET_GUN: string[][] = [
-  ['.G.', 'GGG', '.G.'],
-  ['...', '.G.', '...'],
+  [
+    '..G..', '.GGG.', 'GGGGG', '.GGG.', '..G..',
+    '..G..', '..G..', '..G..', '..G..',
+  ],
+  [
+    '.....', '..G..', '..G..', '..G..', '..G..',
+    '..G..', '..G..', '..G..', '.....',
+  ],
 ];
 
 export function createBaseTurret(id: number, team: number, x: number, z: number, heading: number): Tank {
