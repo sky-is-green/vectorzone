@@ -36,7 +36,7 @@ import {
 import { AmbientAa } from './aa';
 import { buildEntityGeometry, buildEntityGeometryRange, type CellBounds } from './geometry';
 import { createHud } from './hud';
-import { bindInput, readCommand } from './input';
+import { bindInput, readCommand, requestSelfDestruct } from './input';
 import { PALETTES } from './palette';
 import { ParticlePool } from './particles';
 import { createPost } from './post';
@@ -473,6 +473,7 @@ const trajLines = makeFatLinesFromPositions(trajPos, trajMat);
 scene.add(trajLines);
 
 const hud = createHud();
+hud.selfDestructButton.addEventListener('click', requestSelfDestruct);
 let lastBombBlip = -1e9;
 const scanPulses: { x: number; z: number; born: number }[] = [];
 let matchReported = false;

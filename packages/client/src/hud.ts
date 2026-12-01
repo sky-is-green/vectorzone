@@ -90,6 +90,7 @@ export function missileLockPulse(now: number): number {
 
 export function createHud(): {
   canvas: HTMLCanvasElement;
+  selfDestructButton: HTMLButtonElement;
   draw(s: HudState): void;
   alert(text: string): void;
 } {
@@ -101,6 +102,12 @@ export function createHud(): {
   const alerts = document.createElement('div');
   alerts.id = 'alerts';
   document.body.append(alerts);
+
+  const selfDestructButton = document.createElement('button');
+  selfDestructButton.id = 'self-destruct';
+  selfDestructButton.type = 'button';
+  selfDestructButton.textContent = 'SELF-DESTRUCT [B]';
+  document.body.append(selfDestructButton);
 
   const resize = () => {
     canvas.width = window.innerWidth;
@@ -485,8 +492,21 @@ export function createHud(): {
       spectatorLabelText('PRESS SPACE TO RESPAWN');
     }
 
-    // self-destruct countdown: centered above the status readout
-    if (s.alive && s.selfDestructSeconds !== null) {
+    // Immobilised player self-destruct button; flashes until death.
+    const showSelfDestruct = s.alive && !s.bomberRun && s.status.drive <= 0;
+    if (showSelfDestruct) {
+      const label = s.selfDestructSeconds !== null
+        ? `SELF-DESTRUCT ${Math.ceil(s.selfDestructSeconds)}s`
+        : 'SELF-DESTRUCT [B]';
+      if (selfDestructButton.textContent !== label) selfDestructButton.textContent = label;
+      selfDestructButton.style.display = 'block';
+    } else {
+      selfDestructButton.style.display = 'none';
+    }
+
+    // Armed countdown for cases where the bottom button is not showing (e.g.
+    // gun-loss self-destruct, or drive somehow restored after arming).
+    if (s.alive && s.selfDestructSeconds !== null && s.status.drive > 0) {
       ctx.font = 'bold 16px monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = hud;
@@ -568,5 +588,5 @@ export function createHud(): {
 
   }
 
-  return { canvas, draw, alert };
+  return { canvas, selfDestructButton, draw, alert };
 }

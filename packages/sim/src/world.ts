@@ -1525,6 +1525,10 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     const cmd = i === 0
       ? (piloting ? neutralCommand() : playerCmd)
       : brain ? thinkBrain(w, brain, t) : neutralCommand();
+    if (i === 0 && cmd.selfDestruct && t.selfDestructTick === null && tankEffectiveness(t).drive <= 0) {
+      t.selfDestructTick = w.tick + SELF_DESTRUCT_TICKS;
+      w.events.push({ kind: 'selfDestructArmed', id: t.id, pos: [t.x, 1, t.z], seconds: 10 });
+    }
     if (cmd.deployPressed) {
       const ability = w.abilities.get(t.id);
       if (ability?.id === 'caltrops') deployCaltrops(w, t);

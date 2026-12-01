@@ -19,10 +19,11 @@ const HELD = new Set<string>();
 let fireWasDown = false;
 let deployWasDown = false;
 let pendingPowerup: TankCommand['powerup'] | null = null;
+let selfDestructQueued = false;
 const CAPTURED = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE',
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
-  'Space', 'Digit1', 'Digit2', 'Digit3',
+  'Space', 'Digit1', 'Digit2', 'Digit3', 'KeyB',
 ]);
 
 function onDown(e: KeyboardEvent): void {
@@ -33,6 +34,7 @@ function onDown(e: KeyboardEvent): void {
       if (e.code === 'Digit1') pendingPowerup = 'missile';
       else if (e.code === 'Digit2') pendingPowerup = 'supertank';
       else if (e.code === 'Digit3') pendingPowerup = 'bomber';
+      else if (e.code === 'KeyB') selfDestructQueued = true;
     }
   }
 }
@@ -47,6 +49,10 @@ export function bindInput(): void {
   window.addEventListener('keydown', onDown);
   window.addEventListener('keyup', onUp);
   window.addEventListener('blur', onBlur);
+}
+
+export function requestSelfDestruct(): void {
+  selfDestructQueued = true;
 }
 
 export function readCommand(): TankCommand {
@@ -66,6 +72,10 @@ export function readCommand(): TankCommand {
   if (pendingPowerup) {
     c.powerup = pendingPowerup;
     pendingPowerup = null;
+  }
+  if (selfDestructQueued) {
+    c.selfDestruct = true;
+    selfDestructQueued = false;
   }
   // gamepad: left stick drive, right stick aim, A/RT fire (M8)
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];

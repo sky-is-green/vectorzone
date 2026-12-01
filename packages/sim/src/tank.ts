@@ -35,6 +35,8 @@ export interface TankCommand {
   deploy?: boolean;
   /** True only on the tick/frame deploy was newly pressed. */
   deployPressed?: boolean;
+  /** One-shot player request to arm self-destruct when immobilised. */
+  selfDestruct?: boolean;
   /** One-shot kill-streak reward request from the player. */
   powerup?: import('./powerups').PowerupId;
 }

@@ -167,6 +167,25 @@ describe('TDM teams and bases', () => {
     expect(treadHp(ally)).toBe(before);
   });
 
+  it('arms player self-destruct only when the drive is at zero', () => {
+    const w = cleanTdmWorld();
+    const t = w.tanks[0];
+    stepWorld(w, [{ ...neutralCommand(), selfDestruct: true }]);
+    expect(t.selfDestructTick).toBeNull();
+
+    for (const cell of t.hull.cells) {
+      if (cell?.type === 'tread') cell.hp = 0;
+    }
+    for (let i = 0; i < t.hull.cells.length; i++) {
+      if (t.hull.cells[i]?.type === 'tread') t.hull.cells[i] = null;
+    }
+    t.hull.rev++;
+    t.systems = undefined;
+    stepWorld(w, [{ ...neutralCommand(), selfDestruct: true }]);
+    expect(t.selfDestructTick).not.toBeNull();
+    expect(w.events.some((e) => e.kind === 'selfDestructArmed' && e.id === 0)).toBe(true);
+  });
+
   it('ends on the ten-minute timer with team scores intact', () => {
     const w = cleanTdmWorld();
     w.teamScores = [7, 4];
