@@ -81,9 +81,9 @@ Each base is a T-shaped compound at the map end.
   115–170 draw calls, zero console errors. Head-on impact stops cleanly; a
   glancing approach slides along the wall.
 - Full gate: 271 tests; 172.8 KB gzipped.
-- Live deployment `8307405` served `index-ZYH5nB-6.js`: two stem gates with
-  300-shell budgets and proper defender pass-through, no drone pads, and no
-  random interior structures. Zero console errors.
+- Live deployment `2c612d1` served `index-oKcuBBjt.js`: 16 dormant guards
+  initially dark; opening stage 2 set the next guard to `dormant=false` with
+  `warmupUntil` 84 ticks ahead. Zero console errors.
 
 - Earlier deployment `8f499d8` served `index-B2docWW_.js`: 20 turrets, mirrored
   base structures (29 per side excluding map pines), mirrored turret stages,
