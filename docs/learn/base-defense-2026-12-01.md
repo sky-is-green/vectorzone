@@ -37,6 +37,12 @@ Each base is a T-shaped compound at the map end.
 - Drones wait at low altitude behind each drone-bearing stage and rise from the
   ground when activated. They only acquire/fire at visible targets within
   **25 m**, matching the turrets' visibility rule.
+- Forest TDM keeps **only pines** from the map data: no random walls, depots,
+  scanners, bunkers, towers, or map energy fences. Fixed base structures and
+  gates are added separately.
+- Three neutral four-mine fields sit in the middle at `(-30, 0)`, `(30, 0)`, and
+  `(0, 58)`. They have `owner = -1`, trigger for either team, and credit no
+  killer.
 - Both bases are exact mirrors; a sim test compares every base wall, turret,
   generator, and drone by mirrored coordinates.
 
@@ -80,7 +86,7 @@ Each base is a T-shaped compound at the map end.
 - Browser: T base with 44 large 3.6 m walls, 20 turrets, 12 drones, 46 pines,
   115–170 draw calls, zero console errors. Head-on impact stops cleanly; a
   glancing approach slides along the wall.
-- Full gate: 271 tests; 172.8 KB gzipped.
+- Full gate: 273 tests; 172.9 KB gzipped.
 - Live deployment `2c612d1` served `index-oKcuBBjt.js`: 16 dormant guards
   initially dark; opening stage 2 set the next guard to `dormant=false` with
   `warmupUntil` 84 ticks ahead. Zero console errors.

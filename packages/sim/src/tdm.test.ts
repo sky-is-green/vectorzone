@@ -176,6 +176,47 @@ describe('TDM teams and bases', () => {
     expect(w.teamScores).toEqual([7, 4]);
   });
 
+  it('keeps only trees and neutral minefields on Forest TDM', () => {
+    const w = tdmWorld();
+    expect(w.structures.filter((s) => s.id < 126).every((s) => s.kind === 'pine')).toBe(true);
+    expect(w.fences.every((f) => f.kind === 'gate')).toBe(true);
+    const neutral = w.mines.filter((m) => m.owner < 0);
+    expect(neutral.length).toBeGreaterThanOrEqual(12);
+    for (const mine of neutral) {
+      expect(Math.abs(mine.x)).toBeLessThan(40);
+      expect(mine.z).toBeGreaterThanOrEqual(-5);
+      expect(mine.z).toBeLessThanOrEqual(65);
+    }
+  });
+
+  it('lets either team trigger a neutral mine', () => {
+    const w = cleanTdmWorld();
+    const mine = w.mines.find((m) => m.owner < 0)!;
+    const player = w.tanks[0];
+    player.x = mine.x;
+    player.z = mine.z;
+    player.spawnTick = w.tick - 300;
+    let exploded = false;
+    for (let i = 0; i < 8 && !exploded; i++) {
+      stepWorld(w, [neutralCommand()]);
+      exploded = w.events.some((e) => e.kind === 'explosion' && e.source === 'mine');
+    }
+    expect(exploded).toBe(true);
+    expect(w.mines.some((m) => m.id === mine.id)).toBe(false);
+
+    const w2 = cleanTdmWorld();
+    const mine2 = w2.mines.filter((m) => m.owner < 0)[1];
+    const red = createEnemyTank(102, 'slow', mine2.x, mine2.z, 0, 1);
+    red.spawnTick = w2.tick - 300;
+    w2.tanks.push(red);
+    let redExploded = false;
+    for (let i = 0; i < 8 && !redExploded; i++) {
+      stepWorld(w2, [neutralCommand()]);
+      redExploded = w2.events.some((e) => e.kind === 'explosion' && e.source === 'mine');
+    }
+    expect(redExploded).toBe(true);
+  });
+
   it('adds destructible walls and staged base turrets', () => {
     const w = tdmWorld();
     expect(w.structures.some((s) => s.kind === 'baseWallX' || s.kind === 'baseWallZ')).toBe(true);

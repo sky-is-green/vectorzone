@@ -381,6 +381,30 @@ function setupTdmBases(w: World): void {
   }
 }
 
+const NEUTRAL_MINE_FIELDS = [
+  { x: -30, z: 0 },
+  { x: 30, z: 0 },
+  { x: 0, z: 58 },
+] as const;
+
+/** Small neutral mine clusters in the middle of Forest TDM. */
+function addNeutralMinefields(w: World): void {
+  for (const field of NEUTRAL_MINE_FIELDS) {
+    for (let n = 0; n < 4; n++) {
+      const a = (n / 4) * Math.PI * 2;
+      w.mines.push({
+        id: w.nextId++,
+        owner: -1,
+        x: field.x + Math.sin(a) * 2.2,
+        z: field.z + Math.cos(a) * 2.2,
+        armedTick: 0,
+        untilTick: MATCH_TICKS + 600,
+        armed: true,
+      });
+    }
+  }
+}
+
 function addDenseForest(w: World): void {
   const bases = w.bases;
   for (let n = 0; n < 28; n++) {
@@ -409,6 +433,10 @@ export function createWorld(
   options: { denseForest?: boolean } = {},
 ): World {
   const def = MAPS[map];
+  const forestTdm = mode === 'tdm' && map === 'classic';
+  // Forest TDM keeps only trees from the map; fixed bases and neutral mines
+  // are added separately.
+  const placements = forestTdm ? def.placements.filter((p) => p.kind === 'pine') : def.placements;
   const bases = mode === 'tdm' ? TDM_BASES.map((b) => ({ ...b })) : [];
   const start = bases[0];
   const heading = start
@@ -427,7 +455,7 @@ export function createWorld(
     // fresh grids per world: module-level layouts must never be shared/mutated.
     // Map placements keep their fixed 100+ ids (fences reference pylons by id),
     // so runtime ids must start above them or dense-forest pines collide.
-    structures: def.placements.map((p, i) => makeStructure(100 + i, p.kind, p.x, p.z)),
+    structures: placements.map((p, i) => makeStructure(100 + i, p.kind, p.x, p.z)),
     shells: [],
     chunks: [],
     rubble: [],
@@ -450,7 +478,7 @@ export function createWorld(
     bomberAim: null,
     bomberCommand: null,
     telegraphs: [],
-    fences: def.fences.map((f) => ({ ...f })),
+    fences: forestTdm ? [] : def.fences.map((f) => ({ ...f })),
     sky: def.sky,
     nextStormTick: 15000,
     nextMeteorTick: 6000,
@@ -478,6 +506,7 @@ export function createWorld(
   };
   if (mode === 'tdm') setupTdmBases(w);
   if (options.denseForest && map === 'classic') addDenseForest(w);
+  if (forestTdm) addNeutralMinefields(w);
   return w;
 }
 
@@ -1045,7 +1074,7 @@ function stepMines(w: World): void {
         radius: MINE_BLAST_RADIUS,
         damage: MINE_BLAST_DAMAGE,
         source: 'mine',
-        by: mine.owner,
+        by: mine.owner < 0 ? null : mine.owner,
       });
     } else {
       live.push(mine);
