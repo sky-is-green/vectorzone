@@ -396,10 +396,26 @@ const FOREST_CALTROP_FIELDS = [
 ] as const;
 
 const FOREST_FFA_MINE_FIELDS = [
-  { x: -60, z: 0 },
-  { x: 60, z: 0 },
-  { x: 0, z: 60 },
-  { x: 0, z: -60 },
+  // Dense central lanes.
+  { x: -40, z: 0 },
+  { x: 40, z: 0 },
+  { x: 0, z: 40 },
+  { x: 0, z: -40 },
+  // Mid ring.
+  { x: -70, z: 0 },
+  { x: 70, z: 0 },
+  { x: 0, z: 70 },
+  { x: 0, z: -70 },
+  // Outer ring, still clear of edge spawns.
+  { x: -100, z: 0 },
+  { x: 100, z: 0 },
+  { x: 0, z: 100 },
+  { x: 0, z: -100 },
+  { x: -130, z: 0 },
+  { x: 130, z: 0 },
+  { x: 0, z: 130 },
+  { x: 0, z: -130 },
+  // Diagonal fields.
   { x: -80, z: -80 },
   { x: 80, z: 80 },
   { x: -80, z: 80 },
@@ -412,6 +428,11 @@ const FOREST_FFA_CALTROP_FIELDS = [
   { x: 0, z: 90 },
   { x: 0, z: -90 },
   { x: 0, z: 35 },
+  { x: -55, z: 55 },
+  { x: 55, z: -55 },
+  { x: -55, z: -55 },
+  { x: 55, z: 55 },
+  { x: 0, z: -35 },
 ] as const;
 
 // BATTLEGROUND is deliberately hazard-dense: no trees, more mine and caltrop

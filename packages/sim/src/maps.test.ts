@@ -29,8 +29,8 @@ describe('arena presets', () => {
   it('FFA spawns at the arena edge with scattered neutral hazards', () => {
     const forest = createWorld(10, 'classic', 'mines', 'ffa', { ffaEdgeSpawns: true });
     expect(Math.hypot(forest.tanks[0].x, forest.tanks[0].z)).toBeGreaterThan(150);
-    expect(forest.mines.filter((m) => m.owner < 0).length).toBeGreaterThanOrEqual(32);
-    expect(forest.caltrops.filter((c) => c.owner < 0)).toHaveLength(5);
+    expect(forest.mines.filter((m) => m.owner < 0).length).toBeGreaterThanOrEqual(80);
+    expect(forest.caltrops.filter((c) => c.owner < 0)).toHaveLength(10);
     for (const p of FFA_SPAWNS) {
       expect(forest.mines.every((m) => Math.hypot(m.x - p.x, m.z - p.z) > 30)).toBe(true);
       expect(forest.caltrops.every((c) => Math.hypot(c.x - p.x, c.z - p.z) > 28)).toBe(true);
