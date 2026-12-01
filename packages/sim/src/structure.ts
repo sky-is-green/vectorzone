@@ -7,7 +7,7 @@ import { getCell, parseLayout, setCell, type BlockGrid } from './grid';
 import { SOLID_PLACEMENTS, solidGrid, type SolidKind } from './arena';
 import type { V3 } from './raycast';
 
-export type StructureKind = 'wall' | 'wallZ' | 'wallLong' | 'wallZLong' | 'bunker' | 'tower' | 'depot' | 'rocks' | 'scan' | 'beacon' | 'pylon' | SolidKind;
+export type StructureKind = 'wall' | 'wallZ' | 'wallLong' | 'wallZLong' | 'baseWallX' | 'baseWallZ' | 'bunker' | 'tower' | 'depot' | 'rocks' | 'scan' | 'beacon' | 'pylon' | SolidKind;
 
 export interface Structure {
   id: number;
@@ -44,6 +44,15 @@ const WALL_Z_LONG: string[][] = [
   Array(20).fill('H'),
   Array(20).fill('H'),
 ];
+
+// Large T-base walls: 12 m long, 0.9 m thick, 1.2 m high. Three cells thick
+// forces attackers to shoot through several layers, while remaining destructible.
+const BASE_WALL_X: string[][] = Array.from({ length: 4 }, () => [
+  'H'.repeat(40), 'H'.repeat(40), 'H'.repeat(40),
+]);
+const BASE_WALL_Z: string[][] = Array.from({ length: 4 }, () =>
+  Array(40).fill('HHH'),
+);
 
 const BUNKER: string[][] = [
   ['HHHHHH', 'H....H', 'H....H', 'H....H', 'H....H', 'HHHHHH'],
@@ -109,6 +118,8 @@ export function structureGrid(kind: StructureKind): BlockGrid {
     case 'wallZ': return parseLayout(WALL_Z);
     case 'wallLong': return parseLayout(WALL_LONG);
     case 'wallZLong': return parseLayout(WALL_Z_LONG);
+    case 'baseWallX': return parseLayout(BASE_WALL_X);
+    case 'baseWallZ': return parseLayout(BASE_WALL_Z);
     case 'bunker': return parseLayout(BUNKER);
     case 'tower': return parseLayout(TOWER);
     case 'depot': return parseLayout(DEPOT);

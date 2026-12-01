@@ -160,7 +160,7 @@ export interface DroneShot {
 const WEST_STAGES: CaptureStage[] = [
   { x: -140, z: 0, radius: 8, turrets: 2, drones: 0 },
   { x: -160, z: 0, radius: 9, turrets: 4, drones: 2 },
-  { x: -180, z: 0, radius: 9, turrets: 4, drones: 4 },
+  { x: -190, z: -18, radius: 9, turrets: 4, drones: 4 },
 ];
 const EAST_STAGES: CaptureStage[] = WEST_STAGES.map((s) => ({ ...s, x: -s.x }));
 
@@ -168,12 +168,12 @@ export const TDM_BASES: BaseZone[] = [
   {
     team: 0, x: WEST_STAGES[0].x, z: 0, radius: WEST_STAGES[0].radius,
     stages: WEST_STAGES,
-    spawnX: -195, spawnZ: 0, repairX: -190, repairZ: 0, repairRadius: 3.5,
+    spawnX: -190, spawnZ: 20, repairX: -190, repairZ: 27, repairRadius: 3.5,
   },
   {
     team: 1, x: EAST_STAGES[0].x, z: 0, radius: EAST_STAGES[0].radius,
     stages: EAST_STAGES,
-    spawnX: 195, spawnZ: 0, repairX: 190, repairZ: 0, repairRadius: 3.5,
+    spawnX: 190, spawnZ: 20, repairX: 190, repairZ: 27, repairRadius: 3.5,
   },
 ];
 
@@ -259,43 +259,61 @@ function setupTdmBases(w: World): void {
     const stages = base.stages;
     const front = stages[0];
     const final = stages[stages.length - 1];
-    const backX = final.x - side * 6;
-    const frontX = front.x - side * 10;
-    const dir = -side;
-    const lo = Math.min(backX, frontX);
-    const hi = Math.max(backX, frontX);
-    const sideZ = 22;
+    const frontDir = -side;
+    const stemFrontX = front.x - side * 10;
+    const crossFrontX = final.x - side * 18;
+    const crossBackX = final.x + side * 6;
+    const stemHalfZ = 14;
+    const crossHalfZ = 34;
 
-    // Back wall with a 6 m spawn gap.
-    for (const z of [-18, -12, -6, 6, 12, 18]) {
-      w.structures.push(makeStructure(w.nextId++, 'wallZLong', backX, z));
-    }
-    // Long side walls, open at the inner/front edge.
-    for (let i = 0; i < 9; i++) {
-      const x = backX + dir * (3 + i * 6);
-      for (const z of [-sideZ, sideZ]) {
-        w.structures.push(makeStructure(w.nextId++, 'wallLong', x, z));
+    // T stem: long walls down the middle.
+    for (let i = 0; i < 4; i++) {
+      const x = crossFrontX + frontDir * (6 + i * 12);
+      for (const z of [-stemHalfZ, stemHalfZ]) {
+        w.structures.push(makeStructure(w.nextId++, 'baseWallX', x, z));
       }
     }
+    // Crossbar back.
+    for (const z of [-28, -16, -4, 8, 20, 32]) {
+      w.structures.push(makeStructure(w.nextId++, 'baseWallZ', crossBackX, z));
+    }
+    // Crossbar ends.
+    for (let i = 0; i < 2; i++) {
+      const x = crossBackX + frontDir * (6 + i * 12);
+      for (const z of [-crossHalfZ, crossHalfZ]) {
+        w.structures.push(makeStructure(w.nextId++, 'baseWallX', x, z));
+      }
+    }
+    // Crossbar front, split around the stem opening.
+    for (const z of [-31, -19, 19, 31]) {
+      w.structures.push(makeStructure(w.nextId++, 'baseWallZ', crossFrontX, z));
+    }
 
-    // Staged guards: 2 / 4 / 4 turrets. Later stages stay dormant until the
-    // previous stage is captured.
+    const stemLo = Math.min(crossFrontX, stemFrontX) + 2;
+    const stemHi = Math.max(crossFrontX, stemFrontX) - 2;
+    const crossLo = Math.min(crossBackX, crossFrontX) + 2;
+    const crossHi = Math.max(crossBackX, crossFrontX) - 2;
+
+    // Staged guards: 2 / 4 / 4.
     for (let si = 0; si < stages.length; si++) {
       const stage = stages[si];
+      const xLo = si < 2 ? stemLo : crossLo;
+      const xHi = si < 2 ? stemHi : crossHi;
+      const zHi = si < 2 ? stemHalfZ - 4 : crossHalfZ - 5;
       for (let n = 0; n < stage.turrets; n++) {
         let placed = false;
-        for (let attempt = 0; attempt < 50 && !placed; attempt++) {
+        for (let attempt = 0; attempt < 60 && !placed; attempt++) {
           const a = w.rng.next() * Math.PI * 2;
           const r = stage.radius + 4 + w.rng.next() * 4;
-          const x = Math.max(lo + 2, Math.min(hi - 2, stage.x + Math.sin(a) * r));
-          const z = Math.max(-sideZ + 3, Math.min(sideZ - 3, stage.z + Math.cos(a) * r));
+          const x = Math.max(xLo, Math.min(xHi, stage.x + Math.sin(a) * r));
+          const z = Math.max(-zHi, Math.min(zHi, stage.z + Math.cos(a) * r));
           if (stages.some((s) => Math.hypot(x - s.x, z - s.z) < s.radius + 2)) continue;
-          if (Math.hypot(x - base.spawnX, z - base.spawnZ) < 5) continue;
-          if (Math.hypot(x - base.repairX, z - base.repairZ) < 5) continue;
+          if (Math.hypot(x - base.spawnX, z - base.spawnZ) < 6) continue;
+          if (Math.hypot(x - base.repairX, z - base.repairZ) < 6) continue;
           if (structureBlocked(w, x, z, 3)) continue;
           if (w.tanks.some((t) => t.stationary && Math.hypot(t.x - x, t.z - z) < 4)) continue;
           const id = w.nextId++;
-          const turret = createBaseTurret(id, base.team, x, z, dir * Math.PI / 2);
+          const turret = createBaseTurret(id, base.team, x, z, frontDir * Math.PI / 2);
           turret.defenseStage = si;
           turret.defenseBaseTeam = base.team;
           turret.dormant = si > 0;
@@ -304,11 +322,10 @@ function setupTdmBases(w: World): void {
           placed = true;
         }
         if (!placed) {
-          // Guaranteed side fallback so every stage has its quota.
-          const z = stage.z + (n % 2 === 0 ? -1 : 1) * (stage.radius + 5);
-          const x = Math.max(lo + 2, Math.min(hi - 2, stage.x));
+          const z = Math.max(-zHi, Math.min(zHi, stage.z + (n % 2 === 0 ? -1 : 1) * (stage.radius + 5)));
+          const x = Math.max(xLo, Math.min(xHi, stage.x));
           const id = w.nextId++;
-          const turret = createBaseTurret(id, base.team, x, z, dir * Math.PI / 2);
+          const turret = createBaseTurret(id, base.team, x, z, frontDir * Math.PI / 2);
           turret.defenseStage = si;
           turret.defenseBaseTeam = base.team;
           turret.dormant = si > 0;
@@ -318,12 +335,16 @@ function setupTdmBases(w: World): void {
       }
     }
 
-    // Tight interior: small buildings scattered outside the stage circles,
-    // the central spawn corridor, and the guards.
+    // Procedural interior buildings: five in the stem, five in the crossbar.
     for (let n = 0; n < 10; n++) {
+      const stem = n < 5;
       for (let attempt = 0; attempt < 50; attempt++) {
-        const x = lo + 6 + w.rng.next() * (hi - lo - 12);
-        const z = (w.rng.next() * 2 - 1) * 16;
+        const x = stem
+          ? stemLo + 3 + w.rng.next() * (stemHi - stemLo - 6)
+          : crossLo + 3 + w.rng.next() * (crossHi - crossLo - 6);
+        const z = stem
+          ? (w.rng.next() * 2 - 1) * (stemHalfZ - 6)
+          : (w.rng.next() * 2 - 1) * (crossHalfZ - 4);
         if (Math.abs(z) < 5) continue;
         if (stages.some((s) => Math.hypot(x - s.x, z - s.z) < s.radius + 4)) continue;
         if (Math.hypot(x - base.spawnX, z - base.spawnZ) < 7) continue;
@@ -336,8 +357,7 @@ function setupTdmBases(w: World): void {
       }
     }
 
-    // Drones for stages 1/2. They stay dormant and hidden until attackers reach
-    // their stage, then launch.
+    // Stage drones.
     for (let si = 0; si < stages.length; si++) {
       const stage = stages[si];
       for (let n = 0; n < stage.drones; n++) {
@@ -367,7 +387,7 @@ function setupTdmBases(w: World): void {
 
 function addDenseForest(w: World): void {
   const bases = w.bases;
-  for (let n = 0; n < 40; n++) {
+  for (let n = 0; n < 28; n++) {
     for (let attempt = 0; attempt < 40; attempt++) {
       const x = (w.rng.next() * 2 - 1) * 185;
       const z = (w.rng.next() * 2 - 1) * 185;
@@ -375,7 +395,7 @@ function addDenseForest(w: World): void {
       if (bases.some((b) => {
         const lo = Math.min(b.spawnX, b.stages[b.stages.length - 1].x) - 8;
         const hi = Math.max(b.spawnX, b.stages[0].x) + 8;
-        return x > lo && x < hi && Math.abs(z) < 30;
+        return x > lo && x < hi && Math.abs(z) < 44;
       })) continue;
       if (w.tanks.some((t) => t.alive && Math.hypot(t.x - x, t.z - z) < 12)) continue;
       if (structureBlocked(w, x, z, 3)) continue;
@@ -395,9 +415,8 @@ export function createWorld(
   const def = MAPS[map];
   const bases = mode === 'tdm' ? TDM_BASES.map((b) => ({ ...b })) : [];
   const start = bases[0];
-  const enemyBase = bases[1];
-  const heading = start && enemyBase
-    ? Math.atan2(enemyBase.x - start.spawnX, enemyBase.z - start.spawnZ)
+  const heading = start
+    ? Math.atan2(start.stages[0].x - start.spawnX, start.stages[0].z - start.spawnZ)
     : 0;
   const spawnX = start ? start.spawnX : 0;
   const spawnZ = start ? start.spawnZ : 0;
@@ -1225,6 +1244,58 @@ function stepDrones(w: World, damaged: Damaged): void {
   w.drones = w.drones.filter((d) => d.alive);
 }
 
+function isBaseWall(s: Structure): boolean {
+  return s.kind === 'baseWallX' || s.kind === 'baseWallZ';
+}
+
+/** Solid T-base walls: tanks are pushed out, but shells still destroy blocks. */
+function pushOutOfBaseWalls(w: World, t: Tank): void {
+  const halfX = (t.hull.size.x * BLOCK_SIZE) / 2;
+  const halfZ = (t.hull.size.z * BLOCK_SIZE) / 2;
+  const cellHalf = BLOCK_SIZE / 2;
+  const ex = halfX + cellHalf;
+  const ez = halfZ + cellHalf;
+  const reach = Math.hypot(halfX, halfZ) + BLOCK_SIZE;
+  for (let iter = 0; iter < 4; iter++) {
+    let pushed = false;
+    for (const s of w.structures) {
+      if (!isBaseWall(s) || !s.grid.cells.some((c) => c)) continue;
+      const hx = (s.grid.size.x * BLOCK_SIZE) / 2 + reach;
+      const hz = (s.grid.size.z * BLOCK_SIZE) / 2 + reach;
+      if (Math.abs(t.x - s.x) > hx || Math.abs(t.z - s.z) > hz) continue;
+      for (let z = 0; z < s.grid.size.z && !pushed; z++) {
+        for (let y = 0; y < t.hull.size.y && !pushed; y++) {
+          for (let x = 0; x < s.grid.size.x; x++) {
+            if (!getCell(s.grid, x, y, z)) continue;
+            const wx = s.x + (x - s.grid.size.x / 2 + 0.5) * BLOCK_SIZE;
+            const wz = s.z + (z - s.grid.size.z / 2 + 0.5) * BLOCK_SIZE;
+            const lp = worldToHull(t, [wx, 0, wz]);
+            if (Math.abs(lp[0]) >= ex || Math.abs(lp[2]) >= ez) continue;
+            const px = ex - Math.abs(lp[0]);
+            const pz = ez - Math.abs(lp[2]);
+            const c = Math.cos(t.heading);
+            const sgn = Math.sin(t.heading);
+            if (px < pz) {
+              const dir = lp[0] >= 0 ? 1 : -1;
+              t.x += dir * px * c;
+              t.z -= dir * px * sgn;
+            } else {
+              const dir = lp[2] >= 0 ? 1 : -1;
+              t.x += dir * pz * sgn;
+              t.z += dir * pz * c;
+            }
+            t.speed *= 0.5;
+            pushed = true;
+            break;
+          }
+        }
+      }
+      if (pushed) break;
+    }
+    if (!pushed) break;
+  }
+}
+
 // --- the tick ---------------------------------------------------------------
 
 export function stepWorld(w: World, commands: TankCommand[] = []): void {
@@ -1321,6 +1392,10 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     }
   }
   stepExplosions(w, damaged);
+  // T-base walls are solid to tanks; shell fire still opens holes.
+  for (const t of w.tanks) {
+    if (t.alive) pushOutOfBaseWalls(w, t);
+  }
   // ramming: only blocks overlapping the tank's rotated hull footprint and
   // vertical body are knocked loose. Contacted pieces become falling chunks;
   // unsupported pieces above them detach through the normal integrity pass.
@@ -1331,6 +1406,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     const reach = Math.hypot(halfX, halfZ) + BLOCK_SIZE;
     const tankTop = t.hull.size.y * BLOCK_SIZE;
     for (const s of w.structures) {
+      if (isBaseWall(s)) continue;
       const hx = (s.grid.size.x * BLOCK_SIZE) / 2 + reach;
       const hz = (s.grid.size.z * BLOCK_SIZE) / 2 + reach;
       if (Math.abs(t.x - s.x) > hx || Math.abs(t.z - s.z) > hz) continue;

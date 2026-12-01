@@ -296,4 +296,32 @@ describe('TDM teams and bases', () => {
     for (let i = 0; i < 120; i++) stepWorld(w, [neutralCommand()]);
     expect(w.drones.some((d) => d.stage === 2 && d.active)).toBe(false);
   });
+
+  it('blocks tanks at base walls but lets shells open them', () => {
+    const w = cleanTdmWorld();
+    const wall = w.structures.find((s) => s.kind === 'baseWallZ')!;
+    const t = w.tanks[0];
+    t.x = wall.x + 6;
+    t.z = wall.z;
+    t.heading = -Math.PI / 2;
+    t.speed = 0;
+    const before = wall.grid.cells.filter(Boolean).length;
+    for (let i = 0; i < 120; i++) stepWorld(w, [{ ...neutralCommand(), throttle: 1 }]);
+    expect(t.x).toBeGreaterThan(wall.x - 2);
+    expect(wall.grid.cells.filter(Boolean).length).toBe(before);
+
+    const z = Math.floor(wall.grid.size.z / 2);
+    const wx = wall.x + (1 - wall.grid.size.x / 2 + 0.5) * 0.3;
+    const wz = wall.z + (z - wall.grid.size.z / 2 + 0.5) * 0.3;
+    w.shells.push({
+      id: 999,
+      owner: 0,
+      pos: [wx + 3, 0.45, wz],
+      dir: [-1, 0, 0],
+      budget: 6,
+      alive: true,
+    });
+    for (let i = 0; i < 4; i++) stepWorld(w, [neutralCommand()]);
+    expect(wall.grid.cells.filter(Boolean).length).toBeLessThan(before);
+  });
 });

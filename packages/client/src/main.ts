@@ -781,6 +781,7 @@ function frame(now: number): void {
       structureBodies.set(s.id, b);
     }
     refreshBody(b, s.grid);
+    b.group.visible = Math.hypot(s.x - tank.x, s.z - tank.z) < 200;
   }
   if (world.rubbleRev !== rubbleRev) {
     rubbleRev = world.rubbleRev;
@@ -864,7 +865,7 @@ function frame(now: number): void {
     }
     refreshBody(eb.hull, t.hull);
     refreshBody(eb.turret, t.turret);
-    eb.hull.group.visible = t.alive;
+    eb.hull.group.visible = t.alive && Math.hypot(t.x - tank.x, t.z - tank.z) < 220;
     eb.hull.group.position.set(t.x, 0, t.z);
     eb.hull.group.rotation.y = t.heading;
     eb.turret.group.rotation.y = t.turretYaw;

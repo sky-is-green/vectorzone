@@ -60,6 +60,6 @@ describe('world determinism', () => {
     expect(hashWorld(a)).toBe(hashWorld(b));
     expect(a.tanks.filter((t) => t.stationary)).toHaveLength(20);
     expect(a.drones).toHaveLength(12);
-    expect(a.structures.filter((s) => s.kind.includes('wall')).length).toBeGreaterThan(40);
+    expect(a.structures.filter((s) => s.kind.toLowerCase().includes('wall')).length).toBeGreaterThan(40);
   });
 });

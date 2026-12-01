@@ -1,68 +1,57 @@
-# TDM base assault, repair, drones, and capture — 2026-12-01
+# T-shaped TDM bases, drones, repair, and staged capture — 2026-12-01
 
-## Expanded bases
+## T base layout
 
-Each team base is now a deep three-stage assault at the map end:
+Each base is a T-shaped compound at the map end.
 
-| Stage | Centre | Guards | Drones |
-|---|---|---|---|
-| 1 front | ±140 | 2 turrets | 0 |
-| 2 mid | ±160 | 4 turrets | 2 |
-| 3 final | ±180 | 4 turrets | 4 |
-
-- Spawn pads are behind the final stage at ±195, away from every capture
-  circle.
-- Repair pads sit at ±190 between the spawn and the outer wall.
-- Bases are surrounded by long destructible walls with an open front and a
-  spawn gap.
-- Interior small buildings are procedurally scattered outside the stage
-  circles, the central spawn corridor, and the guards.
-- Guard turrets are placed procedurally around their stage. Stages 2/3 stay
-  dormant until the preceding stage is captured.
-- Stage drones stay hidden/dormant until attackers enter their active stage,
-  then launch, orbit/reposition, and fire at enemies. Drones are destructible
-  and player drone kills count toward team score and kill streaks.
-- The FOREST map gets an additional deterministic dense pine field outside the
-  bases and spawn area.
+- **Stem**: two capture stages along the middle (`z = 0`) at x `±140` (stage 1,
+  2 turrets) and `±160` (stage 2, 4 turrets + 2 drones).
+- **Crossbar**: the back of the T at x `±190`. The **final capture zone** is at
+  `(±190, -18)` with 4 turrets + 4 drones. The **spawn pad** is at
+  `(±190, +20)`, at the opposite end of the crossbar. The repair pad is at
+  `(±190, +27)`, beside the spawn.
+- The crossbar connects to the stem through a wide front opening. The spawn and
+  final capture are on opposite ends of the crossbar.
+- The base is built from large 12 m × 0.9 m × 1.2 m wall pieces, **three cells
+  thick** and four layers high. They are solid to tanks, so tanks are pushed out
+  and cannot ram through them. Shells can still destroy wall blocks, opening
+  holes and eventually passages.
+- Guards are procedurally placed around each stage. Stages 2/3 are dormant until
+  the preceding stage is captured.
+- Interior buildings are procedurally scattered through the stem and crossbar,
+  avoiding capture circles, the spawn/repair area, and guards.
 
 ## Capture
 
-- Stages are captured in order. Only the current stage accepts progress.
-- One attacker takes about 30 s. Additional attackers scale the rate
-  (`1 + 0.7 × (attackers − 1)`), so a full team is much faster.
-- Defenders inside the current stage contest it and decay progress.
-- Captured stages stay captured; the attack moves to the next stage.
-- Capturing the final stage wins the match immediately. The normal 10-minute
-  score win still applies if no final capture happens.
-- HUD shows `BASE UNDER ATTACK` / `ENEMY BASE`, the current stage (`STAGE n/3`),
-  and the progress bar.
+- Stage 1 → stage 2 → final, in order.
+- One attacker advances slowly; multiple attackers scale the rate. Defenders on
+  the point contest and decay progress.
+- Captured stages stay captured. The final stage capture wins the match
+  immediately; otherwise the 10-minute team score decides.
+- HUD shows `BASE UNDER ATTACK` / `ENEMY BASE`, `STAGE n/3`, and progress.
 
-## Repair
+## Repair and drones
 
-- Friendly tanks on their repair pad repair up to four existing damaged blocks
-  per 0.5 s. Destroyed blocks are not rebuilt.
-- The HUD shows `REPAIR AREA` while a tank is on its pad.
-- The subsystem effectiveness cache is invalidated as blocks recover.
+- The repair pad restores existing damaged blocks at 4 blocks per 0.5 s.
+- Stage drones stay hidden until attackers reach their active stage, then launch,
+  orbit/reposition, and fire. They have 3 HP and can be shot down; player drone
+  kills award team score and kill streak.
 
-## Drone behaviour
+## Performance work
 
-- Dormant until the owning base's current stage reaches the drone's stage and
-  an attacker enters that stage's area.
-- Once launched, drones orbit their target or stage, reposition continuously,
-  and fire projectiles that damage blocks.
-- Shells shoot drones down; each drone has 3 HP. Drone kills award team score
-  and player streak/credits.
+- Extra pine count reduced from 40 to 28 (46 total on FOREST), still dense.
+- Structure bodies beyond 200 m are culled; distant tank bodies beyond 220 m are
+  culled.
+- T walls use large 12 m merged structures instead of many short segments.
+- Result: the base-spawn probe dropped from ~391 to **164 draw calls** at
+  ~140 FPS in the desktop browser probe.
 
 ## Verification
 
-- Sim tests: staged walls/turrets (10 per base), repair, 1-vs-many capture,
-  contest/decay, final capture win, guard firing, drone launch/reposition/fire,
-  dormant deeper drones, dense-forest determinism, and TDM base-generation
+- Sim tests: 10 turrets per base, 6 drones per base, staged dormancy, drone
+  launch/reposition/fire, repair, staged capture, final capture, solid-wall tank
+  blocking + shell destruction, dense-forest determinism, and base-generation
   determinism.
-- Browser: 20 turrets, 12 drones, 61 walls, three rings, spawn 55 m from the
-  front capture, drones visibly repositioning, capture HUD, zero console errors.
-- Renderer: ~391 draw calls at 163 FPS in the current desktop probe.
-- Full gate: 256 tests; 169.8 KB gzipped.
-- Live deployment `ca15d2a` served `index-pfKNgD4c.js`: 3 stages, 20 turrets,
-  12 drones, 61 walls, 58 pines, spawn 55 m from the front capture. Zero console
-  errors.
+- Browser: T base with 44 large walls, 20 turrets, 12 drones, 46 pines, 164 draw
+  calls, zero console errors.
+- Full gate: 257 tests; 170.3 KB gzipped.
