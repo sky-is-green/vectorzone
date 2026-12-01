@@ -87,9 +87,12 @@ Each base is a T-shaped compound at the map end.
   115–170 draw calls, zero console errors. Head-on impact stops cleanly; a
   glancing approach slides along the wall.
 - Full gate: 273 tests; 172.9 KB gzipped.
-- Live deployment `2c612d1` served `index-oKcuBBjt.js`: 16 dormant guards
+- Live deployment `235801f` served `index-D-65vF80.js`: Forest TDM map data
+  contained only pines, fences were both gates, and 12 neutral mines were
+  present mid-map. Zero console errors.
+- Earlier deployment `2c612d1` served `index-oKcuBBjt.js`: 16 dormant guards
   initially dark; opening stage 2 set the next guard to `dormant=false` with
-  `warmupUntil` 84 ticks ahead. Zero console errors.
+  `warmupUntil` 84 ticks ahead.
 
 - Earlier deployment `8f499d8` served `index-B2docWW_.js`: 20 turrets, mirrored
   base structures (29 per side excluding map pines), mirrored turret stages,
