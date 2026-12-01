@@ -1,4 +1,4 @@
-import { ABILITIES, MAPS, PLAYABLE_ABILITY_IDS, type AbilityId } from '@vectorzone/sim';
+import { ABILITIES, MAP_IDS, MAPS, PLAYABLE_ABILITY_IDS, type AbilityId } from '@vectorzone/sim';
 import type { Settings } from './settings';
 
 export function createStartMenu(
@@ -16,7 +16,7 @@ export function createStartMenu(
   title.textContent = 'VECTORZONE';
   const sub = document.createElement('p');
   sub.className = 'menu-sub';
-  sub.textContent = 'SELECT MODE AND LOADOUT';
+  sub.textContent = 'SELECT MODE, MAP AND LOADOUT';
   panel.append(title, sub);
 
   const modes = document.createElement('div');
@@ -48,6 +48,29 @@ export function createStartMenu(
   syncModes();
   modes.append(ffa, tdm);
   panel.append(modes);
+
+  const maps = document.createElement('div');
+  maps.className = 'mode-row map-row';
+  const mapButtons = new Map<string, HTMLButtonElement>();
+  const syncMaps = () => {
+    for (const [id, el] of mapButtons) el.classList.toggle('active', settings.map === id);
+  };
+  for (const id of MAP_IDS) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'mode-card';
+    card.textContent = MAPS[id].label;
+    card.onclick = () => {
+      if (settings.map === id) return;
+      settings.map = id;
+      onChange(settings);
+      syncMaps();
+    };
+    mapButtons.set(id, card);
+    maps.append(card);
+  }
+  syncMaps();
+  panel.append(maps);
 
   const grid = document.createElement('div');
   grid.className = 'ability-grid';
