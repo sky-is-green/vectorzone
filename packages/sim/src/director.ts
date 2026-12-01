@@ -75,6 +75,11 @@ export interface Telegraph {
   radius: number;
   kind: 'bomb' | 'volcano' | 'meteor' | 'artillery';
   ownerId?: number;
+  /** Drop origin for visible falling bombs. */
+  sx?: number;
+  sy?: number;
+  sz?: number;
+  startTick?: number;
 }
 
 export const SCORE_VALUES = { slow: 100, missile: 250, super: 500, bomber: 1000, block: 5 };
@@ -693,6 +698,10 @@ function stepBomber(w: World): void {
       radius: 2,
       kind: 'bomb',
       ownerId: b.owner ?? b.id,
+      sx: b.pos[0],
+      sy: b.pos[1],
+      sz: b.pos[2],
+      startTick: w.tick,
     });
     w.events.push({ kind: 'bombTelegraph', pos: [tx, 0, tz] });
     b.nextBomb = w.tick + BOMB_DROP_TICKS;

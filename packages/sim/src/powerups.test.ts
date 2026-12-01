@@ -119,6 +119,10 @@ describe('kill-streak powerups', () => {
     expect(tg).toBeTruthy();
     expect(tg!.x).toBeCloseTo(w.bomberAim!.x);
     expect(tg!.z).toBeCloseTo(w.bomberAim!.z);
+    expect(tg!.startTick).toBeDefined();
+    expect(tg!.sy).toBeGreaterThan(10);
+    expect(tg!.sx).toBeDefined();
+    expect(tg!.sz).toBeDefined();
     expect(Math.hypot(w.bomberAim!.x - w.bomber!.pos[0], w.bomberAim!.z - w.bomber!.pos[2]))
       .toBeCloseTo(w.bomber!.speed * 1.5, 1);
 

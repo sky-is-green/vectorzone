@@ -458,6 +458,13 @@ const bomberSightMat = makeLineMaterial(0xff4433, 2.4, { transparent: true, opac
 const bomberSight = makeFatLinesFromPositions(BOMBSIGHT_GEOMETRY, bomberSightMat);
 bomberSight.visible = false;
 scene.add(bomberSight);
+const BOMB_GEOMETRY = new Float32Array([
+  -0.35, 0.15, 0, 0.35, 0.15, 0,
+  0, 0.15, -0.35, 0, 0.15, 0.35,
+  0, 0.55, 0, 0, -0.85, 0,
+]);
+const bombMat = makeLineMaterial(0xffaa33, 2.2, { fog: false });
+const bombGroups = new Map<string, LineSegments2>();
 
 // --- final kill-streak: top-down artillery target reticle -------------------
 const ARTILLERY_ZONE_RADIUS = ARTILLERY_SPREAD + ARTILLERY_BLAST_RADIUS;
@@ -1344,6 +1351,7 @@ function frame(now: number): void {
     droneGroups.delete(id);
   }
   // telegraph rings pulse while a bomb is inbound (>= 1.5 s warning)
+  const bombs = new Set<string>();
   for (const tg of world.telegraphs) {
     const pulse = 0.5 + 0.5 * Math.sin(now / 90);
     const ringSegments = tg.kind === 'volcano' ? 32 : tg.kind === 'artillery' ? 24 : 16;
@@ -1371,6 +1379,40 @@ function frame(now: number): void {
         );
       }
     }
+    // Bomber ordnance: a visible tumbling bomb falling from the aircraft to
+    // the telegraphed impact point, with a short amber trail.
+    if (tg.kind === 'bomb') {
+      const key = `${tg.impactTick}:${tg.x.toFixed(2)}:${tg.z.toFixed(2)}`;
+      bombs.add(key);
+      let g = bombGroups.get(key);
+      if (!g) {
+        g = makeFatLinesFromPositions(BOMB_GEOMETRY, bombMat);
+        scene.add(g);
+        bombGroups.set(key, g);
+      }
+      const startTick = tg.startTick ?? tg.impactTick - 90;
+      const span = Math.max(1, tg.impactTick - startTick);
+      const k = Math.max(0, Math.min(1, (world.tick - startTick) / span));
+      const sx = tg.sx ?? tg.x;
+      const sy = tg.sy ?? 22;
+      const sz = tg.sz ?? tg.z;
+      const x = sx + (tg.x - sx) * k;
+      const z = sz + (tg.z - sz) * k;
+      const y = sy * (1 - k * k) + 0.25;
+      g.position.set(x, y, z);
+      g.rotation.set(now / 90 + tg.x, now / 140 + tg.z, now / 110);
+      smoke.spawn(
+        x, y + 0.15, z,
+        0, -3, 0,
+        0.12, tint.hazard[0], tint.hazard[1], tint.hazard[2], 0.7,
+      );
+    }
+  }
+  for (const [key, g] of bombGroups) {
+    if (bombs.has(key)) continue;
+    scene.remove(g);
+    g.geometry.dispose();
+    bombGroups.delete(key);
   }
   // energy fence curtains: shimmering vertical dashes between live pylons
   for (const f of world.fences) {
