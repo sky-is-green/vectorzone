@@ -65,8 +65,11 @@ export interface HudState {
   now: number;
 }
 
-const RADAR_R = 38;
+const RADAR_R = 58;
 const RADAR_RANGE = 200;
+const RADAR_TOP = 12;
+const CAPTURE_TOP = RADAR_TOP + RADAR_R * 2 + 18;
+const KILLFEED_TOP = 62;
 const ENEMY_REDS = [0xff4433, 0xff6b3d, 0xc62828, 0xff8a65, 0xb71c1c];
 
 /** Enemy blips are shades of red, never phosphate green. */
@@ -132,17 +135,8 @@ export function createHud(): {
     const hud = P.hud;
     const viewHeading = radarViewHeading(s.heading, s.turretYaw);
 
-    // top band
-    ctx.fillStyle = hud + '14';
-    ctx.fillRect(0, 0, w, 90);
-    ctx.strokeStyle = hud + '88';
-    ctx.beginPath();
-    ctx.moveTo(0, 90.5);
-    ctx.lineTo(w, 90.5);
-    ctx.stroke();
-
     const cx = w / 2;
-    const cy = 45;
+    const cy = RADAR_TOP + RADAR_R;
     ctx.strokeStyle = hud + 'aa';
     ctx.beginPath();
     ctx.arc(cx, cy, RADAR_R, 0, Math.PI * 2);
@@ -329,13 +323,15 @@ export function createHud(): {
     ctx.fillText(`T-${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`, cx - RADAR_R - 14, 32);
     ctx.textAlign = 'left';
 
-    // TDM capture progress, under the top band
-    if (s.mode === 'tdm') {
+    // TDM capture progress, under the radar
+    const activeCaptures = s.mode === 'tdm'
+      ? s.captures.filter((cap) => cap.progress > 0 || cap.attackers > 0)
+      : [];
+    if (activeCaptures.length) {
       ctx.font = 'bold 11px monospace';
       ctx.textAlign = 'center';
-      let capY = 108;
-      for (const cap of s.captures) {
-        if (cap.progress <= 0 && cap.attackers === 0) continue;
+      let capY = CAPTURE_TOP;
+      for (const cap of activeCaptures) {
         const own = cap.baseTeam === 0;
         const contested = cap.attackers > 0 && cap.defenders > 0;
         const color = contested ? '#ffaa33' : own ? '#ff4433' : '#39ff6b';
@@ -352,6 +348,10 @@ export function createHud(): {
       }
       ctx.textAlign = 'left';
     }
+    // Transient alerts sit below the capture stack (or just below the radar
+    // when no capture is running) so they never share its rows.
+    const alertTop = `${CAPTURE_TOP + activeCaptures.length * 24 + 8}px`;
+    if (alerts.style.top !== alertTop) alerts.style.top = alertTop;
 
     // reticle + reload + elevation
     if (s.alive && !s.bomberRun) {
@@ -510,14 +510,14 @@ export function createHud(): {
       ctx.textAlign = 'left';
     }
 
-    // killfeed
+    // killfeed: top right, clear of the bottom-right streak/ability readouts
     ctx.font = '11px monospace';
     ctx.textAlign = 'right';
     s.killfeed.slice(-4).forEach((k, i) => {
       const age = s.now - k.born;
       const a = Math.max(0, 1 - age / 6000);
       ctx.fillStyle = hud + Math.floor(a * 220).toString(16).padStart(2, '0');
-      ctx.fillText(k.text, w - 12, h - 60 + i * 14);
+      ctx.fillText(k.text, w - 12, KILLFEED_TOP + i * 14);
     });
     ctx.textAlign = 'left';
 

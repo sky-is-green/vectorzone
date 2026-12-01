@@ -777,6 +777,10 @@ const perf = {
   renderer,
   debug,
   perf,
+  hud,
+  get killfeed() {
+    return killfeed;
+  },
   get rebuildLog() {
     return rebuildLog;
   },

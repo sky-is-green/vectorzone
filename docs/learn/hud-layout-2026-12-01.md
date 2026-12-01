@@ -1,0 +1,32 @@
+# HUD layout: alerts, capture bars, kill feed, radar — 2026-12-01
+
+## Problems
+
+- Transient alerts used a fixed `top: 96px`, directly on top of TDM capture
+  rows that begin just under the radar.
+- The kill feed was drawn bottom-right, sharing space with the streak, powerup,
+  and ability readouts.
+- The radar lived inside the full-width red top band, which made it visually
+  boxed in and kept it small (R = 38).
+
+## Changes
+
+- **Radar**: radius increased from 38 to **58**. The top band fill and divider
+  are gone, so the radar now floats at the top centre (`RADAR_TOP = 12`).
+- **Capture bars**: start at `CAPTURE_TOP = 146`, below the larger radar.
+- **Alerts**: the DOM alert stack is repositioned every draw to
+  `CAPTURE_TOP + activeCaptures * 24 + 8`. With two active captures that is
+  `146 + 48 + 8 = 202px`; with no captures it sits at `154px`, just below the
+  radar. Alerts therefore always clear both the radar and capture rows.
+- **Kill feed**: moved from the bottom right to top right (`KILLFEED_TOP = 62`),
+  right-aligned, four fading rows. It clears the options button, timer, and
+  radar.
+- **Bottom right**: remains reserved for streak, powerup tokens, and the
+  grounded ability readout, with no kill-feed overlap.
+
+## Verification
+
+- Browser layout probe: two capture bars (`BASE UNDER ATTACK` and `ENEMY
+  BASE`), three alerts, and three kill-feed rows showed no overlaps. Alerts
+  measured `top = 202px` with both captures active.
+- 259 tests; 171.8 KB gzipped.
