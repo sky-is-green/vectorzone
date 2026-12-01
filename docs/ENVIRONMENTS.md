@@ -154,10 +154,10 @@ One sim system schedules everything:
 
 | Map | Character | Event profile |
 |---|---|---|
-| **FOREST** | Dense pine battlefield with a few military structures, open lanes, volcano horizon | Volcano only, mostly spectacle |
-| **Outpost** | Destructible base: walls, bunkers, fuel depot, scan tower, fences | Volcano + depot chains; tactical |
-| **Ruins** | Dense buildings, tight lanes, lots of collapse potential | Volcano bombs love the tight lanes |
-| **Stormfield** | Pylons, fences, crystals, open sightlines | Everything on: meteors, storms, eruptions |
+| **FOREST** | Crafted pine battlefield; TDM strips it to trees plus neutral hazards | Volcano only |
+| **BATTLEGROUND** | No trees; open lanes, hard cover, dense neutral mine/caltrop fields | Volcano only |
+
+The four-map pool was reduced to these two on 2026-12-01.
 
 Arenas are JSON-ish layouts (object placements + block grids + event profile), so multiplayer maps, a future editor, and community sharing are trivial.
 

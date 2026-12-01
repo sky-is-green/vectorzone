@@ -1323,7 +1323,7 @@ function frame(now: number): void {
   fenceMat.opacity = fencePulse;
   gateMat.opacity = fencePulse;
 
-  // M8 sky: aurora bands during ion storms; meteor streaks on stormfield
+  // M8 sky: aurora bands during ion storms
   const storming = world.stormUntil > world.tick;
   aurora.visible = storming;
   if (storming) {

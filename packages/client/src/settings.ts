@@ -48,6 +48,7 @@ export function normaliseSettings(raw: Partial<Settings> | null): Settings {
   // Selected loadouts whose gameplay is not implemented yet fall back to a
   // playable ability instead of silently doing nothing in match.
   if (!PLAYABLE_ABILITY_IDS.includes(s.ability)) s.ability = DEFAULT_SETTINGS.ability;
+  if (!MAP_IDS.includes(s.map)) s.map = DEFAULT_SETTINGS.map;
   if ((s.mode as string) === 'solo') s.mode = 'ffa';
   if (s.mode !== 'ffa' && s.mode !== 'tdm') s.mode = 'ffa';
   return s;

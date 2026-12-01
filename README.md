@@ -31,7 +31,8 @@ Glowing vector-edge tanks made of destructible blocks — shoot a hole clean thr
 Everything is destructible: ram it, shoot it, undermine it. Watch the radar —
 it only shows what fires or comes within 30 m. The volcano erupts in the final
 two minutes of a 10-minute match. Settings (top right): phosphor palette,
-wireframe mode, safe mode, bloom/CRT, shake, FOV, resolution, arena.
+wireframe mode, safe mode, bloom/CRT, shake, FOV, resolution, and the FOREST or
+BATTLEGROUND map.
 
 ## Status
 

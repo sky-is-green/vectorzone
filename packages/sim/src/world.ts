@@ -381,23 +381,48 @@ function setupTdmBases(w: World): void {
   }
 }
 
-const NEUTRAL_MINE_FIELDS = [
+const FOREST_MINE_FIELDS = [
   { x: -30, z: 0 },
   { x: 30, z: 0 },
   { x: 0, z: 58 },
 ] as const;
 
-const NEUTRAL_CALTROP_FIELDS = [
+const FOREST_CALTROP_FIELDS = [
   { x: -52, z: 30 },
   { x: 52, z: 30 },
   { x: 0, z: -46 },
 ] as const;
 
-/** Small neutral mine clusters and permanent caltrop zones in Forest TDM. */
-function addNeutralMinefields(w: World): void {
-  for (const field of NEUTRAL_MINE_FIELDS) {
-    for (let n = 0; n < 4; n++) {
-      const a = (n / 4) * Math.PI * 2;
+// BATTLEGROUND is deliberately hazard-dense: no trees, more mine and caltrop
+// fields spread across the open centre.
+const BATTLEGROUND_MINE_FIELDS = [
+  { x: -90, z: 0 },
+  { x: 90, z: 0 },
+  { x: 0, z: -45 },
+  { x: -45, z: 60 },
+  { x: 45, z: -60 },
+  { x: -45, z: -60 },
+  { x: 45, z: 60 },
+] as const;
+
+const BATTLEGROUND_CALTROP_FIELDS = [
+  { x: -100, z: -45 },
+  { x: 100, z: 45 },
+  { x: -60, z: 100 },
+  { x: 60, z: -100 },
+  { x: 60, z: 100 },
+  { x: -60, z: -100 },
+] as const;
+
+/** Neutral mine clusters and permanent caltrop zones. */
+function addNeutralHazards(w: World, map: MapId): void {
+  const battleground = map === 'battleground';
+  const mineFields = battleground ? BATTLEGROUND_MINE_FIELDS : FOREST_MINE_FIELDS;
+  const caltropFields = battleground ? BATTLEGROUND_CALTROP_FIELDS : FOREST_CALTROP_FIELDS;
+  const minesPerField = battleground ? 5 : 4;
+  for (const field of mineFields) {
+    for (let n = 0; n < minesPerField; n++) {
+      const a = (n / minesPerField) * Math.PI * 2;
       w.mines.push({
         id: w.nextId++,
         owner: -1,
@@ -409,13 +434,13 @@ function addNeutralMinefields(w: World): void {
       });
     }
   }
-  for (const field of NEUTRAL_CALTROP_FIELDS) {
+  for (const field of caltropFields) {
     w.caltrops.push({
       id: w.nextId++,
       owner: -1,
       x: field.x,
       z: field.z,
-      radius: 4,
+      radius: battleground ? 4.5 : 4,
       untilTick: MATCH_TICKS + 600,
     });
   }
@@ -522,7 +547,7 @@ export function createWorld(
   };
   if (mode === 'tdm') setupTdmBases(w);
   if (options.denseForest && map === 'classic') addDenseForest(w);
-  if (forestTdm) addNeutralMinefields(w);
+  if (forestTdm || map === 'battleground') addNeutralHazards(w, map);
   return w;
 }
 

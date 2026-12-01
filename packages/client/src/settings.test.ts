@@ -3,9 +3,9 @@ import { DEFAULT_SETTINGS, normaliseSettings } from './settings';
 
 describe('settings migration', () => {
   it('defaults new loadout/dev fields for old stored settings', () => {
-    const s = normaliseSettings({ palette: 2, map: 'ruins' });
+    const s = normaliseSettings({ palette: 2, map: 'battleground' });
     expect(s.palette).toBe(2);
-    expect(s.map).toBe('ruins');
+    expect(s.map).toBe('battleground');
     expect(s.mode).toBe('ffa');
     expect(s.ability).toBe('mines');
     expect(s.devMode).toBe(false);
@@ -16,10 +16,11 @@ describe('settings migration', () => {
     expect(s.mode).toBe('ffa');
   });
 
-  it('rejects unknown ability and mode values', () => {
-    const s = normaliseSettings({ ability: 'nope' as never, mode: 'ctf' as never });
+  it('rejects unknown ability, mode, and map values', () => {
+    const s = normaliseSettings({ ability: 'nope' as never, mode: 'ctf' as never, map: 'ruins' as never });
     expect(s.ability).toBe(DEFAULT_SETTINGS.ability);
     expect(s.mode).toBe('ffa');
+    expect(s.map).toBe(DEFAULT_SETTINGS.map);
   });
 
   it('keeps every implemented loadout', () => {

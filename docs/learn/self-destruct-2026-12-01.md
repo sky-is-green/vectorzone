@@ -30,7 +30,7 @@
 - Browser: button was `display:none` at full drive, became `block` at zero
   drive, `SELF-DESTRUCT [B]` changed to `SELF-DESTRUCT 10s` after clicking, and
   `selfDestructTick` was set. Zero console errors.
-- Full gate: 275 tests; 173.6 KB gzipped.
+- Full gate: 273 tests; 173.4 KB gzipped.
 - Live deployment `57412ed` served `index-BUtCGthG.js`: drive-zero self-destruct
   ran to expiry, the tank died, and respawn was scheduled. Zero console errors.
 - Live deployment `72ed09f` served `index-Pqt_eGVu.js`: button `display:none`
