@@ -166,10 +166,10 @@ export function createHud(): {
         const p = place(b.x, b.z);
         const color = b.team === 0 ? '#39ff6b' : '#ff4433';
         ctx.fillStyle = color + '22';
-        ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
+        ctx.fillRect(p.x - 4, p.y - 4, 8, 8);
         ctx.strokeStyle = color + 'cc';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(p.x - 3, p.y - 3, 6, 6);
+        ctx.lineWidth = 2;
+        ctx.strokeRect(p.x - 4, p.y - 4, 8, 8);
       }
 
       // TDM allies: live green triangles, distinct from the player marker.
@@ -177,11 +177,11 @@ export function createHud(): {
         const p = place(a.x, a.z);
         const heading = radarDirectionYaw(a.heading, viewHeading);
         const turret = radarDirectionYaw(a.heading + a.turretYaw, viewHeading);
-        triangle(p.x, p.y, heading, a.super ? 6 : 4.5, '#39ff6b');
+        triangle(p.x, p.y, heading, a.super ? 8.5 : 6, '#39ff6b');
         ctx.strokeStyle = '#39ff6bcc';
         ctx.beginPath();
         ctx.moveTo(p.x, p.y);
-        ctx.lineTo(p.x + Math.sin(turret) * 8, p.y - Math.cos(turret) * 8);
+        ctx.lineTo(p.x + Math.sin(turret) * 11, p.y - Math.cos(turret) * 11);
         ctx.stroke();
       }
 
@@ -196,13 +196,13 @@ export function createHud(): {
           const color = enemyColor(id, alpha, isSuper);
           const heading = s.tankHeadings.get(id) ?? k.heading;
           const turretYaw = s.tankTurrets.get(id) ?? k.turretYaw ?? 0;
-          triangle(p.x, p.y, radarDirectionYaw(heading, viewHeading), isSuper ? 6 : 4.5, color);
+          triangle(p.x, p.y, radarDirectionYaw(heading, viewHeading), isSuper ? 8.5 : 6, color);
           // turret heading tick: the gun points at hull heading + turret yaw
           const gunAngle = radarDirectionYaw(heading + turretYaw, viewHeading);
           ctx.strokeStyle = color;
           ctx.beginPath();
           ctx.moveTo(p.x, p.y);
-          ctx.lineTo(p.x + Math.sin(gunAngle) * 8, p.y - Math.cos(gunAngle) * 8);
+          ctx.lineTo(p.x + Math.sin(gunAngle) * 11, p.y - Math.cos(gunAngle) * 11);
           ctx.stroke();
         }
       }
@@ -212,10 +212,10 @@ export function createHud(): {
       for (const sc of s.scanners) {
         const p = place(sc.x, sc.z);
         ctx.beginPath();
-        ctx.moveTo(p.x, p.y - 4);
-        ctx.lineTo(p.x + 4, p.y);
-        ctx.lineTo(p.x, p.y + 4);
-        ctx.lineTo(p.x - 4, p.y);
+        ctx.moveTo(p.x, p.y - 6);
+        ctx.lineTo(p.x + 6, p.y);
+        ctx.lineTo(p.x, p.y + 6);
+        ctx.lineTo(p.x - 6, p.y);
         ctx.closePath();
         ctx.fill();
       }
@@ -224,13 +224,13 @@ export function createHud(): {
         ctx.beginPath();
         ctx.arc(cx, cy, RADAR_R, 0, Math.PI * 2);
         ctx.clip();
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 2;
         for (const pulse of s.scanPulses) {
           const p = place(pulse.x, pulse.z);
           const progress = Math.max(0, Math.min(1, pulse.progress));
           ctx.strokeStyle = `rgba(53,224,255,${(1 - progress).toFixed(3)})`;
           ctx.beginPath();
-          ctx.arc(p.x, p.y, 4 + progress * 22, 0, Math.PI * 2);
+          ctx.arc(p.x, p.y, 5 + progress * 26, 0, Math.PI * 2);
           ctx.stroke();
         }
         ctx.restore();
@@ -240,14 +240,14 @@ export function createHud(): {
       for (const m of s.mineBlips) {
         const p = place(m.x, m.z);
         ctx.fillStyle = m.armed ? hud : hud + '55';
-        ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+        ctx.fillRect(p.x - 2.5, p.y - 2.5, 5, 5);
       }
 
       // Own caltrop fields: hollow amber squares, distinct from mines.
       for (const c of s.caltropBlips) {
         const p = place(c.x, c.z);
         ctx.strokeStyle = '#ffb84d';
-        ctx.strokeRect(p.x - 2, p.y - 2, 4, 4);
+        ctx.strokeRect(p.x - 3, p.y - 3, 6, 6);
       }
 
       // Own shield walls: a short radar line between the emitter posts.
@@ -265,14 +265,14 @@ export function createHud(): {
       // Missiles: orange arrows; player-targeted locks pulse larger.
       for (const m of s.missiles) {
         const p = place(m.x, m.z);
-        const pulse = (m.targeted ? 5 + Math.sin(s.tick * 0.4) * 1.5 : 3.5) * m.scale;
+        const pulse = (m.targeted ? 7 + Math.sin(s.tick * 0.4) * 2 : 5) * m.scale;
         triangle(p.x, p.y, radarDirectionYaw(m.heading, viewHeading), pulse, m.targeted ? '#ff4433' : '#ffaa33');
       }
 
       // Bomber: actual position + actual flight heading (not a fixed top tick).
       if (s.bomber && s.bomberBlip) {
         const p = place(s.bomber.x, s.bomber.z);
-        triangle(p.x, p.y, radarDirectionYaw(s.bomber.heading, viewHeading), 6, hud);
+        triangle(p.x, p.y, radarDirectionYaw(s.bomber.heading, viewHeading), 8, hud);
       }
     } else {
       ctx.fillStyle = hud + '66';
@@ -299,8 +299,8 @@ export function createHud(): {
     }
 
     // View-aligned scope: hull arrow rotates relative to the camera/turret.
-    triangle(cx, cy, radarDirectionYaw(s.heading, viewHeading), 6, P.worldCss);
-    const turretTick = radarPointer(0, 11);
+    triangle(cx, cy, radarDirectionYaw(s.heading, viewHeading), 8, P.worldCss);
+    const turretTick = radarPointer(0, 14);
     ctx.strokeStyle = hud;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
@@ -380,6 +380,35 @@ export function createHud(): {
       ctx.beginPath();
       ctx.moveTo(rx - 6, ey); ctx.lineTo(rx + 6, ey);
       ctx.stroke();
+
+      // Small attacker chevron right at the crosshair: same bearing as the
+      // radar arrow, so the player does not have to look up mid-fight.
+      if (s.threatBearing) {
+        const progress = Math.max(0, Math.min(1, s.threatBearing.progress));
+        const alpha = progress < 0.55 ? 1 : Math.max(0, (1 - progress) / 0.45);
+        const a = s.threatBearing.angle;
+        const r = 27;
+        const tipX = rx + Math.sin(a) * r;
+        const tipY = ry - Math.cos(a) * r;
+        const backX = rx + Math.sin(a) * (r - 8);
+        const backY = ry - Math.cos(a) * (r - 8);
+        const wingX = Math.cos(a) * 6;
+        const wingY = Math.sin(a) * 6;
+        ctx.strokeStyle = `rgba(0,0,0,${(alpha * 0.8).toFixed(3)})`;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(backX + wingX, backY + wingY);
+        ctx.lineTo(tipX, tipY);
+        ctx.lineTo(backX - wingX, backY - wingY);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(255,204,0,${alpha.toFixed(3)})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(backX + wingX, backY + wingY);
+        ctx.lineTo(tipX, tipY);
+        ctx.lineTo(backX - wingX, backY - wingY);
+        ctx.stroke();
+      }
     }
 
     // Deathcam label remains visible through wreck and killer focus.

@@ -38,7 +38,7 @@
   `index-Bp0wdmc3.css`: persisted radar range loaded at 50 m, then wheeled to
   30 m; two capture bars, alerts at `top = 202px`, three top-right kill-feed
   rows, and a single amber arrow pointing at the shooter. Zero console errors.
-- 261 tests; 172.2 KB gzipped.
+- 261 tests; 172.3 KB gzipped.
 
 ## Minimap zoom and damage direction (follow-up)
 
@@ -54,4 +54,15 @@
 
 Verified wheel sequence: `200 → 140 → 90 → 140 → 200`. With an attacker at +X
 and an impact at +Z, the bearing measured `-π/2` (toward the shooter), not `0`
-(toward the impact). 261 tests; 172.2 KB gzipped.
+(toward the impact). 261 tests; 172.3 KB gzipped.
+
+### Crosshair damage chevron + radar icon scale
+
+- The same attacker bearing now also draws a small amber chevron **27 px from
+  the crosshair**, with a black underlay. It uses the radar arrow's angle,
+  progress, and fade, so the player can read damage direction without looking
+  up at the minimap. It is only drawn while alive and outside the bomber run.
+- Radar icons were enlarged roughly 1.4×:
+  tank contacts 4.5 → 6 (super 6 → 8.5), gun lines 8 → 11, base squares 6 → 8,
+  mines 3 → 5, caltrops 4 → 6, scanner diamonds 4 → 6, missiles 3.5/5 → 5/7,
+  bomber 6 → 8, player marker 6 → 8, and the player turret tick 11 → 14.
