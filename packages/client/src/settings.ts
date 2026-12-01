@@ -194,16 +194,19 @@ export function buildPanel(
 
   const mode = document.createElement('select');
   {
-    const solo = document.createElement('option');
-    solo.value = 'ffa';
-    solo.textContent = 'FFA';
+    const ffa = document.createElement('option');
+    ffa.value = 'ffa';
+    ffa.textContent = 'FFA';
     const tdm = document.createElement('option');
     tdm.value = 'tdm';
-    tdm.textContent = 'TDM (LOCKED)';
-    tdm.disabled = true;
-    mode.append(solo, tdm);
+    tdm.textContent = 'TDM';
+    mode.append(ffa, tdm);
   }
-  mode.value = 'ffa';
+  mode.value = s.mode;
+  mode.onchange = () => {
+    s.mode = mode.value as GameMode;
+    commit();
+  };
   row('mode', mode);
 
   const ability = document.createElement('select');

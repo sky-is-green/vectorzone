@@ -76,6 +76,8 @@ export {
   hashWorld,
   TICK_RATE,
   TICK_DT,
+  TDM_BASES,
+  type BaseZone,
   type World,
   type Chunk,
   type RubbleCell,
@@ -156,6 +158,7 @@ export {
   type Telegraph,
 } from './director';
 export { createEnemyTank } from './tank';
+export { baseSpawnPoint, type SpawnPoint } from './spawn';
 export {
   typeHp,
   systemsMax,

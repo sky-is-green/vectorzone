@@ -35,6 +35,7 @@ import {
   type Blast,
 } from './combat';
 import { recordIncomingFire, stepAwareness, targetable, type Known } from './awareness';
+import { baseSpawnPoint } from './spawn';
 import { thinkBrain, AI_KNOBS, type AiBrain } from './ai';
 import { tankEffectiveness, weaponReloadMul } from './systems';
 import { BOMBER_PERIOD, SCORE_VALUES, stepDirector, type Bomber, type DefenseShot, type Missile, type Telegraph } from './director';
@@ -85,12 +86,26 @@ export interface Chunk {
   cells: { off: V3; type: BlockType }[];
 }
 
+export interface BaseZone {
+  team: number;
+  x: number;
+  z: number;
+  radius: number;
+}
+
+export const TDM_BASES: BaseZone[] = [
+  { team: 0, x: -140, z: 0, radius: 12 },
+  { team: 1, x: 140, z: 0, radius: 12 },
+];
+
 export interface World {
   readonly seed: number;
+  mode: 'ffa' | 'tdm';
   tick: number;
   rng: Rng;
   arenaHalf: number;
   tanks: Tank[];
+  bases: BaseZone[];
   structures: Structure[];
   shells: Shell[];
   chunks: Chunk[];
@@ -121,6 +136,8 @@ export interface World {
   stormUntil: number;
   score: number;
   lives: number;
+  teamScores: [number, number];
+  playerStreak: number;
   phase: 'play' | 'over';
   nextSpawnTick: number;
   nextSuperTick: number;
@@ -137,14 +154,27 @@ export interface World {
 export const TICK_RATE = 60;
 export const TICK_DT = 1 / TICK_RATE;
 
-export function createWorld(seed: number, map: MapId = 'classic', playerAbility: AbilityId = 'mines'): World {
+export function createWorld(
+  seed: number,
+  map: MapId = 'classic',
+  playerAbility: AbilityId = 'mines',
+  mode: 'ffa' | 'tdm' = 'ffa',
+): World {
   const def = MAPS[map];
+  const bases = mode === 'tdm' ? TDM_BASES.map((b) => ({ ...b })) : [];
+  const start = bases[0] ?? { x: 0, z: 0 };
+  const enemyBase = bases[1];
+  const heading = enemyBase ? Math.atan2(enemyBase.x - start.x, enemyBase.z - start.z) : 0;
+  const spawnX = mode === 'tdm' ? start.x + Math.sin(heading) * 4 : start.x;
+  const spawnZ = mode === 'tdm' ? start.z + Math.cos(heading) * 4 : start.z;
   return {
     seed,
+    mode,
     tick: 0,
     rng: createRng(seed),
     arenaHalf: 200,
-    tanks: [createTank(0, 0, 0, 0)],
+    tanks: [createTank(0, spawnX, spawnZ, heading, 0)],
+    bases,
     // fresh grids per world: module-level layouts must never be shared/mutated
     structures: def.placements.map((p, i) => makeStructure(100 + i, p.kind, p.x, p.z)),
     shells: [],
@@ -174,13 +204,15 @@ export function createWorld(seed: number, map: MapId = 'classic', playerAbility:
     stormUntil: 0,
     score: 0,
     lives: 3,
+    teamScores: [0, 0],
+    playerStreak: 0,
     phase: 'play',
-    nextSpawnTick: 120,
-    nextSuperTick: 9000, // first hunter at ~2.5 min, then every 2-3 min
-    nextMissileTick: 1800,
+    nextSpawnTick: mode === 'tdm' ? 1 : 120,
+    nextSuperTick: mode === 'tdm' ? 1e9 : 9000,
+    nextMissileTick: mode === 'tdm' ? 1e9 : 1800,
     nextBomberVolleyTick: 1e9,
     nextSuperVolleyTick: 1e9,
-    nextBomberTick: BOMBER_PERIOD,
+    nextBomberTick: mode === 'tdm' ? 1e9 : BOMBER_PERIOD,
     respawnTick: 0,
     nextLifeAt: 10000,
     lastHitBy: new Map(),
@@ -423,11 +455,21 @@ function stepIntegrity(w: World, damaged: Damaged): void {
       if (ctx.tank && ctx.part === 'hull') {
         ctx.tank.alive = false;
         const by = w.lastHitBy.get(ctx.tank.id) ?? null;
+        const killer = by === null ? undefined : w.tanks.find((x) => x.id === by);
         w.events.push({ kind: 'tankKilled', id: ctx.tank.id, pos: [ctx.tank.x, 1, ctx.tank.z], by, cause: 'core', source: w.lastHitSource.get(ctx.tank.id) ?? 'shell' });
+        if (w.mode === 'tdm' && killer && killer.team !== ctx.tank.team) {
+          w.teamScores[killer.team] += 1;
+        }
+        if (by === 0 && ctx.tank.team !== 0) w.playerStreak += 1;
         if (ctx.tank.id === 0) {
-          w.lives--;
-          if (w.lives <= 0) w.phase = 'over';
-          else w.respawnTick = w.tick + RESPAWN_TICKS;
+          w.playerStreak = 0;
+          if (w.mode === 'tdm') {
+            w.respawnTick = w.tick + RESPAWN_TICKS;
+          } else {
+            w.lives--;
+            if (w.lives <= 0) w.phase = 'over';
+            else w.respawnTick = w.tick + RESPAWN_TICKS;
+          }
         } else if (by === 0) {
           const brain = w.brains.get(ctx.tank.id);
           w.score += brain?.kind === 'super' ? SCORE_VALUES.super : SCORE_VALUES.slow;
@@ -468,9 +510,14 @@ function stepSelfDestruct(w: World, damaged: Damaged): void {
     t.alive = false;
     w.events.push({ kind: 'tankKilled', id: t.id, pos: [t.x, 1, t.z], by: null, cause: 'selfDestruct', source: 'selfDestruct' });
     if (t.id === 0) {
-      w.lives--;
-      if (w.lives <= 0) w.phase = 'over';
-      else w.respawnTick = w.tick + RESPAWN_TICKS;
+      w.playerStreak = 0;
+      if (w.mode === 'tdm') {
+        w.respawnTick = w.tick + RESPAWN_TICKS;
+      } else {
+        w.lives--;
+        if (w.lives <= 0) w.phase = 'over';
+        else w.respawnTick = w.tick + RESPAWN_TICKS;
+      }
     }
   }
 }
@@ -621,8 +668,10 @@ function stepCaltrops(w: World, damaged: Damaged): void {
   const damageTick = w.tick % 30 === 0;
   for (const f of w.caltrops) {
     if (w.tick >= f.untilTick) continue;
+    const owner = w.tanks.find((x) => x.id === f.owner);
     for (const t of w.tanks) {
       if (!t.alive || Math.hypot(t.x - f.x, t.z - f.z) > f.radius) continue;
+      if (w.mode === 'tdm' && owner && t.team === owner.team) continue;
       t.speed *= CALTROPS_SLOW;
       if (!damageTick) continue;
       const treads: V3[] = [];
@@ -647,8 +696,10 @@ function stepMines(w: World): void {
     if (!mine.armed && w.tick >= mine.armedTick) mine.armed = true;
     let triggered = false;
     if (mine.armed) {
+      const owner = w.tanks.find((x) => x.id === mine.owner);
       for (const t of w.tanks) {
         if (!t.alive || t.id === mine.owner || !targetable(w, t)) continue;
+        if (w.mode === 'tdm' && owner && t.team === owner.team) continue;
         if (Math.hypot(t.x - mine.x, t.z - mine.z) <= MINE_TRIGGER_RADIUS) {
           triggered = true;
           break;
@@ -678,16 +729,29 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
   w.tick += 1;
   const damaged: Damaged = new Map();
 
-  // solo respawn after the 3 s deathcam
+  // respawn after the 3 s deathcam: TDM auto-respawns at the green base
   if (
     w.phase === 'play' &&
     !w.tanks[0].alive &&
     w.respawnTick > 0 &&
     w.tick >= w.respawnTick &&
-    commands[0]?.firePressed
+    (w.mode === 'tdm' || commands[0]?.firePressed)
   ) {
-    const a = w.rng.next() * Math.PI * 2;
-    const fresh = createTank(0, Math.sin(a) * 120, Math.cos(a) * 120, w.rng.next() * Math.PI * 2);
+    let x: number;
+    let z: number;
+    let heading: number;
+    if (w.mode === 'tdm') {
+      const spawn = baseSpawnPoint(w, 0);
+      x = spawn.x;
+      z = spawn.z;
+      heading = spawn.heading;
+    } else {
+      const a = w.rng.next() * Math.PI * 2;
+      x = Math.sin(a) * 120;
+      z = Math.cos(a) * 120;
+      heading = w.rng.next() * Math.PI * 2;
+    }
+    const fresh = createTank(0, x, z, heading, 0);
     fresh.spawnTick = w.tick;
     w.tanks[0] = fresh;
     w.abilities.set(0, createAbilityRuntime(w.abilities.get(0)?.id ?? 'mines'));
@@ -855,10 +919,10 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
 
 /** Stable hash of world state — the determinism gate compares these. */
 export function hashWorld(w: World): string {
-  const parts: string[] = [`${w.seed}|${w.tick}|${w.rng.state()}|${w.score}|${w.lives}|${w.phase}`];
+  const parts: string[] = [`${w.seed}|${w.mode}|${w.tick}|${w.rng.state()}|${w.score}|${w.lives}|${w.teamScores[0]}:${w.teamScores[1]}|${w.playerStreak}|${w.phase}`];
   for (const t of w.tanks) {
     parts.push(
-      [t.id, t.x, t.z, t.heading, t.speed, t.turretYaw, t.gunPitch, t.hull.rev, t.turret.rev, t.alive ? 1 : 0, t.selfDestructTick ?? -1]
+      [t.id, t.team, t.x, t.z, t.heading, t.speed, t.turretYaw, t.gunPitch, t.hull.rev, t.turret.rev, t.alive ? 1 : 0, t.selfDestructTick ?? -1]
         .map((n) => n.toFixed(6))
         .join(','),
     );

@@ -27,4 +27,8 @@ describe('settings migration', () => {
     expect(normaliseSettings({ ability: 'scanner' }).ability).toBe('scanner');
     expect(normaliseSettings({ ability: 'shield' }).ability).toBe('shield');
   });
+
+  it('keeps TDM mode', () => {
+    expect(normaliseSettings({ mode: 'tdm' }).mode).toBe('tdm');
+  });
 });

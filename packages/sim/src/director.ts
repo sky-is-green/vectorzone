@@ -7,11 +7,15 @@
 import { createBrain, type AiKind } from './ai';
 import { createAbilityRuntime } from './abilities';
 import { createEnemyTank, turretToWorld } from './tank';
+import { baseSpawnPoint } from './spawn';
 import { BOMB_DROP_TICKS, VOLCANO_BLAST_RADIUS, VOLCANO_BLAST_DAMAGE } from './combat';
 import { bombAftermath } from './volcano';
 import { BLOCK_SIZE } from './grid';
 import type { World } from './world';
 import { raycastGrid, type V3 } from './raycast';
+
+export const TDM_ALLIES = 3;
+export const TDM_ENEMIES = 4;
 
 export type MissileTargetKind = 'tank' | 'bomber';
 
@@ -125,9 +129,23 @@ function spawnPoint(w: World): { x: number; z: number } {
   return { x: Math.sin(a) * 170, z: Math.cos(a) * 170 };
 }
 
-function spawnTank(w: World, kind: AiKind): void {
-  const p = spawnPoint(w);
-  const t = createEnemyTank(w.nextId++, kind, p.x, p.z, Math.atan2(w.tanks[0].x - p.x, w.tanks[0].z - p.z));
+function spawnTank(
+  w: World,
+  kind: AiKind,
+  team = 1,
+  spawn?: { x: number; z: number; heading: number },
+): void {
+  let p: { x: number; z: number; heading: number };
+  if (spawn) {
+    p = spawn;
+  } else if (w.mode === 'tdm') {
+    p = baseSpawnPoint(w, team);
+  } else {
+    const s = spawnPoint(w);
+    p = { ...s, heading: Math.atan2(w.tanks[0].x - s.x, w.tanks[0].z - s.z) };
+  }
+  const heading = p.heading ?? Math.atan2(w.tanks[0].x - p.x, w.tanks[0].z - p.z);
+  const t = createEnemyTank(w.nextId++, kind, p.x, p.z, heading, team);
   t.spawnTick = w.tick;
   w.tanks.push(t);
   w.brains.set(t.id, createBrain(kind));
@@ -267,7 +285,38 @@ function spawnDefenseVolley(w: World, target: MissileTarget): void {
   w.events.push({ kind: 'defenseVolley', defenderId: target.id, count, pos: [...target.pos] });
 }
 
+function livingAi(w: World, team: number): number {
+  return w.tanks.filter(
+    (t) => t.alive && t.id !== 0 && w.brains.has(t.id) && t.team === team,
+  ).length;
+}
+
+function stepTdmDirector(w: World): void {
+  if (w.phase !== 'play') return;
+  if (w.tick === 1) {
+    for (let i = 0; i < TDM_ALLIES; i++) spawnTank(w, 'slow', 0);
+    for (let i = 0; i < TDM_ENEMIES; i++) spawnTank(w, 'slow', 1);
+    w.nextSpawnTick = w.tick + 90;
+    return;
+  }
+  if (w.tick < w.nextSpawnTick) return;
+  let spawned = false;
+  if (livingAi(w, 0) < TDM_ALLIES) {
+    spawnTank(w, 'slow', 0);
+    spawned = true;
+  }
+  if (livingAi(w, 1) < TDM_ENEMIES) {
+    spawnTank(w, 'slow', 1);
+    spawned = true;
+  }
+  if (spawned) w.nextSpawnTick = w.tick + 90;
+}
+
 export function stepDirector(w: World): void {
+  if (w.mode === 'tdm') {
+    stepTdmDirector(w);
+    return;
+  }
   if (w.phase === 'play') {
     // maintain four light tanks; stagger replacements so the arena stays busy
     let lights = w.tanks.filter((t) => t.alive && w.brains.get(t.id)?.kind === 'slow').length;

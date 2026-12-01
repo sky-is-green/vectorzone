@@ -10,6 +10,8 @@ Glowing vector-edge tanks made of destructible blocks — shoot a hole clean thr
 
 **Live: https://sky-is-green.github.io/vectorzone/** (static client, zero install)
 
+**Modes:** FFA survival or **TDM** — you + green AI allies vs red AI enemies, two bases, 10-minute team score.
+
 | Input | Action |
 |---|---|
 | W / S | throttle forward / reverse |

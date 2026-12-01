@@ -21,16 +21,32 @@ export function createStartMenu(
 
   const modes = document.createElement('div');
   modes.className = 'mode-row';
-  const solo = document.createElement('button');
-  solo.type = 'button';
-  solo.className = 'mode-card active';
-  solo.textContent = 'FFA';
+  const ffa = document.createElement('button');
+  ffa.type = 'button';
+  ffa.className = 'mode-card';
+  ffa.textContent = 'FFA';
   const tdm = document.createElement('button');
   tdm.type = 'button';
   tdm.className = 'mode-card';
-  tdm.disabled = true;
-  tdm.textContent = 'TDM — LOCKED';
-  modes.append(solo, tdm);
+  tdm.textContent = 'TDM';
+  const syncModes = () => {
+    ffa.classList.toggle('active', settings.mode === 'ffa');
+    tdm.classList.toggle('active', settings.mode === 'tdm');
+  };
+  ffa.onclick = () => {
+    if (settings.mode === 'ffa') return;
+    settings.mode = 'ffa';
+    onChange(settings);
+    syncModes();
+  };
+  tdm.onclick = () => {
+    if (settings.mode === 'tdm') return;
+    settings.mode = 'tdm';
+    onChange(settings);
+    syncModes();
+  };
+  syncModes();
+  modes.append(ffa, tdm);
   panel.append(modes);
 
   const grid = document.createElement('div');
@@ -68,7 +84,7 @@ export function createStartMenu(
   const footer = document.createElement('div');
   footer.className = 'menu-footer';
   const meta = document.createElement('span');
-  meta.textContent = `MAP: ${MAPS[settings.map].label}`;
+  meta.textContent = `MODE: ${settings.mode.toUpperCase()} · MAP: ${MAPS[settings.map].label}`;
   const start = document.createElement('button');
   start.type = 'button';
   start.id = 'start-match';

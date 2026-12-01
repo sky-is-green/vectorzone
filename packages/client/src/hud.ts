@@ -36,6 +36,10 @@ export interface HudState {
   storm: boolean;
   score: number;
   lives: number;
+  mode: 'ffa' | 'tdm';
+  teamScores: [number, number];
+  allies: { id: number; x: number; z: number; heading: number; turretYaw: number; super: boolean }[];
+  bases: { team: number; x: number; z: number; radius: number }[];
   cooldownFrac: number;
   secondsLeft: number;
   palette: Palette;
@@ -158,6 +162,31 @@ export function createHud(): {
     };
 
     if (!s.storm) {
+      // TDM bases: green friendly, red enemy, drawn under contacts.
+      for (const b of s.bases) {
+        if (Math.hypot(b.x - s.x, b.z - s.z) > RADAR_RANGE) continue;
+        const p = place(b.x, b.z);
+        const color = b.team === 0 ? '#39ff6b' : '#ff4433';
+        ctx.fillStyle = color + '22';
+        ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
+        ctx.strokeStyle = color + 'cc';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(p.x - 3, p.y - 3, 6, 6);
+      }
+
+      // TDM allies: live green triangles, distinct from the player marker.
+      for (const a of s.allies) {
+        const p = place(a.x, a.z);
+        const heading = radarDirectionYaw(a.heading, viewHeading);
+        const turret = radarDirectionYaw(a.heading + a.turretYaw, viewHeading);
+        triangle(p.x, p.y, heading, a.super ? 6 : 4.5, '#39ff6b');
+        ctx.strokeStyle = '#39ff6bcc';
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x + Math.sin(turret) * 8, p.y - Math.cos(turret) * 8);
+        ctx.stroke();
+      }
+
       // Enemy tanks: LIVE hull heading, not the stale awareness snapshot.
       if (s.known) {
         for (const [id, k] of s.known) {
@@ -275,15 +304,23 @@ export function createHud(): {
     ctx.lineTo(cx + turretTick.x, cy + turretTick.y);
     ctx.stroke();
 
-    // score / lives / clock
+    // score / lives / clock (TDM shows team scores)
     ctx.font = '13px monospace';
-    ctx.fillStyle = hud;
     ctx.textAlign = 'left';
-    ctx.fillText(`SCORE ${String(s.score).padStart(6, '0')}`, 12, 32);
-    ctx.fillText(`LIVES ${s.lives}`, 12, 52);
+    if (s.mode === 'tdm') {
+      ctx.fillStyle = '#39ff6b';
+      ctx.fillText(`GREEN ${String(s.teamScores[0]).padStart(3, '0')}`, 12, 32);
+      ctx.fillStyle = '#ff4433';
+      ctx.fillText(`RED ${String(s.teamScores[1]).padStart(3, '0')}`, 12, 52);
+    } else {
+      ctx.fillStyle = hud;
+      ctx.fillText(`SCORE ${String(s.score).padStart(6, '0')}`, 12, 32);
+      ctx.fillText(`LIVES ${s.lives}`, 12, 52);
+    }
     const mm = Math.floor(s.secondsLeft / 60);
     const ss = Math.floor(s.secondsLeft % 60);
     ctx.textAlign = 'right';
+    ctx.fillStyle = hud;
     ctx.fillText(`T-${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`, cx - RADAR_R - 14, 32);
     ctx.textAlign = 'left';
 

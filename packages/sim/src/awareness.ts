@@ -135,6 +135,7 @@ export function stepAwareness(w: World): void {
     if (!attackers.size) w.incomingFire.delete(targetId);
   }
   const observers = w.tanks.filter((t) => t.alive);
+  const hostile = (a: Tank, b: Tank): boolean => w.mode !== 'tdm' || a.team !== b.team;
   const fullScan = w.tick % 6 === 0; // 10 Hz LOS; proximity/gunfire remain per-tick
   for (const o of observers) {
     let m = w.awareness.get(o.id);
@@ -148,7 +149,7 @@ export function stepAwareness(w: World): void {
     }
     if (w.stormUntil > w.tick) continue; // blinded: memory decays, nothing new
     for (const t of w.tanks) {
-      if (t.id === o.id || !targetable(w, t)) continue;
+      if (t.id === o.id || !hostile(o, t) || !targetable(w, t)) continue;
       const d = Math.hypot(t.x - o.x, t.z - o.z);
       if (d <= PROXIMITY) {
         refresh(w, o, t, 'proximity');
@@ -163,7 +164,7 @@ export function stepAwareness(w: World): void {
       const shooter = w.tanks.find((t) => t.id === ev.owner);
       if (!shooter || !targetable(w, shooter)) continue;
       for (const o of observers) {
-        if (o.id === shooter.id) continue;
+        if (o.id === shooter.id || !hostile(o, shooter)) continue;
         refresh(w, o, shooter, 'gunfire');
         // Did this shot pass close enough to threaten the observer?
         const to: V3 = [o.x - ev.pos[0], 1.2 - ev.pos[1], o.z - ev.pos[2]];
@@ -181,7 +182,7 @@ export function stepAwareness(w: World): void {
     } else if (ev.kind === 'scanPing' && ev.owner === undefined) {
       for (const o of observers) {
         for (const t of w.tanks) {
-          if (t.id !== o.id && targetable(w, t)) refresh(w, o, t, 'ping');
+          if (t.id !== o.id && hostile(o, t) && targetable(w, t)) refresh(w, o, t, 'ping');
         }
       }
     }
@@ -194,7 +195,7 @@ export function stepAwareness(w: World): void {
       const owner = w.tanks.find((t) => t.id === b.owner && t.alive);
       if (!owner) continue;
       for (const t of w.tanks) {
-        if (t.id === owner.id || !targetable(w, t)) continue;
+        if (t.id === owner.id || !hostile(owner, t) || !targetable(w, t)) continue;
         if (Math.hypot(t.x - b.x, t.z - b.z) <= SCANNER_RADIUS) {
           refresh(w, owner, t, 'ping');
         }

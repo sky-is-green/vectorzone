@@ -75,6 +75,8 @@ const stats = document.getElementById('stats')!;
 // --- materials: the whole game is unlit -----------------------------------
 const faceMat = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide });
 const edgeMat = makeLineMaterial(PHOSPHOR, 2.4); // tanks: thickest
+const teamAllyMat = makeLineMaterial(0x39ff6b, 2.4);
+const teamEnemyMat = makeLineMaterial(0xff4433, 2.4);
 const objectEdgeMat = makeLineMaterial(PHOSPHOR, 1.4); // structures: middle
 const effectEdgeMat = makeLineMaterial(PHOSPHOR, 1.8); // aircraft
 const missileEdgeMat = makeLineMaterial(0xffaa33, 2.6, { fog: false });
@@ -84,7 +86,7 @@ const scanEdgeMat = makeLineMaterial(0x35e0ff, 1.8);
 
 // --- sim + tank visuals ----------------------------------------------------
 const settings = loadSettings();
-const world = createWorld(0xb477e2, settings.map, settings.ability);
+const world = createWorld(0xb477e2, settings.map, settings.ability, settings.mode);
 let tank = world.tanks[0];
 let spectatedId: number | null = null;
 let lastKillerId: number | null = null;
@@ -118,8 +120,9 @@ function refreshBody(body: Body, grid: typeof tank.hull): void {
   rebuilds++;
 }
 
-const hull = makeBody(tank.hull);
-const turret = makeBody(tank.turret);
+const playerEdgeMat = world.mode === 'tdm' ? teamAllyMat : edgeMat;
+const hull = makeBody(tank.hull, playerEdgeMat);
+const turret = makeBody(tank.turret, playerEdgeMat);
 turret.group.position.set(tank.turretPivot.x, tank.turretPivot.y, tank.turretPivot.z);
 // real turret order: yaw about the vertical, THEN pitch about the traversed
 // horizontal axis. Default XYZ Euler order couples them wrongly (F1).
@@ -201,6 +204,26 @@ const caltropNoise = (n: number): number => {
   return x - Math.floor(x);
 };
 
+// TDM base pads: green friendly, red enemy, with a tall locator beam.
+const baseAllyMat = makeLineMaterial(0x39ff6b, 2.2, { transparent: true, opacity: 0.5, fog: false });
+const baseEnemyMat = makeLineMaterial(0xff4433, 2.2, { transparent: true, opacity: 0.5, fog: false });
+for (const b of world.bases) {
+  const pos: number[] = [];
+  const r = b.radius;
+  for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    const c = ((i + 1) / 48) * Math.PI * 2;
+    pos.push(
+      b.x + Math.sin(a) * r, 0.08, b.z + Math.cos(a) * r,
+      b.x + Math.sin(c) * r, 0.08, b.z + Math.cos(c) * r,
+    );
+  }
+  pos.push(b.x, 0.08, b.z, b.x, 12, b.z);
+  pos.push(b.x - 1, 12, b.z, b.x + 1, 12, b.z);
+  pos.push(b.x, 12, b.z - 1, b.x, 12, b.z + 1);
+  scene.add(makeFatLinesFromPositions(new Float32Array(pos), b.team === 0 ? baseAllyMat : baseEnemyMat));
+}
+
 // M8: screen shake + ion-storm aurora
 let shakeAmp = 0;
 const auroraPos = new Float32Array(3 * 24 * 6);
@@ -251,6 +274,22 @@ function loadScores(): ScoreRow[] {
   }
 }
 function showGameOver(): void {
+  const P = PALETTES[settings.palette % PALETTES.length];
+  const el = document.createElement('div');
+  el.id = 'gameover';
+  if (world.mode === 'tdm') {
+    const g = world.teamScores[0];
+    const r = world.teamScores[1];
+    const winner = g > r ? 0 : r > g ? 1 : -1;
+    el.style.color = winner === 1 ? '#ff4433' : '#39ff6b';
+    const title = winner === 0 ? 'GREEN TEAM WINS' : winner === 1 ? 'RED TEAM WINS' : 'DRAW';
+    el.innerHTML =
+      `<h1>${title}</h1>` +
+      `<p class="final"><span style="color:#39ff6b">GREEN ${g}</span> · <span style="color:#ff4433">RED ${r}</span></p>` +
+      `<p class="hint">PRESS R TO RESTART</p>`;
+    document.body.append(el);
+    return;
+  }
   const rows = loadScores();
   rows.push({ score: world.score, date: new Date().toISOString().slice(0, 10) });
   rows.sort((a, b) => b.score - a.score);
@@ -258,9 +297,6 @@ function showGameOver(): void {
   try {
     localStorage.setItem(SCORES_KEY, JSON.stringify(top));
   } catch { /* private mode */ }
-  const P = PALETTES[settings.palette % PALETTES.length];
-  const el = document.createElement('div');
-  el.id = 'gameover';
   el.style.color = P.hud;
   const title = world.lives <= 0 ? 'GAME OVER' : 'MATCH COMPLETE';
   el.innerHTML =
@@ -380,12 +416,19 @@ const tint = {
 const aa = new AmbientAa();
 
 let activeMap = settings.map;
+let activeMode = settings.mode;
 let activeAbility = settings.ability;
 let gameStarted = false;
 
 function applySettings(s: Settings): void {
   if (s.map !== activeMap) {
     activeMap = s.map;
+    saveSettings(s);
+    location.reload();
+    return;
+  }
+  if (s.mode !== activeMode) {
+    activeMode = s.mode;
     saveSettings(s);
     location.reload();
     return;
@@ -746,7 +789,8 @@ function frame(now: number): void {
     if (t.id === 0) continue;
     let eb = enemyBodies.get(t.id);
     if (!eb) {
-      eb = { hull: makeBody(t.hull), turret: makeBody(t.turret) };
+      const bodyMat = world.mode === 'tdm' ? (t.team === 0 ? teamAllyMat : teamEnemyMat) : edgeMat;
+      eb = { hull: makeBody(t.hull, bodyMat), turret: makeBody(t.turret, bodyMat) };
       eb.turret.group.position.set(t.turretPivot.x, t.turretPivot.y, t.turretPivot.z);
       eb.turret.group.rotation.order = 'YXZ';
       eb.hull.group.add(eb.turret.group);
@@ -1180,6 +1224,7 @@ function frame(now: number): void {
   // sync transforms from sim state
   hull.group.position.set(tank.x, 0, tank.z);
   hull.group.rotation.y = tank.heading;
+  turret.group.position.set(tank.turretPivot.x, tank.turretPivot.y, tank.turretPivot.z);
   turret.group.rotation.y = tank.turretYaw;
   turret.group.rotation.x = -tank.gunPitch; // +pitch = barrel up
 
@@ -1281,6 +1326,18 @@ function frame(now: number): void {
     .map((p) => ({ x: p.x, z: p.z, progress: pulseProgress(now, p.born) }))
     .filter((p): p is { x: number; z: number; progress: number } => p.progress !== null);
   const runtime = world.abilities.get(0);
+  const allies = world.mode === 'tdm'
+    ? world.tanks
+        .filter((t) => t.id !== 0 && t.alive && t.team === 0)
+        .map((t) => ({
+          id: t.id,
+          x: t.x,
+          z: t.z,
+          heading: t.heading,
+          turretYaw: t.turretYaw,
+          super: world.brains.get(t.id)?.kind === 'super',
+        }))
+    : [];
   const spec = runtime ? ABILITIES.find((a) => a.id === runtime.id) : undefined;
   const ability = runtime && spec && PLAYABLE_ABILITY_IDS.includes(runtime.id)
     ? {
@@ -1322,6 +1379,10 @@ function frame(now: number): void {
     storm: world.stormUntil > world.tick,
     score: world.score,
     lives: world.lives,
+    mode: world.mode,
+    teamScores: world.teamScores,
+    allies,
+    bases: world.bases,
     cooldownFrac: 1 - Math.min(1, tank.cooldown / SHELL_COOLDOWN),
     secondsLeft: Math.max(0, (MATCH_TICKS - world.tick) / 60),
     palette: PALETTES[settings.palette % PALETTES.length],

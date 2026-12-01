@@ -58,6 +58,8 @@ export interface TankStats {
 
 export interface Tank {
   id: number;
+  /** TDM team: 0 = green/allies, 1 = red/enemies. FFA leaves the player 0 and AI 1. */
+  team: number;
   hull: BlockGrid;
   turret: BlockGrid;
   x: number;
@@ -128,11 +130,12 @@ export function computeStats(hull: BlockGrid, turret: BlockGrid): TankStats {
   };
 }
 
-export function createTank(id: number, x: number, z: number, heading: number): Tank {
+export function createTank(id: number, x: number, z: number, heading: number, team = 0): Tank {
   const hull = parseLayout(PLAYER_HULL_LAYERS);
   const turret = parseLayout(PLAYER_TURRET_LAYERS);
   return {
     id,
+    team,
     hull,
     turret,
     x,
@@ -181,6 +184,7 @@ export function createEnemyTank(
   x: number,
   z: number,
   heading: number,
+  team = 1,
 ): Tank {
   const hull = parseLayout(kind === 'slow' ? SLOW_HULL : SUPER_HULL);
   const turret = parseLayout(kind === 'slow' ? SLOW_TURRET : SUPER_TURRET);
@@ -191,6 +195,7 @@ export function createEnemyTank(
   stats.turretSlew = kind === 'slow' ? 0.785 : 2.094;
   return {
     id,
+    team,
     hull,
     turret,
     x,

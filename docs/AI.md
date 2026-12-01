@@ -200,3 +200,10 @@ Every knob is per-map/per-mode tunable data — the "tone it down" dial is a con
 ## 9. Locked choice (2026-11-25)
 
 1. **AI presence**: four respawning light tanks in FFA, exactly one player tracker, supertank hunter every 2–3 min, airborne missiles every 25–55 s, bomber every 2 min. ✔
+
+## 10. TDM teams (2026-12-01)
+
+- Awareness is team-filtered: each tank only tracks enemies. Allies share the player's green team and are drawn as green contacts; enemies are red.
+- The director maintains 3 green AI allies and 4 red AI enemies at their bases. Dead AI are replaced at their own base after the normal cadence; the player auto-respawns at the green base after the 3 s deathcam.
+- Ambient FFA missiles, the supertank hunter, and the bomber are disabled in TDM so the mode can be scored cleanly and so kill-streak powerups can own those threats later.
+- Team-safe ground abilities: mines and caltrops do not trigger on or damage teammates.

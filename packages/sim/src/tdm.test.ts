@@ -1,0 +1,158 @@
+import { describe, expect, it } from 'vitest';
+import { createWorld, stepWorld, TDM_BASES } from './world';
+import { createTank, neutralCommand } from './tank';
+import { MATCH_TICKS, RESPAWN_TICKS } from './combat';
+import { getCell } from './grid';
+
+function tdmWorld(ability: 'mines' | 'caltrops' | 'scanner' | 'shield' = 'mines') {
+  const w = createWorld(41, 'classic', ability, 'tdm');
+  w.nextSpawnTick = 1e9;
+  return w;
+}
+
+function cleanTdmWorld(ability: 'mines' | 'caltrops' | 'scanner' | 'shield' = 'mines') {
+  const w = tdmWorld(ability);
+  stepWorld(w, [neutralCommand()]); // initial team spawn happens at tick 1
+  w.tanks = [w.tanks[0]];
+  w.brains.clear();
+  w.nextSpawnTick = 1e9;
+  return w;
+}
+
+function treadHp(t: ReturnType<typeof createTank>): number {
+  let hp = 0;
+  for (let z = 0; z < t.hull.size.z; z++)
+    for (let y = 0; y < t.hull.size.y; y++)
+      for (let x = 0; x < t.hull.size.x; x++) {
+        const b = getCell(t.hull, x, y, z);
+        if (b?.type === 'tread') hp += b.hp;
+      }
+  return hp;
+}
+
+describe('TDM teams and bases', () => {
+  it('starts the player on the green base with two team scores', () => {
+    const w = tdmWorld();
+    expect(w.mode).toBe('tdm');
+    expect(w.bases).toHaveLength(2);
+    expect(w.tanks[0].team).toBe(0);
+    expect(Math.hypot(w.tanks[0].x - TDM_BASES[0].x, w.tanks[0].z - TDM_BASES[0].z)).toBeLessThan(6);
+    expect(w.teamScores).toEqual([0, 0]);
+    expect(w.nextSuperTick).toBe(1e9);
+  });
+
+  it('spawns three green AI allies and four red AI enemies at their bases', () => {
+    const w = tdmWorld();
+    stepWorld(w, [neutralCommand()]);
+    const allies = w.tanks.filter((t) => t.id !== 0 && t.alive && t.team === 0);
+    const enemies = w.tanks.filter((t) => t.alive && t.team === 1);
+    expect(allies).toHaveLength(3);
+    expect(enemies).toHaveLength(4);
+    for (const a of allies) {
+      expect(Math.hypot(a.x - TDM_BASES[0].x, a.z - TDM_BASES[0].z)).toBeLessThan(15);
+    }
+    for (const e of enemies) {
+      expect(Math.hypot(e.x - TDM_BASES[1].x, e.z - TDM_BASES[1].z)).toBeLessThan(15);
+    }
+  });
+
+  it('keeps allies off each other’s awareness', () => {
+    const w = tdmWorld();
+    stepWorld(w, [neutralCommand()]);
+    for (let i = 0; i < 10; i++) stepWorld(w, [neutralCommand()]);
+    const allies = w.tanks.filter((t) => t.id !== 0 && t.alive && t.team === 0);
+    const playerKnown = w.awareness.get(0) ?? new Map();
+    for (const a of allies) {
+      expect(playerKnown.has(a.id)).toBe(false);
+      const known = w.awareness.get(a.id) ?? new Map();
+      expect(known.has(0)).toBe(false);
+      for (const b of allies) if (b.id !== a.id) expect(known.has(b.id)).toBe(false);
+    }
+  });
+
+  it('awards team score and player streak for a green kill', () => {
+    const w = tdmWorld();
+    stepWorld(w, [neutralCommand()]);
+    const red = w.tanks.find((t) => t.alive && t.team === 1)!;
+    w.pendingExplosions.push({
+      pos: [red.x, 1, red.z],
+      radius: 1,
+      damage: 100,
+      source: 'missile',
+      by: 0,
+    });
+    stepWorld(w, [neutralCommand()]);
+    expect(red.alive).toBe(false);
+    expect(w.teamScores[0]).toBeGreaterThanOrEqual(1);
+    expect(w.playerStreak).toBe(1);
+  });
+
+  it('auto-respawns the player at the green base after death', () => {
+    const w = tdmWorld();
+    stepWorld(w, [neutralCommand()]);
+    const red = w.tanks.find((t) => t.alive && t.team === 1)!;
+    w.pendingExplosions.push({
+      pos: [w.tanks[0].x, 1, w.tanks[0].z],
+      radius: 1,
+      damage: 100,
+      source: 'missile',
+      by: red.id,
+    });
+    stepWorld(w, [neutralCommand()]);
+    expect(w.tanks[0].alive).toBe(false);
+    expect(w.lives).toBe(3);
+    expect(w.respawnTick).toBeGreaterThan(0);
+    expect(w.teamScores[1]).toBeGreaterThanOrEqual(1);
+    for (let i = 0; i < RESPAWN_TICKS + 2; i++) stepWorld(w, [neutralCommand()]);
+    const player = w.tanks[0];
+    expect(player.alive).toBe(true);
+    expect(player.team).toBe(0);
+    expect(Math.hypot(player.x - TDM_BASES[0].x, player.z - TDM_BASES[0].z)).toBeLessThan(15);
+  });
+
+  it('replaces a dead red AI at its base', () => {
+    const w = tdmWorld();
+    stepWorld(w, [neutralCommand()]);
+    const red = w.tanks.find((t) => t.alive && t.team === 1)!;
+    w.pendingExplosions.push({
+      pos: [red.x, 1, red.z],
+      radius: 1,
+      damage: 100,
+      source: 'missile',
+      by: 0,
+    });
+    stepWorld(w, [neutralCommand()]);
+    expect(w.tanks.filter((t) => t.alive && t.team === 1)).toHaveLength(3);
+    for (let i = 0; i < 100; i++) stepWorld(w, [neutralCommand()]);
+    const reds = w.tanks.filter((t) => t.alive && t.team === 1);
+    expect(reds).toHaveLength(4);
+    expect(Math.hypot(reds[0].x - TDM_BASES[1].x, reds[0].z - TDM_BASES[1].z)).toBeLessThan(15);
+  });
+
+  it('does not let caltrops damage teammates', () => {
+    const w = cleanTdmWorld('caltrops');
+    const deploy = neutralCommand();
+    deploy.deployPressed = true;
+    stepWorld(w, [deploy]);
+    const field = w.caltrops[0];
+    const ally = createTank(50, field.x, field.z, 0, 0);
+    ally.spawnTick = w.tick - 300;
+    w.tanks.push(ally);
+    const before = treadHp(ally);
+    for (let i = 0; i < 31; i++) {
+      ally.x = field.x;
+      ally.z = field.z;
+      stepWorld(w, [neutralCommand()]);
+    }
+    expect(treadHp(ally)).toBe(before);
+  });
+
+  it('ends on the ten-minute timer with team scores intact', () => {
+    const w = cleanTdmWorld();
+    w.teamScores = [7, 4];
+    w.tick = MATCH_TICKS - 1;
+    stepWorld(w, [neutralCommand()]);
+    expect(w.phase).toBe('over');
+    expect(w.teamScores).toEqual([7, 4]);
+  });
+});

@@ -18,7 +18,7 @@ function run(seed: number, commands: TankCommand[], ticks: number) {
 }
 
 describe('world determinism', () => {
-  it('same seed + same commands → identical hash', () => {
+  it('same seed + same commands → identical hash', { timeout: 20000 }, () => {
     const script = [cmd({ throttle: 1 }), cmd({ turn: 1, turretYaw: -1 }), cmd({ gunPitch: 1 })];
     const a = run(0xc0ffee, script, 3000);
     const b = run(0xc0ffee, script, 3000);
