@@ -12,10 +12,13 @@ Each base is a T-shaped compound at the map end.
   `(±190, +27)`, beside the spawn.
 - The crossbar connects to the stem through a wide front opening. The spawn and
   final capture are on opposite ends of the crossbar.
-- The base is built from large 12 m × 0.9 m × 1.2 m wall pieces, **three cells
-  thick** and four layers high. They are solid to tanks, so tanks are pushed out
-  and cannot ram through them. Shells can still destroy wall blocks, opening
-  holes and eventually passages.
+- The base is built from large 12 m × 0.9 m × 3.6 m wall pieces, **three cells
+  thick** and twelve layers high, so they tower over a tank and block sightlines.
+  They are solid to tanks and cannot be rammed through. Shells can still destroy
+  wall blocks, opening holes and eventually passages.
+- Wall collision treats the tank as a bounding circle against each surviving
+  block, resolves the deepest overlap first, and iterates. Glancing hits slide
+  along a wall; head-on hits stop without jitter, penetration, or ejection.
 - Guards are procedurally placed around each stage. Stages 2/3 are dormant until
   the preceding stage is captured.
 - Interior buildings are procedurally scattered through the stem and crossbar,
@@ -42,16 +45,18 @@ Each base is a T-shaped compound at the map end.
 - Extra pine count reduced from 40 to 28 (46 total on FOREST), still dense.
 - Structure bodies beyond 200 m are culled; distant tank bodies beyond 220 m are
   culled.
-- T walls use large 12 m merged structures instead of many short segments.
+- T walls use large 12 m merged structures instead of many short segments; only
+  exterior faces are emitted, so extra wall height adds few triangles.
 - Result: the base-spawn probe dropped from ~391 to **164 draw calls** at
-  ~140 FPS in the desktop browser probe.
+  ~140 FPS; at 12 layers it stays around **115–170 draw calls** and 140–165 FPS.
 
 ## Verification
 
 - Sim tests: 10 turrets per base, 6 drones per base, staged dormancy, drone
   launch/reposition/fire, repair, staged capture, final capture, solid-wall tank
-  blocking + shell destruction, dense-forest determinism, and base-generation
-  determinism.
-- Browser: T base with 44 large walls, 20 turrets, 12 drones, 46 pines, 164 draw
-  calls, zero console errors.
-- Full gate: 257 tests; 170.3 KB gzipped.
+  blocking, wall sliding without ejection, shell destruction, dense-forest
+  determinism, and base-generation determinism.
+- Browser: T base with 44 large 3.6 m walls, 20 turrets, 12 drones, 46 pines,
+  115–170 draw calls, zero console errors. Head-on impact stops cleanly; a
+  glancing approach slides along the wall.
+- Full gate: 258 tests; 170.5 KB gzipped.

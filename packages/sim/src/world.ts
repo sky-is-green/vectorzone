@@ -1250,49 +1250,83 @@ function isBaseWall(s: Structure): boolean {
 
 /** Solid T-base walls: tanks are pushed out, but shells still destroy blocks. */
 function pushOutOfBaseWalls(w: World, t: Tank): void {
+  // Treat the tank as a bounding circle and each solid wall block as an AABB.
+  // Resolving against the deepest overlap and iterating converges cleanly even
+  // when the tank wedges into a corner; it never flings the tank through a wall.
   const halfX = (t.hull.size.x * BLOCK_SIZE) / 2;
   const halfZ = (t.hull.size.z * BLOCK_SIZE) / 2;
+  const radius = Math.hypot(halfX, halfZ) * 0.9;
   const cellHalf = BLOCK_SIZE / 2;
-  const ex = halfX + cellHalf;
-  const ez = halfZ + cellHalf;
-  const reach = Math.hypot(halfX, halfZ) + BLOCK_SIZE;
-  for (let iter = 0; iter < 4; iter++) {
-    let pushed = false;
+  const tankTop = t.hull.size.y * BLOCK_SIZE;
+  const dirX = Math.sin(t.heading);
+  const dirZ = Math.cos(t.heading);
+
+  for (let iter = 0; iter < 6; iter++) {
+    let bestDepth = 0;
+    let bestNx = 0;
+    let bestNz = 0;
     for (const s of w.structures) {
       if (!isBaseWall(s) || !s.grid.cells.some((c) => c)) continue;
-      const hx = (s.grid.size.x * BLOCK_SIZE) / 2 + reach;
-      const hz = (s.grid.size.z * BLOCK_SIZE) / 2 + reach;
-      if (Math.abs(t.x - s.x) > hx || Math.abs(t.z - s.z) > hz) continue;
-      for (let z = 0; z < s.grid.size.z && !pushed; z++) {
-        for (let y = 0; y < t.hull.size.y && !pushed; y++) {
-          for (let x = 0; x < s.grid.size.x; x++) {
-            if (!getCell(s.grid, x, y, z)) continue;
-            const wx = s.x + (x - s.grid.size.x / 2 + 0.5) * BLOCK_SIZE;
-            const wz = s.z + (z - s.grid.size.z / 2 + 0.5) * BLOCK_SIZE;
-            const lp = worldToHull(t, [wx, 0, wz]);
-            if (Math.abs(lp[0]) >= ex || Math.abs(lp[2]) >= ez) continue;
-            const px = ex - Math.abs(lp[0]);
-            const pz = ez - Math.abs(lp[2]);
-            const c = Math.cos(t.heading);
-            const sgn = Math.sin(t.heading);
+      const sx = (s.grid.size.x * BLOCK_SIZE) / 2;
+      const sz = (s.grid.size.z * BLOCK_SIZE) / 2;
+      if (t.x < s.x - sx - radius || t.x > s.x + sx + radius) continue;
+      if (t.z < s.z - sz - radius || t.z > s.z + sz + radius) continue;
+      const x0 = Math.max(0, Math.floor((t.x - radius - s.x) / BLOCK_SIZE + s.grid.size.x / 2));
+      const x1 = Math.min(s.grid.size.x - 1, Math.floor((t.x + radius - s.x) / BLOCK_SIZE + s.grid.size.x / 2));
+      const z0 = Math.max(0, Math.floor((t.z - radius - s.z) / BLOCK_SIZE + s.grid.size.z / 2));
+      const z1 = Math.min(s.grid.size.z - 1, Math.floor((t.z + radius - s.z) / BLOCK_SIZE + s.grid.size.z / 2));
+      for (let z = z0; z <= z1; z++) {
+        for (let x = x0; x <= x1; x++) {
+          let solid = false;
+          for (let y = 0; y < s.grid.size.y && y * BLOCK_SIZE < tankTop; y++) {
+            if (getCell(s.grid, x, y, z)) { solid = true; break; }
+          }
+          if (!solid) continue;
+          const bx = s.x + (x - s.grid.size.x / 2 + 0.5) * BLOCK_SIZE;
+          const bz = s.z + (z - s.grid.size.z / 2 + 0.5) * BLOCK_SIZE;
+          const nearestX = Math.max(bx - cellHalf, Math.min(t.x, bx + cellHalf));
+          const nearestZ = Math.max(bz - cellHalf, Math.min(t.z, bz + cellHalf));
+          const dx = t.x - nearestX;
+          const dz = t.z - nearestZ;
+          const d = Math.hypot(dx, dz);
+          if (d >= radius) continue;
+          let nx: number;
+          let nz: number;
+          let depth: number;
+          if (d > 1e-6) {
+            nx = dx / d;
+            nz = dz / d;
+            depth = radius - d;
+          } else {
+            // Centre is inside the block: eject along the shallowest face.
+            const px = cellHalf + radius - Math.abs(t.x - bx);
+            const pz = cellHalf + radius - Math.abs(t.z - bz);
             if (px < pz) {
-              const dir = lp[0] >= 0 ? 1 : -1;
-              t.x += dir * px * c;
-              t.z -= dir * px * sgn;
+              nx = t.x >= bx ? 1 : -1;
+              nz = 0;
+              depth = px;
             } else {
-              const dir = lp[2] >= 0 ? 1 : -1;
-              t.x += dir * pz * sgn;
-              t.z += dir * pz * c;
+              nx = 0;
+              nz = t.z >= bz ? 1 : -1;
+              depth = pz;
             }
-            t.speed *= 0.5;
-            pushed = true;
-            break;
+          }
+          if (depth > bestDepth) {
+            bestDepth = depth;
+            bestNx = nx;
+            bestNz = nz;
           }
         }
       }
-      if (pushed) break;
     }
-    if (!pushed) break;
+    if (bestDepth <= 0) break;
+    t.x += bestNx * bestDepth;
+    t.z += bestNz * bestDepth;
+    // Only a near-perpendicular hit bleeds speed. Glancing hits keep their
+    // momentum: the push-out already cancels the into-wall part of the motion,
+    // so the tank slides along the wall instead of sticking to it.
+    const into = dirX * bestNx + dirZ * bestNz;
+    if (into < -0.995) t.speed *= 0.5;
   }
 }
 

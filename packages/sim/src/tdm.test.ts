@@ -324,4 +324,29 @@ describe('TDM teams and bases', () => {
     for (let i = 0; i < 4; i++) stepWorld(w, [neutralCommand()]);
     expect(wall.grid.cells.filter(Boolean).length).toBeLessThan(before);
   });
+
+  it('slides along base walls without sticking or ejecting the tank', () => {
+    const w = cleanTdmWorld();
+    const wall = w.structures.find((s) => s.kind === 'baseWallZ')!;
+    const t = w.tanks[0];
+    t.x = wall.x + 2.5;
+    t.z = wall.z + 6;
+    t.heading = -Math.PI / 2 - 0.6;
+    t.speed = 0;
+    const startZ = t.z;
+    let prevX = t.x;
+    let prevZ = t.z;
+    let maxStep = 0;
+    for (let i = 0; i < 180; i++) {
+      stepWorld(w, [{ ...neutralCommand(), throttle: 1 }]);
+      maxStep = Math.max(maxStep, Math.hypot(t.x - prevX, t.z - prevZ));
+      prevX = t.x;
+      prevZ = t.z;
+    }
+    // Glancing contact should carry the tank along the wall...
+    expect(t.z).toBeLessThan(startZ - 0.2);
+    // ...without penetrating it or snapping a large distance in one tick.
+    expect(t.x).toBeGreaterThan(wall.x - 1);
+    expect(maxStep).toBeLessThan(1);
+  });
 });

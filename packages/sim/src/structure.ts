@@ -45,12 +45,13 @@ const WALL_Z_LONG: string[][] = [
   Array(20).fill('H'),
 ];
 
-// Large T-base walls: 12 m long, 0.9 m thick, 1.2 m high. Three cells thick
-// forces attackers to shoot through several layers, while remaining destructible.
-const BASE_WALL_X: string[][] = Array.from({ length: 4 }, () => [
+// Large T-base walls: 12 m long, 0.9 m thick, 3.6 m high. Three cells thick
+// forces attackers to shoot through several layers; the height stops tanks and
+// blocks sightlines.
+const BASE_WALL_X: string[][] = Array.from({ length: 12 }, () => [
   'H'.repeat(40), 'H'.repeat(40), 'H'.repeat(40),
 ]);
-const BASE_WALL_Z: string[][] = Array.from({ length: 4 }, () =>
+const BASE_WALL_Z: string[][] = Array.from({ length: 12 }, () =>
   Array(40).fill('HHH'),
 );
 
