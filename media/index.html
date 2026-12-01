@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VECTORZONE — captures</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 32px 20px 64px;
+        background: #000;
+        color: #39ff6b;
+        font: 15px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        text-shadow: 0 0 8px rgba(57, 255, 107, 0.35);
+      }
+      main { max-width: 1100px; margin: 0 auto; }
+      h1 { margin: 0 0 4px; font-size: 28px; letter-spacing: 4px; }
+      h2 { margin: 40px 0 10px; font-size: 16px; letter-spacing: 2px; color: #ffaa33; }
+      p { margin: 0 0 18px; color: #39ff6bb0; }
+      a { color: #ffaa33; }
+      video {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 1px solid #39ff6b66;
+        background: #000;
+        box-shadow: 0 0 24px rgba(57, 255, 107, 0.12);
+      }
+      .note { margin-top: 6px; font-size: 12px; color: #39ff6b80; }
+      @media (min-width: 900px) {
+        .row { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>VECTORZONE</h1>
+      <p>60 fps captures · no HUD · <a href="../">play the game</a></p>
+
+      <section id="base">
+        <h2>TDM BASE ASSAULT</h2>
+        <video controls preload="metadata" playsinline poster="base-assault.jpg">
+          <source src="base-assault.mp4" type="video/mp4" />
+        </video>
+        <p class="note">Inside a fully alerted T-shaped base: turrets firing, gates up, player returning fire.</p>
+      </section>
+
+      <section id="volcano">
+        <h2>VOLCANO ERUPTION</h2>
+        <video controls preload="metadata" playsinline poster="volcano-eruption.jpg">
+          <source src="volcano-eruption.mp4" type="video/mp4" />
+        </video>
+        <p class="note">Projectiles and lava pools destroy tanks while the forest battle continues; the player tank runs the pool.</p>
+      </section>
+
+      <section id="bomber">
+        <h2>BOMBER RUN</h2>
+        <video controls preload="metadata" playsinline poster="bomber-missile.jpg">
+          <source src="bomber-missile.mp4" type="video/mp4" />
+        </video>
+        <p class="note">The bomber destroys a missile volley, the tank shoots down the one aimed at it, then a bomb finishes the tank.</p>
+      </section>
+    </main>
+  </body>
+</html>
