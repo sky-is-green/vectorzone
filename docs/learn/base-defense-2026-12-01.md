@@ -42,7 +42,9 @@ Each base is a T-shaped compound at the map end.
   gates are added separately.
 - Three neutral four-mine fields sit in the middle at `(-30, 0)`, `(30, 0)`, and
   `(0, 58)`. They have `owner = -1`, trigger for either team, and credit no
-  killer.
+  killer. Mines detonate when shot.
+- Three permanent neutral caltrop zones sit at `(-52, 30)`, `(52, 30)`, and
+  `(0, -46)`; they affect both teams and also detonate when shot.
 - Both bases are exact mirrors; a sim test compares every base wall, turret,
   generator, and drone by mirrored coordinates.
 
@@ -86,7 +88,7 @@ Each base is a T-shaped compound at the map end.
 - Browser: T base with 44 large 3.6 m walls, 20 turrets, 12 drones, 46 pines,
   115–170 draw calls, zero console errors. Head-on impact stops cleanly; a
   glancing approach slides along the wall.
-- Full gate: 273 tests; 172.9 KB gzipped.
+- Full gate: 274 tests; 173.3 KB gzipped.
 - Live deployment `235801f` served `index-D-65vF80.js`: Forest TDM map data
   contained only pines, fences were both gates, and 12 neutral mines were
   present mid-map. Zero console errors.

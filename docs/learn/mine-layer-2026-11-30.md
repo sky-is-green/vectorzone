@@ -48,3 +48,9 @@ were unlocked in later ability passes.
 - Live deployment `beb79ec` served `index-BelPmYUD.js`: one playable card
   (Mine Layer), three locked cards, FFA, `MAP: FOREST`; pressing `E` deployed a
   mine, it armed, and charges dropped 3 → 2. Zero console errors.
+
+## Shootable mines
+
+- A shell crossing a mine at low altitude detonates it immediately and is
+  consumed.
+- Neutral minefields in Forest TDM use `owner = -1` and credit no killer.

@@ -353,7 +353,7 @@ const caltropMat = makeLineMaterial(0xffb84d, 2.0, { transparent: true, opacity:
 const caltropFillMat = new THREE.MeshBasicMaterial({
   color: 0xffb84d,
   transparent: true,
-  opacity: 0.08,
+  opacity: 0.02,
   side: THREE.DoubleSide,
   depthWrite: false,
   fog: false,
@@ -1426,15 +1426,20 @@ function frame(now: number): void {
           f.x + Math.sin(b) * r, 0.03, f.z + Math.cos(b) * r,
         );
       }
-      for (let i = 0; i < 18; i++) {
+      for (let i = 0; i < 24; i++) {
         const a = caltropNoise(f.id * 31 + i) * Math.PI * 2;
         const rr = Math.sqrt(caltropNoise(f.id * 57 + i + 7)) * r * 0.82;
         const sx = f.x + Math.sin(a) * rr;
         const sz = f.z + Math.cos(a) * rr;
+        // A three-axis spike jack, not just a circle marker.
         pos.push(
-          sx - 0.2, 0.11, sz, sx + 0.2, 0.11, sz,
-          sx, 0.11, sz - 0.2, sx, 0.11, sz + 0.2,
-          sx, 0.02, sz, sx, 0.48, sz,
+          sx - 0.26, 0.16, sz, sx + 0.26, 0.16, sz,
+          sx, 0.16, sz - 0.26, sx, 0.16, sz + 0.26,
+          sx, 0.02, sz, sx, 0.46, sz,
+          sx - 0.2, 0.04, sz, sx + 0.2, 0.34, sz,
+          sx + 0.2, 0.04, sz, sx - 0.2, 0.34, sz,
+          sx, 0.04, sz - 0.2, sx, 0.34, sz + 0.2,
+          sx, 0.04, sz + 0.2, sx, 0.34, sz - 0.2,
         );
       }
     }

@@ -387,7 +387,13 @@ const NEUTRAL_MINE_FIELDS = [
   { x: 0, z: 58 },
 ] as const;
 
-/** Small neutral mine clusters in the middle of Forest TDM. */
+const NEUTRAL_CALTROP_FIELDS = [
+  { x: -52, z: 30 },
+  { x: 52, z: 30 },
+  { x: 0, z: -46 },
+] as const;
+
+/** Small neutral mine clusters and permanent caltrop zones in Forest TDM. */
 function addNeutralMinefields(w: World): void {
   for (const field of NEUTRAL_MINE_FIELDS) {
     for (let n = 0; n < 4; n++) {
@@ -402,6 +408,16 @@ function addNeutralMinefields(w: World): void {
         armed: true,
       });
     }
+  }
+  for (const field of NEUTRAL_CALTROP_FIELDS) {
+    w.caltrops.push({
+      id: w.nextId++,
+      owner: -1,
+      x: field.x,
+      z: field.z,
+      radius: 4,
+      untilTick: MATCH_TICKS + 600,
+    });
   }
 }
 
@@ -603,6 +619,21 @@ function damageCell(w: World, ctx: GridCtx, c: V3, dmg: number, damaged: Damaged
 
 // --- shells ----------------------------------------------------------------
 
+function segmentPointHit(
+  ax: number, az: number, bx: number, bz: number,
+  px: number, pz: number, radius: number,
+): boolean {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const l2 = dx * dx + dz * dz;
+  const u = l2 > 1e-9
+    ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2))
+    : 1;
+  const cx = ax + dx * u;
+  const cz = az + dz * u;
+  return Math.hypot(px - cx, pz - cz) <= radius;
+}
+
 function stepShells(w: World, damaged: Damaged): void {
   const step = SHELL_SPEED * TICK_DT;
   const ctxs = gridCtxs(w);
@@ -632,6 +663,49 @@ function stepShells(w: World, damaged: Damaged): void {
       w.events.push({ kind: 'shellImpact', pos: [...sh.pos] });
       continue;
     }
+
+    // Shooting a mine or caltrop field detonates it.
+    const endX = sh.pos[0] + sh.dir[0] * step;
+    const endZ = sh.pos[2] + sh.dir[2] * step;
+    let hazardHit = false;
+    if (sh.pos[1] < 1.5) {
+      for (let i = 0; i < w.mines.length; i++) {
+        const mine = w.mines[i];
+        if (!segmentPointHit(sh.pos[0], sh.pos[2], endX, endZ, mine.x, mine.z, 0.85)) continue;
+        w.mines.splice(i, 1);
+        w.pendingExplosions.push({
+          pos: [mine.x, 0.4, mine.z],
+          radius: MINE_BLAST_RADIUS,
+          damage: MINE_BLAST_DAMAGE,
+          source: 'mine',
+          by: mine.owner < 0 ? null : mine.owner,
+        });
+        sh.alive = false;
+        w.events.push({ kind: 'shellImpact', pos: [mine.x, 0.4, mine.z] });
+        hazardHit = true;
+        break;
+      }
+    }
+    if (!hazardHit && sh.pos[1] < 0.9) {
+      for (let i = 0; i < w.caltrops.length; i++) {
+        const field = w.caltrops[i];
+        if (!segmentPointHit(sh.pos[0], sh.pos[2], endX, endZ, field.x, field.z, field.radius)) continue;
+        w.caltrops.splice(i, 1);
+        w.pendingExplosions.push({
+          pos: [field.x, 0.4, field.z],
+          radius: 3,
+          damage: 6,
+          source: 'caltrops',
+          by: field.owner < 0 ? null : field.owner,
+        });
+        sh.alive = false;
+        w.events.push({ kind: 'shellImpact', pos: [field.x, 0.4, field.z] });
+        hazardHit = true;
+        break;
+      }
+    }
+    if (hazardHit) continue;
+
     const cands: { t: number; ctx: GridCtx; cell: V3 }[] = [];
     for (const ctx of ctxs) {
       if (ctx.tank && ctx.tank.id === sh.owner) continue;
@@ -1044,7 +1118,7 @@ function stepCaltrops(w: World, damaged: Damaged): void {
       if (!treads.length) continue;
       for (let n = 0; n < CALTROPS_DAMAGE_BLOCKS && treads.length; n++) {
         const c = treads.splice(Math.floor(w.rng.next() * treads.length), 1)[0];
-        damageCell(w, { g: t.hull, tank: t, part: 'hull' }, c, CALTROPS_DAMAGE, damaged, f.owner, 'caltrops');
+        damageCell(w, { g: t.hull, tank: t, part: 'hull' }, c, CALTROPS_DAMAGE, damaged, f.owner < 0 ? null : f.owner, 'caltrops');
       }
     }
   }

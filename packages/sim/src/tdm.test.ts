@@ -154,7 +154,7 @@ describe('TDM teams and bases', () => {
     const deploy = neutralCommand();
     deploy.deployPressed = true;
     stepWorld(w, [deploy]);
-    const field = w.caltrops[0];
+    const field = w.caltrops.find((c) => c.owner === 0)!;
     const ally = createTank(50, field.x, field.z, 0, 0);
     ally.spawnTick = w.tick - 300;
     w.tanks.push(ally);
@@ -182,6 +182,9 @@ describe('TDM teams and bases', () => {
     expect(w.fences.every((f) => f.kind === 'gate')).toBe(true);
     const neutral = w.mines.filter((m) => m.owner < 0);
     expect(neutral.length).toBeGreaterThanOrEqual(12);
+    const neutralCal = w.caltrops.filter((c) => c.owner < 0);
+    expect(neutralCal).toHaveLength(3);
+    expect(neutralCal.every((c) => c.radius === 4)).toBe(true);
     for (const mine of neutral) {
       expect(Math.abs(mine.x)).toBeLessThan(40);
       expect(mine.z).toBeGreaterThanOrEqual(-5);
@@ -215,6 +218,35 @@ describe('TDM teams and bases', () => {
       redExploded = w2.events.some((e) => e.kind === 'explosion' && e.source === 'mine');
     }
     expect(redExploded).toBe(true);
+  });
+
+  it('detonates neutral mines and caltrops when shot', () => {
+    const w = cleanTdmWorld();
+    const mine = w.mines.find((m) => m.owner < 0)!;
+    w.shells.push({
+      id: 960, owner: 0, pos: [mine.x - 6, 0.5, mine.z], dir: [1, 0, 0],
+      budget: 40, alive: true,
+    });
+    let mineExploded = false;
+    for (let i = 0; i < 12 && !mineExploded; i++) {
+      stepWorld(w, [neutralCommand()]);
+      mineExploded = w.events.some((e) => e.kind === 'explosion' && e.source === 'mine');
+    }
+    expect(mineExploded).toBe(true);
+    expect(w.mines.some((m) => m.id === mine.id)).toBe(false);
+
+    const cal = w.caltrops.find((c) => c.owner < 0)!;
+    w.shells.push({
+      id: 961, owner: 0, pos: [cal.x - 6, 0.5, cal.z], dir: [1, 0, 0],
+      budget: 40, alive: true,
+    });
+    let calExploded = false;
+    for (let i = 0; i < 12 && !calExploded; i++) {
+      stepWorld(w, [neutralCommand()]);
+      calExploded = w.events.some((e) => e.kind === 'explosion' && e.source === 'caltrops');
+    }
+    expect(calExploded).toBe(true);
+    expect(w.caltrops.some((c) => c.id === cal.id)).toBe(false);
   });
 
   it('adds destructible walls and staged base turrets', () => {
