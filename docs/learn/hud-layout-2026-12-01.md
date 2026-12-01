@@ -34,4 +34,7 @@
   BASE`), three alerts, and three kill-feed rows showed no overlaps. Alerts
   measured `top = 202px` with both captures active.
 - Dev-mode probe: stats at y 591–608 at 700 px height, clear of HULL at y 622.
+- Live deployment `225ac74` served `index-DiexbWi4.js` /
+  `index-Bp0wdmc3.css`: two capture bars, alerts at `top = 202px`, three
+  top-right kill-feed rows, zero console errors.
 - 259 tests; 171.8 KB gzipped.
