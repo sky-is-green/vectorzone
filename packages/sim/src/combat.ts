@@ -41,12 +41,19 @@ export interface Blast {
   pos: V3;
   radius: number;
   damage: number;
-  source: 'ammo' | 'missile' | 'bomb' | 'volcano' | 'meteor' | 'selfDestruct' | 'mine' | 'caltrops' | 'drone';
+  source: 'ammo' | 'missile' | 'bomb' | 'volcano' | 'meteor' | 'artillery' | 'selfDestruct' | 'mine' | 'caltrops' | 'drone';
   by?: number | null;
 }
 
 export const VOLCANO_BLAST_RADIUS = 7;
 export const VOLCANO_BLAST_DAMAGE = 6;
+/** Final kill-streak: one match-wide four-shot bombardment (no lava). */
+export const ARTILLERY_SALVO = 4;
+export const ARTILLERY_SPREAD = 9; // salvo points sit this far from the chosen centre
+export const ARTILLERY_BLAST_RADIUS = 6.5;
+export const ARTILLERY_BLAST_DAMAGE = 7;
+export const ARTILLERY_TELEGRAPH_TICKS = 100; // 1.67 s from call to first shell
+export const ARTILLERY_STAGGER_TICKS = 12; // shells walk around the ring
 export const LAVA_RADIUS = 6;
 export const LAVA_TICKS = 2400; // 40 s
 export const LAVA_DAMAGE = 3;
@@ -77,8 +84,9 @@ export type SimEvent =
   | { kind: 'missileLock'; id: number; pos: V3 }
   | { kind: 'matchEnd' }
   | { kind: 'bombTelegraph'; pos: V3 }
-  | { kind: 'powerupEarned'; powerup: 'missile' | 'supertank' | 'bomber'; streak: number }
-  | { kind: 'powerupUsed'; powerup: 'missile' | 'supertank' | 'bomber' }
+  | { kind: 'powerupEarned'; powerup: 'missile' | 'supertank' | 'bomber' | 'artillery'; streak: number }
+  | { kind: 'powerupUsed'; powerup: 'missile' | 'supertank' | 'bomber' | 'artillery' }
+  | { kind: 'artilleryCalled'; pos: V3 }
   | { kind: 'baseCaptured'; team: number; baseTeam: number }
   | { kind: 'baseStageCaptured'; team: number; baseTeam: number; stage: number; stages: number }
   | { kind: 'droneLaunched'; id: number; team: number; pos: V3 }

@@ -61,7 +61,8 @@ export interface HudState {
   caltropBlips: { x: number; z: number }[];
   shieldLines: { ax: number; az: number; bx: number; bz: number }[];
   streak: number;
-  powerups: { missile: boolean; supertank: boolean; bomber: boolean };
+  powerups: { missile: boolean; supertank: boolean; bomber: boolean; artillery: boolean };
+  artilleryAim: boolean;
   bomberRun: boolean;
   bomberSecondsLeft: number | null;
   now: number;
@@ -142,6 +143,19 @@ export function createHud(): {
     const P = s.palette;
     const hud = P.hud;
     const viewHeading = radarViewHeading(s.heading, s.turretYaw);
+
+    if (s.artilleryAim) {
+      ctx.font = 'bold 18px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffaa33';
+      ctx.shadowColor = '#ffaa33';
+      ctx.shadowBlur = 12;
+      ctx.fillText('ARTILLERY BOMBARD', w / 2, 40);
+      ctx.font = 'bold 11px monospace';
+      ctx.fillText('MOVE CURSOR · CLICK TO FIRE 4 SHELLS · ESC TO CANCEL', w / 2, 60);
+      ctx.shadowBlur = 0;
+      ctx.textAlign = 'left';
+    }
 
     const cx = w / 2;
     const cy = RADAR_TOP + RADAR_R;
@@ -545,6 +559,7 @@ export function createHud(): {
     if (s.powerups.missile) tokens.push('1 MISSILE');
     if (s.powerups.supertank) tokens.push('2 SUPERTANK');
     if (s.powerups.bomber) tokens.push('3 BOMBER');
+    if (s.powerups.artillery) tokens.push('4 ARTILLERY');
     if (tokens.length) {
       ctx.fillStyle = '#ffaa33';
       ctx.fillText(tokens.join(' · '), w - 12, h - 94);

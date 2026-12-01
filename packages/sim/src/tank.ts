@@ -39,6 +39,12 @@ export interface TankCommand {
   selfDestruct?: boolean;
   /** One-shot kill-streak reward request from the player. */
   powerup?: import('./powerups').PowerupId;
+  /** Artillery targeting: absolute world point under the tactical cursor. */
+  artilleryAim?: { x: number; z: number };
+  /** One-shot confirm of the artillery salvo. */
+  artilleryFire?: boolean;
+  /** One-shot cancel that forfeits the called bombardment. */
+  artilleryCancel?: boolean;
 }
 
 export const neutralCommand = (): TankCommand => ({

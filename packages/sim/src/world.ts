@@ -17,6 +17,11 @@ import {
 import { anchorCells, detachDisconnected, makeStructure, type Structure } from './structure';
 import { raycastGrid, type V3 } from './raycast';
 import {
+  ARTILLERY_BLAST_RADIUS,
+  ARTILLERY_SALVO,
+  ARTILLERY_SPREAD,
+  ARTILLERY_STAGGER_TICKS,
+  ARTILLERY_TELEGRAPH_TICKS,
   CHUNK_SETTLE_TICKS,
   EXPLOSION_DAMAGE,
   EXPLOSION_RADIUS,
@@ -212,6 +217,12 @@ export interface World {
   bomber: Bomber | null;
   bomberAim: { x: number; z: number } | null;
   bomberCommand: TankCommand | null;
+  /** Non-null while the player is placing the once-per-match artillery salvo. */
+  artilleryAim: { x: number; z: number } | null;
+  /** The match-wide artillery use has been committed (earned and spent). */
+  artilleryUsed: boolean;
+  /** Keep the tactical camera (and the hull) until the last shell lands. */
+  artilleryWatchUntil: number;
   telegraphs: Telegraph[];
   fences: Fence[];
   sky: SkyProfile;
@@ -609,6 +620,9 @@ export function createWorld(
     bomber: null,
     bomberAim: null,
     bomberCommand: null,
+    artilleryAim: null,
+    artilleryUsed: false,
+    artilleryWatchUntil: 0,
     telegraphs: [],
     fences: forestTdm ? [] : def.fences.map((f) => ({ ...f })),
     sky: def.sky,
@@ -957,9 +971,12 @@ function stepIntegrity(w: World, damaged: Damaged): void {
           grantPowerup(w, 'missile');
           grantPowerup(w, 'supertank');
           grantPowerup(w, 'bomber');
+          grantPowerup(w, 'artillery');
         }
         if (ctx.tank.id === 0) {
           w.playerStreak = 0;
+          w.artilleryAim = null;
+          w.artilleryWatchUntil = 0;
           if (w.mode === 'tdm') {
             w.respawnTick = w.tick + RESPAWN_TICKS;
           } else {
@@ -1162,6 +1179,9 @@ function deployShield(w: World, t: Tank): void {
 
 function grantPowerup(w: World, id: PowerupId): void {
   if (w.playerStreak !== POWERUP_THRESHOLDS[id] || w.powerups[id]) return;
+  // The final reward is a single shared call per match: once claimed, no
+  // later kill streak can earn another.
+  if (id === 'artillery' && w.artilleryUsed) return;
   w.powerups[id] = true;
   w.events.push({ kind: 'powerupEarned', powerup: id, streak: w.playerStreak });
 }
@@ -1169,6 +1189,14 @@ function grantPowerup(w: World, id: PowerupId): void {
 /** Consume an earned reward. Returns false when nothing was available. */
 function usePowerup(w: World, t: Tank, id: PowerupId): boolean {
   if (!w.powerups[id] || !t.alive) return false;
+  if (id === 'artillery') {
+    if (w.artilleryUsed || w.artilleryAim) return false;
+    w.artilleryUsed = true;
+    w.powerups.artillery = false;
+    w.artilleryAim = { x: t.x, z: t.z };
+    w.events.push({ kind: 'powerupUsed', powerup: 'artillery' });
+    return true;
+  }
   const enemies = w.tanks.filter(
     (x) => x.alive && x.id !== t.id && (w.mode === 'ffa' || x.team !== t.team),
   );
@@ -1215,6 +1243,30 @@ function usePowerup(w: World, t: Tank, id: PowerupId): boolean {
   w.powerups[id] = false;
   w.events.push({ kind: 'powerupUsed', powerup: id });
   return true;
+}
+
+/** Queue the once-per-match salvo: four volcano-style shells in a ring. */
+function callArtillery(w: World, x: number, z: number): void {
+  const edge = w.arenaHalf - (ARTILLERY_SPREAD + ARTILLERY_BLAST_RADIUS);
+  const cx = Math.max(-edge, Math.min(edge, x));
+  const cz = Math.max(-edge, Math.min(edge, z));
+  for (let i = 0; i < ARTILLERY_SALVO; i++) {
+    const a = (i / ARTILLERY_SALVO) * Math.PI * 2;
+    const sx = cx + Math.sin(a) * ARTILLERY_SPREAD;
+    const sz = cz + Math.cos(a) * ARTILLERY_SPREAD;
+    w.telegraphs.push({
+      x: sx,
+      z: sz,
+      impactTick: w.tick + ARTILLERY_TELEGRAPH_TICKS + i * ARTILLERY_STAGGER_TICKS,
+      radius: ARTILLERY_BLAST_RADIUS,
+      kind: 'artillery',
+      ownerId: 0,
+    });
+    w.events.push({ kind: 'bombTelegraph', pos: [sx, 0, sz] });
+  }
+  w.artilleryWatchUntil =
+    w.tick + ARTILLERY_TELEGRAPH_TICKS + ARTILLERY_STAGGER_TICKS * (ARTILLERY_SALVO - 1) + 30;
+  w.events.push({ kind: 'artilleryCalled', pos: [cx, 0, cz] });
 }
 
 /** Caltrops are indiscriminate: they slow every tank inside and chew treads. */
@@ -1417,6 +1469,7 @@ function stepDrones(w: World, damaged: Damaged): void {
           grantPowerup(w, 'missile');
           grantPowerup(w, 'supertank');
           grantPowerup(w, 'bomber');
+          grantPowerup(w, 'artillery');
         }
         w.events.push({ kind: 'droneKilled', id: d.id, team: d.team, by: sh.owner, pos: [d.x, d.y, d.z] });
         w.events.push({ kind: 'explosion', pos: [d.x, d.y, d.z], radius: 2, damage: 0, source: 'airburst' });
@@ -1636,8 +1689,26 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
   }
   const playerCmd = commands[0] ?? neutralCommand();
   const pilotingBomber = w.bomber?.playerControlled === true && w.bomber.owner === 0;
-  if (!pilotingBomber && playerCmd.powerup && w.tanks[0].alive) {
+  const artilleryBusy = w.artilleryAim !== null || w.tick < w.artilleryWatchUntil;
+  if (!pilotingBomber && !artilleryBusy && playerCmd.powerup && w.tanks[0].alive) {
     usePowerup(w, w.tanks[0], playerCmd.powerup);
+  }
+  // Tactical artillery view: the hull is frozen while the player picks the
+  // impact area. Fire commits the salvo; cancel forfeits the single use.
+  if (w.artilleryAim) {
+    if (!w.tanks[0].alive || playerCmd.artilleryCancel) {
+      w.artilleryAim = null;
+    } else {
+      if (playerCmd.artilleryAim) {
+        const edge = w.arenaHalf - (ARTILLERY_SPREAD + ARTILLERY_BLAST_RADIUS);
+        w.artilleryAim.x = Math.max(-edge, Math.min(edge, playerCmd.artilleryAim.x));
+        w.artilleryAim.z = Math.max(-edge, Math.min(edge, playerCmd.artilleryAim.z));
+      }
+      if (playerCmd.artilleryFire) {
+        callArtillery(w, w.artilleryAim.x, w.artilleryAim.z);
+        w.artilleryAim = null;
+      }
+    }
   }
   w.bomberCommand = playerCmd;
 
@@ -1647,7 +1718,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     const brain = w.brains.get(t.id);
     const piloting = w.bomber?.playerControlled === true && w.bomber.owner === 0;
     const cmd = i === 0
-      ? (piloting ? neutralCommand() : playerCmd)
+      ? (piloting || artilleryBusy ? neutralCommand() : playerCmd)
       : brain ? thinkBrain(w, brain, t) : neutralCommand();
     if (i === 0 && cmd.selfDestruct && t.selfDestructTick === null && tankEffectiveness(t).drive <= 0) {
       t.selfDestructTick = w.tick + SELF_DESTRUCT_TICKS;
@@ -1819,7 +1890,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
 
 /** Stable hash of world state — the determinism gate compares these. */
 export function hashWorld(w: World): string {
-  const parts: string[] = [`${w.seed}|${w.mode}|${w.tick}|${w.rng.state()}|${w.score}|${w.lives}|${w.teamScores[0]}:${w.teamScores[1]}|${w.playerStreak}|${w.powerups.missile ? 1 : 0}${w.powerups.supertank ? 1 : 0}${w.powerups.bomber ? 1 : 0}|${w.matchWinner ?? -1}|${w.captures.map((c) => `${c.baseTeam}:${c.stage}:${c.progress.toFixed(4)}`).join(',')}|${w.drones.filter((d) => d.active && d.alive).length}|${w.droneShots.length}|${w.phase}`];
+  const parts: string[] = [`${w.seed}|${w.mode}|${w.tick}|${w.rng.state()}|${w.score}|${w.lives}|${w.teamScores[0]}:${w.teamScores[1]}|${w.playerStreak}|${w.powerups.missile ? 1 : 0}${w.powerups.supertank ? 1 : 0}${w.powerups.bomber ? 1 : 0}${w.powerups.artillery ? 1 : 0}|${w.artilleryUsed ? 1 : 0}|${w.artilleryAim ? `${w.artilleryAim.x.toFixed(3)},${w.artilleryAim.z.toFixed(3)}` : '-'}|${w.artilleryWatchUntil}|${w.matchWinner ?? -1}|${w.captures.map((c) => `${c.baseTeam}:${c.stage}:${c.progress.toFixed(4)}`).join(',')}|${w.drones.filter((d) => d.active && d.alive).length}|${w.droneShots.length}|${w.phase}`];
   for (const t of w.tanks) {
     parts.push(
       [t.id, t.team, t.x, t.z, t.heading, t.speed, t.turretYaw, t.gunPitch, t.hull.rev, t.turret.rev, t.alive ? 1 : 0, t.selfDestructTick ?? -1]

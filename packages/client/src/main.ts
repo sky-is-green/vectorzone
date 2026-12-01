@@ -17,6 +17,8 @@ import {
 } from './fatlines';
 import {
   ABILITIES,
+  ARTILLERY_BLAST_RADIUS,
+  ARTILLERY_SPREAD,
   BLOCK_SIZE,
   createAbilityRuntime,
   createWorld,
@@ -63,6 +65,7 @@ document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x000000);
 scene.fog = new THREE.Fog(0x000000, 60, 260); // floor fades; horizon ignores fog
+const sceneFog = scene.fog as THREE.Fog;
 
 const camera = new THREE.PerspectiveCamera(
   60,
@@ -455,6 +458,54 @@ const bomberSightMat = makeLineMaterial(0xff4433, 2.4, { transparent: true, opac
 const bomberSight = makeFatLinesFromPositions(BOMBSIGHT_GEOMETRY, bomberSightMat);
 bomberSight.visible = false;
 scene.add(bomberSight);
+
+// --- final kill-streak: top-down artillery target reticle -------------------
+const ARTILLERY_ZONE_RADIUS = ARTILLERY_SPREAD + ARTILLERY_BLAST_RADIUS;
+const ARTILLERY_CAM_HEIGHT = 340;
+const ARTILLERY_RETICLE_GEOMETRY = (() => {
+  const pos: number[] = [];
+  const ring = (cx: number, cz: number, r: number, segs: number) => {
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const b = ((i + 1) / segs) * Math.PI * 2;
+      pos.push(
+        cx + Math.sin(a) * r, 0, cz + Math.cos(a) * r,
+        cx + Math.sin(b) * r, 0, cz + Math.cos(b) * r,
+      );
+    }
+  };
+  ring(0, 0, ARTILLERY_ZONE_RADIUS, 48);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    ring(Math.sin(a) * ARTILLERY_SPREAD, Math.cos(a) * ARTILLERY_SPREAD, ARTILLERY_BLAST_RADIUS, 20);
+  }
+  pos.push(-3, 0, 0, 3, 0, 0, 0, 0, -3, 0, 0, 3);
+  return new Float32Array(pos);
+})();
+const artillerySightMat = makeLineMaterial(0xffaa33, 2.2, { transparent: true, opacity: 0.9, fog: false });
+const artillerySight = makeFatLinesFromPositions(ARTILLERY_RETICLE_GEOMETRY, artillerySightMat);
+artillerySight.visible = false;
+scene.add(artillerySight);
+
+// Tactical pointer: only the artillery view consumes it, so ordinary clicks
+// on menus never queue a strike.
+const pointer = { x: 0, y: 0, has: false, click: false, cancel: false };
+renderer.domElement.addEventListener('pointermove', (e) => {
+  pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+  pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  pointer.has = true;
+});
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (e.button === 0) pointer.click = true;
+});
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape') pointer.cancel = true;
+});
+let artilleryCamActive = false;
+const artilleryRay = new THREE.Raycaster();
+const artilleryNdc = new THREE.Vector2();
+const artilleryGround = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const artilleryHit = new THREE.Vector3();
 let debugAi = false;
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyX') debugAi = !debugAi;
@@ -954,8 +1005,19 @@ function frame(now: number): void {
   last = now;
   accumulator += dt;
   const cmd = readCommand();
+  // The tactical view owns the cursor; project it onto the ground plane.
+  if (gameStarted && world.artilleryAim && artilleryCamActive) {
+    artilleryNdc.set(pointer.x, pointer.y);
+    artilleryRay.setFromCamera(artilleryNdc, camera);
+    if (artilleryRay.ray.intersectPlane(artilleryGround, artilleryHit)) {
+      cmd.artilleryAim = { x: artilleryHit.x, z: artilleryHit.z };
+    }
+    if (pointer.click) cmd.artilleryFire = true;
+    if (pointer.cancel) cmd.artilleryCancel = true;
+  }
   const evQueue: SimEvent[] = [];
   let simMs = 0;
+  let stepped = 0;
   if (gameStarted && world.phase !== 'over') {
     while (accumulator >= TICK_DT) {
       const t = performance.now();
@@ -963,9 +1025,16 @@ function frame(now: number): void {
       simMs += performance.now() - t;
       evQueue.push(...world.events);
       accumulator -= TICK_DT;
+      stepped++;
     }
   } else {
     accumulator = 0;
+  }
+  // Keep a queued click until a sim tick can consume it: render frames run
+  // faster than 60 Hz, and most frames step no ticks at all.
+  if (stepped > 0 || world.artilleryAim === null) {
+    pointer.click = false;
+    pointer.cancel = false;
   }
   const syncStart = performance.now();
   tank = world.tanks[0];
@@ -1246,6 +1315,14 @@ function frame(now: number): void {
   } else {
     bomberSight.visible = false;
   }
+  if (world.artilleryAim) {
+    artillerySight.visible = true;
+    artillerySight.position.set(world.artilleryAim.x, 0.15, world.artilleryAim.z);
+    artillerySight.rotation.y = now / 4000;
+    (artillerySightMat as LineMaterial).opacity = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(now / 160));
+  } else {
+    artillerySight.visible = false;
+  }
 
   // Base-defense drones.
   for (const d of world.drones) {
@@ -1269,18 +1346,18 @@ function frame(now: number): void {
   // telegraph rings pulse while a bomb is inbound (>= 1.5 s warning)
   for (const tg of world.telegraphs) {
     const pulse = 0.5 + 0.5 * Math.sin(now / 90);
-    const ringSegments = tg.kind === 'volcano' ? 32 : 16;
+    const ringSegments = tg.kind === 'volcano' ? 32 : tg.kind === 'artillery' ? 24 : 16;
     for (let i = 0; i < ringSegments; i++) {
       const a = (i / ringSegments) * Math.PI * 2;
       smoke.spawn(
         tg.x + Math.sin(a) * tg.radius, 0.05, tg.z + Math.cos(a) * tg.radius,
         0, 0, 0,
-        0.12, tint.hazard[0] * pulse, tint.hazard[1] * pulse, tint.hazard[2] * pulse, tg.kind === 'volcano' ? 1.2 : 0.5,
+        0.12, tint.hazard[0] * pulse, tint.hazard[1] * pulse, tint.hazard[2] * pulse, tg.kind === 'volcano' ? 1.2 : tg.kind === 'artillery' ? 0.9 : 0.5,
         Math.cos(a), 0, -Math.sin(a),
       );
     }
     // visible falling projectile: volcanic bombs arc down from high above
-    if (tg.kind === 'volcano' || tg.kind === 'meteor') {
+    if (tg.kind === 'volcano' || tg.kind === 'meteor' || tg.kind === 'artillery') {
       const remain = Math.max(0, tg.impactTick - world.tick);
       const fall = 1 - remain / 90;
       const y = 85 * (1 - fall) * (1 - fall) + 1;
@@ -1500,10 +1577,12 @@ function frame(now: number): void {
     }
     else if (ev.kind === 'powerupEarned') {
       const label = ev.powerup === 'missile' ? 'MISSILE STRIKE [1]'
-        : ev.powerup === 'supertank' ? 'SUPERTANK [2]' : 'BOMBER RUN [3]';
+        : ev.powerup === 'supertank' ? 'SUPERTANK [2]'
+          : ev.powerup === 'bomber' ? 'BOMBER RUN [3]' : 'ARTILLERY BOMBARD [4]';
       hud.alert(`${label} READY`);
     }
-    else if (ev.kind === 'powerupUsed') {
+    else if (ev.kind === 'powerupUsed' && ev.powerup !== 'artillery') {
+      // Artillery already shows its aiming banner on the HUD.
       const label = ev.powerup === 'missile' ? 'MISSILE AWAY'
         : ev.powerup === 'supertank' ? 'SUPERTANK ONLINE' : 'BOMBER RUN STARTED';
       hud.alert(label);
@@ -1522,6 +1601,7 @@ function frame(now: number): void {
     else if (ev.kind === 'missileLock') { /* persistent HUD lock is state-driven */ }
     else if (ev.kind === 'selfDestructArmed' && ev.id === 0) hud.alert('SELF-DESTRUCT ARMED — 10s');
     else if (ev.kind === 'bombTelegraph') lastBombBlip = now;
+    else if (ev.kind === 'artilleryCalled') hud.alert('ARTILLERY INBOUND — 4 SHELLS');
     if (ev.kind === 'fire' && ev.owner === 0) shakeAmp = Math.min(0.35, shakeAmp + 0.035);
     if (ev.kind === 'explosion') {
       const d = Math.hypot(ev.pos[0] - tank.x, ev.pos[2] - tank.z);
@@ -1643,10 +1723,22 @@ function frame(now: number): void {
   turret.group.rotation.y = tank.turretYaw;
   turret.group.rotation.x = -tank.gunPitch; // +pitch = barrel up
 
+  // The tactical artillery view looks straight down from above the arena, so
+  // the normal fog wall would swallow the whole map: push it out while aiming.
+  const artilleryView = world.artilleryAim !== null || world.tick < world.artilleryWatchUntil;
+  sceneFog.near = artilleryView ? 300 : 60;
+  sceneFog.far = artilleryView ? 900 : 260;
+  artilleryCamActive = false;
+
   // camera = rigid gun mount (see GUN_EYE above); debug override stays world-space
   if (debug.cam) {
     camera.position.set(...debug.cam.p);
     camera.lookAt(...debug.cam.l);
+  } else if (artilleryView) {
+    // Fixed overhead view: the whole arena stays selectable.
+    artilleryCamActive = true;
+    camera.position.set(0, ARTILLERY_CAM_HEIGHT, 0.01);
+    camera.lookAt(0, 0, 0);
   } else if (deathCam?.stage === 'explosion') {
     const age = (now - deathCam.startedAt) / 1000;
     const a = age * 0.25;
@@ -1848,6 +1940,7 @@ function frame(now: number): void {
       .map((f) => ({ ax: f.ax, az: f.az, bx: f.bx, bz: f.bz })),
     streak: world.playerStreak,
     powerups: world.powerups,
+    artilleryAim: world.artilleryAim !== null,
     bomberRun: world.bomber?.playerControlled === true,
     bomberSecondsLeft: world.bomber?.playerControlled === true
       ? Math.max(0, ((world.bomber.runUntilTick ?? world.tick) - world.tick) / 60)

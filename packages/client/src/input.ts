@@ -23,7 +23,7 @@ let selfDestructQueued = false;
 const CAPTURED = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE',
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
-  'Space', 'Digit1', 'Digit2', 'Digit3', 'KeyB',
+  'Space', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyB',
 ]);
 
 function onDown(e: KeyboardEvent): void {
@@ -34,6 +34,7 @@ function onDown(e: KeyboardEvent): void {
       if (e.code === 'Digit1') pendingPowerup = 'missile';
       else if (e.code === 'Digit2') pendingPowerup = 'supertank';
       else if (e.code === 'Digit3') pendingPowerup = 'bomber';
+      else if (e.code === 'Digit4') pendingPowerup = 'artillery';
       else if (e.code === 'KeyB') selfDestructQueued = true;
     }
   }

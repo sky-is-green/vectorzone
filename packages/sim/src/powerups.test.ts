@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { createWorld, stepWorld } from './world';
 import { createEnemyTank, neutralCommand } from './tank';
 import { POWERUP_THRESHOLDS } from './powerups';
+import {
+  ARTILLERY_BLAST_RADIUS,
+  ARTILLERY_SALVO,
+  ARTILLERY_SPREAD,
+} from './combat';
 
 function tdmWorld() {
   const w = createWorld(61, 'classic', 'mines', 'tdm');
@@ -53,7 +58,7 @@ describe('kill-streak powerups', () => {
     kill(w, reds[2]);
     expect(w.playerStreak).toBe(7);
     expect(w.powerups.bomber).toBe(true);
-    expect(POWERUP_THRESHOLDS).toEqual({ missile: 3, supertank: 5, bomber: 7 });
+    expect(POWERUP_THRESHOLDS).toEqual({ missile: 3, supertank: 5, bomber: 7, artillery: 9 });
   });
 
   it('earns rewards in FFA too', () => {
@@ -147,6 +152,86 @@ describe('kill-streak powerups', () => {
     expect(b.speed).toBeGreaterThanOrEqual(6);
     for (let i = 0; i < 50; i++) stepWorld(w, [{ ...neutralCommand(), throttle: 1 }]);
     expect(b.speed).toBeGreaterThan(30);
+  });
+
+  it('earns one match-wide artillery at 9 kills', () => {
+    const w = tdmWorld();
+    const reds = w.tanks.filter((t) => t.alive && t.team === 1);
+    w.playerStreak = 8;
+    kill(w, reds[0]);
+    expect(w.playerStreak).toBe(9);
+    expect(w.powerups.artillery).toBe(true);
+
+    stepWorld(w, [{ ...neutralCommand(), powerup: 'artillery' }]);
+    expect(w.artilleryUsed).toBe(true);
+    expect(w.artilleryAim).toEqual({ x: w.tanks[0].x, z: w.tanks[0].z });
+    expect(w.powerups.artillery).toBe(false);
+
+    // Neither another activation nor a second 9-streak can grant it again.
+    stepWorld(w, [{ ...neutralCommand(), powerup: 'artillery', artilleryCancel: true }]);
+    w.playerStreak = 8;
+    kill(w, reds[1]);
+    expect(w.playerStreak).toBe(9);
+    expect(w.powerups.artillery).toBe(false);
+  });
+
+  it('bombards the chosen area with four shells and leaves no lava', () => {
+    const w = tdmWorld();
+    w.powerups.artillery = true;
+    stepWorld(w, [{ ...neutralCommand(), powerup: 'artillery' }]);
+    const tx = 30;
+    const tz = -20;
+    stepWorld(w, [{
+      ...neutralCommand(),
+      artilleryAim: { x: tx, z: tz },
+      artilleryFire: true,
+    }]);
+    const shots = w.telegraphs.filter((t) => t.kind === 'artillery');
+    expect(shots).toHaveLength(ARTILLERY_SALVO);
+    for (const shot of shots) {
+      expect(Math.hypot(shot.x - tx, shot.z - tz)).toBeCloseTo(ARTILLERY_SPREAD, 6);
+      expect(shot.radius).toBe(ARTILLERY_BLAST_RADIUS);
+      expect(shot.ownerId).toBe(0);
+    }
+    expect(new Set(shots.map((shot) => shot.impactTick)).size).toBe(ARTILLERY_SALVO);
+    expect(w.artilleryAim).toBeNull();
+    expect(w.artilleryWatchUntil).toBeGreaterThan(w.tick);
+    expect(w.events.some((e) => e.kind === 'artilleryCalled')).toBe(true);
+
+    // The tactical view holds (and the hull stays frozen) through the salvo.
+    const heldX = w.tanks[0].x;
+    const heldZ = w.tanks[0].z;
+    for (let i = 0; i < 30; i++) {
+      stepWorld(w, [{ ...neutralCommand(), throttle: 1, turn: 1 }]);
+    }
+    expect(w.tanks[0].x).toBeCloseTo(heldX, 6);
+    expect(w.tanks[0].z).toBeCloseTo(heldZ, 6);
+
+    let blasts = 0;
+    for (let i = 0; i < 240; i++) {
+      stepWorld(w, [neutralCommand()]);
+      blasts += w.events.filter((e) => e.kind === 'explosion' && e.source === 'artillery').length;
+    }
+    expect(blasts).toBeGreaterThanOrEqual(ARTILLERY_SALVO);
+    expect(w.telegraphs.filter((t) => t.kind === 'artillery')).toHaveLength(0);
+    expect(w.lavaPools).toHaveLength(0);
+  });
+
+  it('freezes the hull while aiming and cancels without firing', () => {
+    const w = tdmWorld();
+    w.powerups.artillery = true;
+    stepWorld(w, [{ ...neutralCommand(), powerup: 'artillery' }]);
+    const startX = w.tanks[0].x;
+    const startZ = w.tanks[0].z;
+    for (let i = 0; i < 30; i++) {
+      stepWorld(w, [{ ...neutralCommand(), throttle: 1, turn: 1 }]);
+    }
+    expect(w.tanks[0].x).toBeCloseTo(startX, 6);
+    expect(w.tanks[0].z).toBeCloseTo(startZ, 6);
+    stepWorld(w, [{ ...neutralCommand(), artilleryCancel: true }]);
+    expect(w.artilleryAim).toBeNull();
+    expect(w.telegraphs.filter((t) => t.kind === 'artillery')).toHaveLength(0);
+    expect(w.artilleryUsed).toBe(true);
   });
 
   it('keeps earned tokens through death', () => {

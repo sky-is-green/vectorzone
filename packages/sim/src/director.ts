@@ -8,7 +8,7 @@ import { createBrain } from './ai';
 import { createAbilityRuntime } from './abilities';
 import { createEnemyTank, neutralCommand, turretToWorld } from './tank';
 import { baseSpawnPoint, ffaSpawnPoint } from './spawn';
-import { BOMB_DROP_TICKS, VOLCANO_BLAST_RADIUS, VOLCANO_BLAST_DAMAGE } from './combat';
+import { ARTILLERY_BLAST_DAMAGE, BOMB_DROP_TICKS, VOLCANO_BLAST_DAMAGE } from './combat';
 import { bombAftermath } from './volcano';
 import { BLOCK_SIZE } from './grid';
 import type { World } from './world';
@@ -73,7 +73,7 @@ export interface Telegraph {
   z: number;
   impactTick: number;
   radius: number;
-  kind: 'bomb' | 'volcano' | 'meteor';
+  kind: 'bomb' | 'volcano' | 'meteor' | 'artillery';
   ownerId?: number;
 }
 
@@ -760,13 +760,16 @@ function stepTelegraphs(w: World): void {
   for (const t of due) {
     const volcano = t.kind === 'volcano';
     const meteor = t.kind === 'meteor';
+    const artillery = t.kind === 'artillery';
     w.pendingExplosions.push({
       pos: [t.x, 0.5, t.z],
-      radius: volcano ? VOLCANO_BLAST_RADIUS : meteor ? 4 : t.radius,
-      damage: volcano ? VOLCANO_BLAST_DAMAGE : meteor ? 5 : 3,
-      source: volcano ? 'volcano' : meteor ? 'meteor' : 'bomb',
+      radius: volcano || artillery ? t.radius : meteor ? 4 : t.radius,
+      damage: volcano ? VOLCANO_BLAST_DAMAGE : artillery ? ARTILLERY_BLAST_DAMAGE : meteor ? 5 : 3,
+      source: volcano ? 'volcano' : artillery ? 'artillery' : meteor ? 'meteor' : 'bomb',
       by: t.ownerId ?? null,
     });
-    if (t.kind !== 'bomb') bombAftermath(w, t.x, t.z, t.kind);
+    // Volcano and meteor keep their signature aftermath; artillery is a
+    // pure bombardment and leaves no lava or rock cover behind.
+    if (t.kind === 'volcano' || t.kind === 'meteor') bombAftermath(w, t.x, t.z, t.kind);
   }
 }
