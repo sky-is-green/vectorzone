@@ -48,3 +48,6 @@
 - Browser: walls, turrets, repair ring, `BASE UNDER ATTACK 45%` capture bar,
   spawn 27 m from the capture circle, zero console errors.
 - Full gate: 252 tests; 167.8 KB gzipped.
+- Live deployment `807c45c` served `index-zLO1a2_a.js`: 42 walls, 4 stationary
+  turrets, spawn 27 m from the capture ring and 6 m from the repair pad. Zero
+  console errors.
