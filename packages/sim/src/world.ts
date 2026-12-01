@@ -870,8 +870,11 @@ function stepIntegrity(w: World, damaged: Damaged): void {
 
 function stepSelfDestruct(w: World, damaged: Damaged): void {
   for (const t of w.tanks) {
-    if (!t.alive || countType(t.turret, 'gun') > 0) continue;
+    if (!t.alive) continue;
     if (t.selfDestructTick === null) {
+      // Gun loss auto-arms; a drive-zero manual arming is already counted
+      // below even if the gun survived.
+      if (countType(t.turret, 'gun') > 0) continue;
       t.selfDestructTick = w.tick + SELF_DESTRUCT_TICKS;
       w.events.push({ kind: 'selfDestructArmed', id: t.id, pos: [t.x, 1, t.z], seconds: 10 });
       continue;

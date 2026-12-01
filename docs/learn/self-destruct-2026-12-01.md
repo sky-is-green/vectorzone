@@ -18,11 +18,15 @@
   and `tankEffectiveness(t).drive <= 0`.
 - It sets the existing 10 s timer and emits `selfDestructArmed`; the normal
   self-destruct blast, death, respawn, and killfeed paths are unchanged.
+- Fixed: the expiry pass previously skipped any tank that still had gun blocks,
+  so a drive-zero manual countdown never detonated. Gun count now only gates
+  automatic arming; an already-armed timer always explodes on schedule.
 
 ## Verification
 
 - Sim test: a request at full drive is ignored; after removing all tread blocks
-  the same request arms the timer and emits `selfDestructArmed`.
+  the same request arms the timer, and stepping the countdown destroys the tank
+  even with all 13 gun blocks intact.
 - Browser: button was `display:none` at full drive, became `block` at zero
   drive, `SELF-DESTRUCT [B]` changed to `SELF-DESTRUCT 10s` after clicking, and
   `selfDestructTick` was set. Zero console errors.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createWorld, stepWorld, TDM_BASES } from './world';
 import { createTank, createEnemyTank, neutralCommand } from './tank';
-import { MATCH_TICKS, RESPAWN_TICKS } from './combat';
+import { MATCH_TICKS, RESPAWN_TICKS, SELF_DESTRUCT_TICKS } from './combat';
 import { getCell } from './grid';
 import { fenceAlive } from './fence';
 
@@ -184,6 +184,9 @@ describe('TDM teams and bases', () => {
     stepWorld(w, [{ ...neutralCommand(), selfDestruct: true }]);
     expect(t.selfDestructTick).not.toBeNull();
     expect(w.events.some((e) => e.kind === 'selfDestructArmed' && e.id === 0)).toBe(true);
+    for (let i = 0; i < SELF_DESTRUCT_TICKS; i++) stepWorld(w, [neutralCommand()]);
+    expect(t.alive).toBe(false);
+    expect(w.events.some((e) => e.kind === 'tankKilled' && e.cause === 'selfDestruct')).toBe(true);
   });
 
   it('ends on the ten-minute timer with team scores intact', () => {
