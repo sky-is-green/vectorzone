@@ -437,6 +437,30 @@ describe('missile point defense', () => {
     expect(w.missiles).toHaveLength(0);
   });
 
+  it('gives the player supertank the same point defense as AI supers', () => {
+    const w = quietWorld();
+    expect(w.tanks[0].pointDefense).toBe(false);
+    w.powerups.supertank = true;
+    stepWorld(w, [{ ...N, powerup: 'supertank' }]);
+    expect(w.tanks[0].pointDefense).toBe(true);
+
+    w.missiles.push(missile({
+      id: 901,
+      pos: [0, 2, 16],
+      dir: [0, -0.05, -1],
+      targetId: 0,
+    }));
+    stepWorld(w, [N]);
+    expect(w.events.some((e) => e.kind === 'defenseFire' && e.owner === 0)).toBe(true);
+    let intercepted = false;
+    for (let i = 0; i < 40 && w.missiles.length; i++) {
+      stepWorld(w, [N]);
+      intercepted ||= w.events.some((e) => e.kind === 'kill' && e.what === 'missile' && e.by === 0);
+    }
+    expect(intercepted).toBe(true);
+    expect(w.missiles).toHaveLength(0);
+  });
+
   it('does not fire point defense at distant missiles', () => {
     const w = quietWorld();
     w.tanks[0].alive = false;

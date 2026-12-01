@@ -451,7 +451,7 @@ function acquireDefense(w: World, m: Missile): void {
     return;
   }
   const target = w.tanks.find((t) => t.id === m.targetId && t.alive);
-  if (!target || w.brains.get(target.id)?.kind !== 'super') return;
+  if (!target || target.pointDefense !== true) return;
   if (Math.hypot(target.x - m.pos[0], 1 - m.pos[1], target.z - m.pos[2]) < (m.scale < 1 ? 26 : 18)) {
     m.interceptorId = target.id;
     m.interceptTick = w.tick + 48;

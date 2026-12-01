@@ -102,6 +102,8 @@ export interface Tank {
   cooldown: number; // s until next shot
   spawnTick: number; // for spawn grace
   selfDestructTick: number | null; // armed when all gun blocks are gone
+  /** Supertanks (AI or the player's reward) carry missile point defense. */
+  pointDefense?: boolean;
 }
 
 /**
@@ -178,6 +180,7 @@ export function createTank(id: number, x: number, z: number, heading: number, te
     cooldown: 0,
     spawnTick: 0,
     selfDestructTick: null,
+    pointDefense: false,
   };
 }
 
@@ -250,6 +253,7 @@ export function createEnemyTank(
     cooldown: 0,
     spawnTick: 0,
     selfDestructTick: null,
+    pointDefense: isSuper,
   };
 }
 
