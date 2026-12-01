@@ -31,11 +31,11 @@ No install. Keyboard and mouse in a current desktop browser.
 
 ## Media
 
-60 fps captures, no HUD. Click a still to download the full clip.
+60 fps captures, no HUD. GitHub does not inline-play committed MP4s, so each still opens the Pages player.
 
 | TDM base assault | Volcano eruption | Bomber run |
 |---|---|---|
-| [![TDM base assault](docs/media/base-assault.jpg)](docs/media/base-assault.mp4) | [![Volcano eruption](docs/media/volcano-eruption.jpg)](docs/media/volcano-eruption.mp4) | [![Bomber run](docs/media/bomber-missile.jpg)](docs/media/bomber-missile.mp4) |
+| [![TDM base assault](docs/media/base-assault.jpg)](https://sky-is-green.github.io/vectorzone/media/#base) | [![Volcano eruption](docs/media/volcano-eruption.jpg)](https://sky-is-green.github.io/vectorzone/media/#volcano) | [![Bomber run](docs/media/bomber-missile.jpg)](https://sky-is-green.github.io/vectorzone/media/#bomber) |
 | Turrets fire while the player holds the courtyard. | Projectiles, lava pools, and tanks lost to both. | Point defense, a missile shootdown, and a bomb kill. |
 
 ## Modes
