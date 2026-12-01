@@ -11,7 +11,7 @@ import { type Tank, type TankCommand } from './tank';
 import type { World } from './world';
 import type { V3 } from './raycast';
 
-export type AiKind = 'slow' | 'super';
+export type AiKind = 'slow' | 'super' | 'turret';
 export type AiMode = 'patrol' | 'investigate' | 'engage' | 'reposition';
 
 export interface AiKnobs {
@@ -32,6 +32,10 @@ export const AI_KNOBS: Record<AiKind, AiKnobs> = {
   super: {
     speedMul: 1.2, slew: 2.094, thinkTicks: 15, err: 0.035,
     cooldown: [1.4, 2.0], range: [40, 80], turretShotChance: 0.15,
+  },
+  turret: {
+    speedMul: 0, slew: 1.6, thinkTicks: 15, err: 0.03,
+    cooldown: [1.2, 2.0], range: [0, 130], turretShotChance: 0.2,
   },
 };
 

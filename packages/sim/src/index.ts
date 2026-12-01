@@ -76,8 +76,11 @@ export {
   hashWorld,
   TICK_RATE,
   TICK_DT,
+  CAPTURE_SECONDS,
+  REPAIR_BLOCKS,
   TDM_BASES,
   type BaseZone,
+  type CaptureState,
   type World,
   type Chunk,
   type RubbleCell,
@@ -158,6 +161,7 @@ export {
   type Telegraph,
 } from './director';
 export { createEnemyTank } from './tank';
+export { createBaseTurret } from './tank';
 export { baseSpawnPoint, type SpawnPoint } from './spawn';
 export {
   POWERUP_THRESHOLDS,

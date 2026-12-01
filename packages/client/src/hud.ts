@@ -40,6 +40,8 @@ export interface HudState {
   teamScores: [number, number];
   allies: { id: number; x: number; z: number; heading: number; turretYaw: number; super: boolean }[];
   bases: { team: number; x: number; z: number; radius: number }[];
+  captures: { baseTeam: number; progress: number; attackers: number; defenders: number }[];
+  repairing: boolean;
   cooldownFrac: number;
   secondsLeft: number;
   palette: Palette;
@@ -327,6 +329,30 @@ export function createHud(): {
     ctx.fillText(`T-${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`, cx - RADAR_R - 14, 32);
     ctx.textAlign = 'left';
 
+    // TDM capture progress, under the top band
+    if (s.mode === 'tdm') {
+      ctx.font = 'bold 11px monospace';
+      ctx.textAlign = 'center';
+      let capY = 108;
+      for (const cap of s.captures) {
+        if (cap.progress <= 0 && cap.attackers === 0) continue;
+        const own = cap.baseTeam === 0;
+        const contested = cap.attackers > 0 && cap.defenders > 0;
+        const color = contested ? '#ffaa33' : own ? '#ff4433' : '#39ff6b';
+        const label = own
+          ? contested ? 'BASE CONTESTED' : 'BASE UNDER ATTACK'
+          : contested ? 'ENEMY BASE CONTESTED' : 'ENEMY BASE';
+        ctx.fillStyle = color;
+        ctx.fillText(`${label} ${Math.round(cap.progress * 100)}%`, w / 2, capY);
+        ctx.fillStyle = color + '33';
+        ctx.fillRect(w / 2 - 120, capY + 5, 240, 5);
+        ctx.fillStyle = color;
+        ctx.fillRect(w / 2 - 120, capY + 5, 240 * cap.progress, 5);
+        capY += 24;
+      }
+      ctx.textAlign = 'left';
+    }
+
     // reticle + reload + elevation
     if (s.alive && !s.bomberRun) {
       const rx = w / 2;
@@ -472,6 +498,15 @@ export function createHud(): {
           ? ' · RECHARGING'
           : ' · [E]';
       ctx.fillText(`${s.ability.code} ×${s.ability.charges}${suffix}`, w - 12, h - 80);
+      ctx.textAlign = 'left';
+    }
+
+    // repair pad indicator
+    if (s.repairing) {
+      ctx.font = 'bold 11px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#39ff6b';
+      ctx.fillText('REPAIR AREA', w / 2, h - 64);
       ctx.textAlign = 'left';
     }
 

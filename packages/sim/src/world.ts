@@ -1,8 +1,9 @@
 import { createRng, type Rng } from './rng';
-import { BLOCK_SIZE, countType, getCell, setCell, type BlockGrid, type BlockType } from './grid';
+import { BLOCK_SIZE, BLOCK_HP, countType, getCell, setCell, type BlockGrid, type BlockType } from './grid';
 import {
   createTank,
   createEnemyTank,
+  createBaseTurret,
   hullToWorld,
   neutralCommand,
   stepTank,
@@ -37,7 +38,7 @@ import {
 } from './combat';
 import { recordIncomingFire, stepAwareness, targetable, type Known } from './awareness';
 import { baseSpawnPoint } from './spawn';
-import { thinkBrain, AI_KNOBS, type AiBrain } from './ai';
+import { thinkBrain, createBrain, AI_KNOBS, type AiBrain } from './ai';
 import { tankEffectiveness, weaponReloadMul } from './systems';
 import { BOMBER_PERIOD, SCORE_VALUES, spawnMissile, stepDirector, type Bomber, type DefenseShot, type Missile, type Telegraph } from './director';
 import { createVolcano, stepVolcano, type LavaPool, type Volcano } from './volcano';
@@ -95,14 +96,35 @@ export interface Chunk {
 
 export interface BaseZone {
   team: number;
+  /** Capture circle centre. */
   x: number;
   z: number;
   radius: number;
+  /** Spawn pad, deliberately outside the capture circle. */
+  spawnX: number;
+  spawnZ: number;
+  repairX: number;
+  repairZ: number;
+  repairRadius: number;
+}
+
+export interface CaptureState {
+  baseTeam: number;
+  /** Enemy capture progress, 0..1. */
+  progress: number;
+  attackers: number;
+  defenders: number;
 }
 
 export const TDM_BASES: BaseZone[] = [
-  { team: 0, x: -140, z: 0, radius: 12 },
-  { team: 1, x: 140, z: 0, radius: 12 },
+  {
+    team: 0, x: -160, z: 0, radius: 10,
+    spawnX: -187, spawnZ: 0, repairX: -181, repairZ: 0, repairRadius: 4.5,
+  },
+  {
+    team: 1, x: 160, z: 0, radius: 10,
+    spawnX: 187, spawnZ: 0, repairX: 181, repairZ: 0, repairRadius: 4.5,
+  },
 ];
 
 export interface World {
@@ -148,6 +170,8 @@ export interface World {
   teamScores: [number, number];
   playerStreak: number;
   powerups: PowerupTokens;
+  captures: CaptureState[];
+  matchWinner: number | null;
   phase: 'play' | 'over';
   nextSpawnTick: number;
   nextSuperTick: number;
@@ -163,6 +187,34 @@ export interface World {
 
 export const TICK_RATE = 60;
 export const TICK_DT = 1 / TICK_RATE;
+export const CAPTURE_SECONDS = 30;
+export const REPAIR_BLOCKS = 4;
+
+function setupTdmBases(w: World): void {
+  for (const base of w.bases) {
+    const side = base.team === 0 ? -1 : 1; // outward from the map centre
+    const outerX = base.x + side * 14;
+    const frontDir = -side;
+    // Back wall with a 6 m spawn gap at z = 0.
+    for (const z of [-10.5, -7.5, -4.5, 4.5, 7.5, 10.5]) {
+      w.structures.push(makeStructure(w.nextId++, 'wallZ', outerX, z));
+    }
+    // Side walls run toward the open front.
+    for (let i = 0; i < 7; i++) {
+      const x = outerX + frontDir * (1.5 + i * 3);
+      for (const z of [-13, 13]) {
+        w.structures.push(makeStructure(w.nextId++, 'wall', x, z));
+      }
+    }
+    // Two stationary defensive turrets, just inside the front corners.
+    for (const z of [-9, 9]) {
+      const id = w.nextId++;
+      const turret = createBaseTurret(id, base.team, base.x - side * 10, z, frontDir * Math.PI / 2);
+      w.tanks.push(turret);
+      w.brains.set(id, createBrain('turret'));
+    }
+  }
+}
 
 export function createWorld(
   seed: number,
@@ -172,12 +224,14 @@ export function createWorld(
 ): World {
   const def = MAPS[map];
   const bases = mode === 'tdm' ? TDM_BASES.map((b) => ({ ...b })) : [];
-  const start = bases[0] ?? { x: 0, z: 0 };
+  const start = bases[0];
   const enemyBase = bases[1];
-  const heading = enemyBase ? Math.atan2(enemyBase.x - start.x, enemyBase.z - start.z) : 0;
-  const spawnX = mode === 'tdm' ? start.x + Math.sin(heading) * 4 : start.x;
-  const spawnZ = mode === 'tdm' ? start.z + Math.cos(heading) * 4 : start.z;
-  return {
+  const heading = start && enemyBase
+    ? Math.atan2(enemyBase.x - start.spawnX, enemyBase.z - start.spawnZ)
+    : 0;
+  const spawnX = start ? start.spawnX : 0;
+  const spawnZ = start ? start.spawnZ : 0;
+  const w: World = {
     seed,
     mode,
     tick: 0,
@@ -219,6 +273,8 @@ export function createWorld(
     teamScores: [0, 0],
     playerStreak: 0,
     powerups: emptyPowerups(),
+    captures: bases.map((b) => ({ baseTeam: b.team, progress: 0, attackers: 0, defenders: 0 })),
+    matchWinner: null,
     phase: 'play',
     nextSpawnTick: mode === 'tdm' ? 1 : 120,
     nextSuperTick: mode === 'tdm' ? 1e9 : 9000,
@@ -231,6 +287,8 @@ export function createWorld(
     lastHitBy: new Map(),
     lastHitSource: new Map(),
   };
+  if (mode === 'tdm') setupTdmBases(w);
+  return w;
 }
 
 // --- grid contexts: every damageable grid with its world placement ---------
@@ -797,6 +855,64 @@ function stepMines(w: World): void {
   w.mines = live;
 }
 
+function repairTank(t: Tank): void {
+  let repaired = 0;
+  for (const g of [t.hull, t.turret]) {
+    for (const b of g.cells) {
+      if (!b || repaired >= REPAIR_BLOCKS) continue;
+      const max = BLOCK_HP[b.type];
+      if (b.hp >= max) continue;
+      b.hp = Math.min(max, b.hp + 1);
+      repaired++;
+    }
+  }
+  if (repaired) t.systems = undefined;
+}
+
+/** Capture circles and team repair pads; TDM only. */
+function stepTdmObjectives(w: World): void {
+  if (w.tick % 30 === 0) {
+    for (const base of w.bases) {
+      for (const t of w.tanks) {
+        if (!t.alive || t.team !== base.team) continue;
+        if (t.id === 0 && w.bomber?.playerControlled) continue;
+        if (Math.hypot(t.x - base.repairX, t.z - base.repairZ) > base.repairRadius) continue;
+        repairTank(t);
+      }
+    }
+  }
+  for (const base of w.bases) {
+    let attackers = 0;
+    let defenders = 0;
+    for (const t of w.tanks) {
+      if (!t.alive) continue;
+      if (t.id === 0 && w.bomber?.playerControlled) continue;
+      if (Math.hypot(t.x - base.x, t.z - base.z) > base.radius) continue;
+      if (t.team === base.team) defenders++;
+      else attackers++;
+    }
+    const state = w.captures.find((c) => c.baseTeam === base.team);
+    if (!state) continue;
+    state.attackers = attackers;
+    state.defenders = defenders;
+    if (attackers > 0 && defenders === 0) {
+      state.progress += (TICK_DT / CAPTURE_SECONDS) * (1 + 0.7 * (attackers - 1));
+    } else if (defenders > 0) {
+      state.progress -= TICK_DT / (CAPTURE_SECONDS * 2);
+    }
+    state.progress = Math.max(0, Math.min(1, state.progress));
+    if (state.progress >= 1) {
+      const winner = attackers > 0 ? (base.team === 0 ? 1 : 0) : null;
+      if (winner !== null) {
+        w.matchWinner = winner;
+        w.phase = 'over';
+        w.events.push({ kind: 'baseCaptured', team: winner, baseTeam: base.team });
+      }
+      state.progress = 0;
+    }
+  }
+}
+
 // --- the tick ---------------------------------------------------------------
 
 export function stepWorld(w: World, commands: TankCommand[] = []): void {
@@ -981,6 +1097,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
   stepSelfDestruct(w, damaged);
   stepChunks(w);
   stepAwareness(w);
+  if (w.mode === 'tdm') stepTdmObjectives(w);
 
   // scoring from events (player kills/credits only)
   for (const ev of w.events) {
@@ -1005,7 +1122,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
 
 /** Stable hash of world state — the determinism gate compares these. */
 export function hashWorld(w: World): string {
-  const parts: string[] = [`${w.seed}|${w.mode}|${w.tick}|${w.rng.state()}|${w.score}|${w.lives}|${w.teamScores[0]}:${w.teamScores[1]}|${w.playerStreak}|${w.powerups.missile ? 1 : 0}${w.powerups.supertank ? 1 : 0}${w.powerups.bomber ? 1 : 0}|${w.phase}`];
+  const parts: string[] = [`${w.seed}|${w.mode}|${w.tick}|${w.rng.state()}|${w.score}|${w.lives}|${w.teamScores[0]}:${w.teamScores[1]}|${w.playerStreak}|${w.powerups.missile ? 1 : 0}${w.powerups.supertank ? 1 : 0}${w.powerups.bomber ? 1 : 0}|${w.matchWinner ?? -1}|${w.captures.map((c) => `${c.baseTeam}:${c.progress.toFixed(4)}`).join(',')}|${w.phase}`];
   for (const t of w.tanks) {
     parts.push(
       [t.id, t.team, t.x, t.z, t.heading, t.speed, t.turretYaw, t.gunPitch, t.hull.rev, t.turret.rev, t.alive ? 1 : 0, t.selfDestructTick ?? -1]

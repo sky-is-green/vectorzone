@@ -12,12 +12,12 @@ export function baseSpawnPoint(w: World, team: number): SpawnPoint {
   const base = w.bases.find((b) => b.team === team) ?? w.bases[0];
   if (!base) return { x: 0, z: 0, heading: 0 };
   const enemy = w.bases.find((b) => b.team !== team);
-  const heading = enemy ? Math.atan2(enemy.x - base.x, enemy.z - base.z) : 0;
+  const heading = enemy ? Math.atan2(enemy.x - base.spawnX, enemy.z - base.spawnZ) : 0;
   for (let attempt = 0; attempt < 30; attempt++) {
     const a = w.rng.next() * Math.PI * 2;
-    const r = base.radius * (0.15 + w.rng.next() * 0.65);
-    const x = Math.max(-190, Math.min(190, base.x + Math.sin(a) * r));
-    const z = Math.max(-190, Math.min(190, base.z + Math.cos(a) * r));
+    const r = 0.5 + w.rng.next() * 2;
+    const x = Math.max(-190, Math.min(190, base.spawnX + Math.sin(a) * r));
+    const z = Math.max(-190, Math.min(190, base.spawnZ + Math.cos(a) * r));
     let clear = true;
     for (const s of w.structures) {
       if (!s.grid.cells.some((c) => c)) continue;
@@ -32,5 +32,5 @@ export function baseSpawnPoint(w: World, team: number): SpawnPoint {
     if (w.tanks.some((t) => t.alive && Math.hypot(t.x - x, t.z - z) < 4)) continue;
     return { x, z, heading };
   }
-  return { x: base.x, z: base.z, heading };
+  return { x: base.spawnX, z: base.spawnZ, heading };
 }

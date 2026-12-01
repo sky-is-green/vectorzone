@@ -79,4 +79,5 @@ export type SimEvent =
   | { kind: 'bombTelegraph'; pos: V3 }
   | { kind: 'powerupEarned'; powerup: 'missile' | 'supertank' | 'bomber'; streak: number }
   | { kind: 'powerupUsed'; powerup: 'missile' | 'supertank' | 'bomber' }
+  | { kind: 'baseCaptured'; team: number; baseTeam: number }
   | { kind: 'rubbleChanged' };

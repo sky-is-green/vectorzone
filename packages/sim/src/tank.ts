@@ -75,6 +75,8 @@ export interface Tank {
   maxHp: TankSystemsMax;
   /** Cached live effectiveness; invalidated whenever a block takes damage. */
   systems?: TankEffectiveness;
+  /** True for static base defenses (turrets) that are not director team members. */
+  stationary?: boolean;
   /** Turret mount point in hull-local metres. */
   turretPivot: { x: number; y: number; z: number };
   alive: boolean;
@@ -295,6 +297,41 @@ export function stepTank(
     GUN_PITCH_MAX,
   );
   // cmd.fire is captured but inert until M3.
+}
+
+/** Static base turret: a small fortified block with a single gun. */
+const BASE_TURRET_HULL: string[][] = [
+  ['HHH', 'HCH', 'HHH'],
+  ['HHH', 'HHH', 'HHH'],
+];
+const BASE_TURRET_GUN: string[][] = [
+  ['.G.', 'GGG', '.G.'],
+  ['...', '.G.', '...'],
+];
+
+export function createBaseTurret(id: number, team: number, x: number, z: number, heading: number): Tank {
+  const hull = parseLayout(BASE_TURRET_HULL);
+  const turret = parseLayout(BASE_TURRET_GUN);
+  return {
+    id,
+    team,
+    hull,
+    turret,
+    x,
+    z,
+    heading,
+    speed: 0,
+    turretYaw: 0,
+    gunPitch: 0,
+    stats: { mass: 1, topSpeed: 0, accel: 0, turnRate: 0, turretSlew: 1.6 },
+    maxHp: systemsMax(hull, turret),
+    turretPivot: { x: 0, y: hull.size.y * BLOCK_SIZE, z: 0 },
+    alive: true,
+    cooldown: 0,
+    spawnTick: -1000,
+    selfDestructTick: null,
+    stationary: true,
+  };
 }
 
 export { countBlocks };

@@ -4,7 +4,7 @@
  * between the rest, an occasional supertank, and missiles that fly above
  * the arena with limited-turn guidance. Bomber every 2 min in every mode.
  */
-import { createBrain, type AiKind } from './ai';
+import { createBrain } from './ai';
 import { createAbilityRuntime } from './abilities';
 import { createEnemyTank, neutralCommand, turretToWorld } from './tank';
 import { baseSpawnPoint } from './spawn';
@@ -136,7 +136,7 @@ function spawnPoint(w: World): { x: number; z: number } {
 
 function spawnTank(
   w: World,
-  kind: AiKind,
+  kind: 'slow' | 'super',
   team = 1,
   spawn?: { x: number; z: number; heading: number },
 ): void {
@@ -294,7 +294,7 @@ function spawnDefenseVolley(w: World, target: MissileTarget): void {
 
 function livingAi(w: World, team: number): number {
   return w.tanks.filter(
-    (t) => t.alive && t.id !== 0 && w.brains.has(t.id) && t.team === team,
+    (t) => t.alive && t.id !== 0 && !t.stationary && w.brains.has(t.id) && t.team === team,
   ).length;
 }
 

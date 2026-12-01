@@ -207,6 +207,8 @@ const caltropNoise = (n: number): number => {
 // TDM base pads: green friendly, red enemy, with a tall locator beam.
 const baseAllyMat = makeLineMaterial(0x39ff6b, 2.2, { transparent: true, opacity: 0.5, fog: false });
 const baseEnemyMat = makeLineMaterial(0xff4433, 2.2, { transparent: true, opacity: 0.5, fog: false });
+const repairAllyMat = makeLineMaterial(0x39ff6b, 1.6, { transparent: true, opacity: 0.3, fog: false });
+const repairEnemyMat = makeLineMaterial(0xff4433, 1.6, { transparent: true, opacity: 0.3, fog: false });
 for (const b of world.bases) {
   const pos: number[] = [];
   const r = b.radius;
@@ -222,6 +224,22 @@ for (const b of world.bases) {
   pos.push(b.x - 1, 12, b.z, b.x + 1, 12, b.z);
   pos.push(b.x, 12, b.z - 1, b.x, 12, b.z + 1);
   scene.add(makeFatLinesFromPositions(new Float32Array(pos), b.team === 0 ? baseAllyMat : baseEnemyMat));
+
+  const repair: number[] = [];
+  const rr = b.repairRadius;
+  for (let i = 0; i < 32; i++) {
+    const a = (i / 32) * Math.PI * 2;
+    const c = ((i + 1) / 32) * Math.PI * 2;
+    repair.push(
+      b.repairX + Math.sin(a) * rr, 0.07, b.repairZ + Math.cos(a) * rr,
+      b.repairX + Math.sin(c) * rr, 0.07, b.repairZ + Math.cos(c) * rr,
+    );
+  }
+  repair.push(
+    b.repairX - 1.4, 0.09, b.repairZ, b.repairX + 1.4, 0.09, b.repairZ,
+    b.repairX, 0.09, b.repairZ - 1.4, b.repairX, 0.09, b.repairZ + 1.4,
+  );
+  scene.add(makeFatLinesFromPositions(new Float32Array(repair), b.team === 0 ? repairAllyMat : repairEnemyMat));
 }
 
 // M8: screen shake + ion-storm aurora
@@ -299,9 +317,12 @@ function showGameOver(): void {
   if (world.mode === 'tdm') {
     const g = world.teamScores[0];
     const r = world.teamScores[1];
-    const winner = g > r ? 0 : r > g ? 1 : -1;
+    const captured = world.matchWinner !== null;
+    const winner = captured ? world.matchWinner! : g > r ? 0 : r > g ? 1 : -1;
     el.style.color = winner === 1 ? '#ff4433' : '#39ff6b';
-    const title = winner === 0 ? 'GREEN TEAM WINS' : winner === 1 ? 'RED TEAM WINS' : 'DRAW';
+    const title = captured
+      ? `${winner === 0 ? 'GREEN' : 'RED'} CAPTURED ${winner === 0 ? 'RED' : 'GREEN'} BASE`
+      : winner === 0 ? 'GREEN TEAM WINS' : winner === 1 ? 'RED TEAM WINS' : 'DRAW';
     el.innerHTML =
       `<h1>${title}</h1>` +
       `<p class="final"><span style="color:#39ff6b">GREEN ${g}</span> · <span style="color:#ff4433">RED ${r}</span></p>` +
@@ -1133,6 +1154,9 @@ function frame(now: number): void {
         : ev.powerup === 'supertank' ? 'SUPERTANK ONLINE' : 'BOMBER RUN STARTED';
       hud.alert(label);
     }
+    else if (ev.kind === 'baseCaptured') {
+      hud.alert(`${ev.team === 0 ? 'GREEN' : 'RED'} CAPTURED THE ${ev.baseTeam === 0 ? 'GREEN' : 'RED'} BASE`);
+    }
     else if (ev.kind === 'ionStorm') hud.alert('ION STORM — RADAR DOWN');
     else if (ev.kind === 'meteorInbound') hud.alert('METEOR INBOUND');
     else if (ev.kind === 'missileLock') { /* persistent HUD lock is state-driven */ }
@@ -1377,6 +1401,9 @@ function frame(now: number): void {
     .map((p) => ({ x: p.x, z: p.z, progress: pulseProgress(now, p.born) }))
     .filter((p): p is { x: number; z: number; progress: number } => p.progress !== null);
   const runtime = world.abilities.get(0);
+  const ownBase = world.bases.find((b) => b.team === 0);
+  const repairing = world.mode === 'tdm' && tank.alive && ownBase !== undefined &&
+    Math.hypot(tank.x - ownBase.repairX, tank.z - ownBase.repairZ) <= ownBase.repairRadius;
   const allies = world.mode === 'tdm'
     ? world.tanks
         .filter((t) => t.id !== 0 && t.alive && t.team === 0)
@@ -1434,6 +1461,8 @@ function frame(now: number): void {
     teamScores: world.teamScores,
     allies,
     bases: world.bases,
+    captures: world.captures,
+    repairing,
     cooldownFrac: 1 - Math.min(1, tank.cooldown / SHELL_COOLDOWN),
     secondsLeft: Math.max(0, (MATCH_TICKS - world.tick) / 60),
     palette: PALETTES[settings.palette % PALETTES.length],
