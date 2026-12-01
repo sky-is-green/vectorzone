@@ -34,9 +34,10 @@
   BASE`), three alerts, and three kill-feed rows showed no overlaps. Alerts
   measured `top = 202px` with both captures active.
 - Dev-mode probe: stats at y 591–608 at 700 px height, clear of HULL at y 622.
-- Live deployment `488748d` served `index-CTJsOxqP.js` /
-  `index-Bp0wdmc3.css`: radar and crosshair bearing both measured `-π/2` for a
-  shooter at +X; enlarged contact/base icons; zero console errors.
+- Live deployment `0a01817` served `index-bv7dFVUY.js` /
+  `index-Bp0wdmc3.css`: player-fired missile had owner 0 and rendered green;
+  enemy markers are red-only; the shooter bearing measured `-π/2` for an
+  attacker at +X; zero console errors.
 - 261 tests; 172.3 KB gzipped.
 
 ## Minimap zoom and damage direction (follow-up)
