@@ -34,7 +34,7 @@ import {
   type TankCommand,
 } from '@vectorzone/sim';
 import { AmbientAa } from './aa';
-import { buildEntityGeometry } from './geometry';
+import { buildEntityGeometry, buildEntityGeometryRange, type CellBounds } from './geometry';
 import { createHud } from './hud';
 import { bindInput, readCommand } from './input';
 import { PALETTES } from './palette';
@@ -141,6 +141,144 @@ function refreshBody(body: Body, grid: typeof tank.hull, label = ''): void {
   if (rebuildLog.length > 300) rebuildLog.shift();
 }
 
+// --- chunked structure bodies ----------------------------------------------
+// Large trees and 12-layer base walls are split in half along their longest
+// axis. Damage then rebuilds only the half whose block occupancy changed,
+// instead of regenerating the whole grid. Empty halves stop drawing entirely.
+interface ChunkView {
+  group: THREE.Group;
+  mesh: THREE.Mesh;
+  lines: LineSegments2;
+  bounds: CellBounds;
+  sig: number;
+}
+interface StructureBody {
+  group: THREE.Group;
+  chunks: ChunkView[];
+  rev: number;
+  grid: typeof tank.hull;
+}
+
+function structureChunks(size: { x: number; y: number; z: number }): CellBounds[] {
+  const full: CellBounds = {
+    x0: 0, y0: 0, z0: 0,
+    x1: size.x - 1, y1: size.y - 1, z1: size.z - 1,
+  };
+  const longest = Math.max(size.x, size.y, size.z);
+  if (longest < 24) return [full];
+  const mid = Math.floor(longest / 2);
+  const a = { ...full };
+  const b = { ...full };
+  if (size.x === longest) {
+    a.x1 = mid - 1;
+    b.x0 = mid;
+  } else if (size.y === longest) {
+    a.y1 = mid - 1;
+    b.y0 = mid;
+  } else {
+    a.z1 = mid - 1;
+    b.z0 = mid;
+  }
+  return [a, b];
+}
+
+function chunkStats(
+  g: typeof tank.hull,
+  b: CellBounds,
+): { sig: number; hasCells: boolean } {
+  let h = 2166136261;
+  let hasCells = false;
+  const sx = g.size.x;
+  const sy = g.size.y;
+  for (let z = b.z0; z <= b.z1; z++) {
+    for (let y = b.y0; y <= b.y1; y++) {
+      const row = y * sx + z * sx * sy;
+      for (let x = b.x0; x <= b.x1; x++) {
+        const i = row + x;
+        if (g.cells[i]) {
+          hasCells = true;
+          h = Math.imul(h ^ (i + 1), 16777619);
+        }
+      }
+    }
+  }
+  return { sig: h | 0, hasCells };
+}
+
+function makeChunkView(
+  grid: typeof tank.hull,
+  bounds: CellBounds,
+  lineMat: LineMaterial,
+): ChunkView {
+  const geo = buildEntityGeometryRange(grid, bounds);
+  const mesh = new THREE.Mesh(geo.faces, faceMat);
+  const lines = makeFatLines(geo.edges, lineMat);
+  const group = new THREE.Group();
+  group.add(mesh, lines);
+  const st = chunkStats(grid, bounds);
+  group.visible = st.hasCells;
+  return { group, mesh, lines, bounds, sig: st.sig };
+}
+
+function makeStructureBody(
+  grid: typeof tank.hull,
+  lineMat: LineMaterial,
+): StructureBody {
+  const group = new THREE.Group();
+  const chunks = structureChunks(grid.size).map((bounds) => {
+    const c = makeChunkView(grid, bounds, lineMat);
+    group.add(c.group);
+    return c;
+  });
+  return { group, chunks, rev: grid.rev, grid };
+}
+
+function logChunkRebuild(label: string, bounds: CellBounds, start: number): void {
+  rebuilds++;
+  rebuildLog.push({
+    label,
+    size: [
+      bounds.x1 - bounds.x0 + 1,
+      bounds.y1 - bounds.y0 + 1,
+      bounds.z1 - bounds.z0 + 1,
+    ],
+    ms: performance.now() - start,
+    t: start,
+  });
+  if (rebuildLog.length > 300) rebuildLog.shift();
+}
+
+function rebuildChunk(
+  c: ChunkView,
+  grid: typeof tank.hull,
+  label: string,
+): void {
+  const start = performance.now();
+  const geo = buildEntityGeometryRange(grid, c.bounds);
+  c.mesh.geometry.dispose();
+  c.lines.geometry.dispose();
+  c.mesh.geometry = geo.faces;
+  updateFatLines(c.lines, geo.edges);
+  logChunkRebuild(label, c.bounds, start);
+}
+
+function refreshStructureBody(
+  body: StructureBody,
+  grid: typeof tank.hull,
+  label: string,
+): void {
+  if (body.rev === grid.rev && body.grid === grid) return;
+  for (const c of body.chunks) {
+    const st = chunkStats(grid, c.bounds);
+    c.group.visible = st.hasCells;
+    if (st.sig === c.sig) continue;
+    c.sig = st.sig;
+    rebuildChunk(c, grid, label);
+  }
+  body.rev = grid.rev;
+  body.grid = grid;
+}
+
 const playerEdgeMat = world.mode === 'tdm' ? teamAllyMat : edgeMat;
 const hull = makeBody(tank.hull, playerEdgeMat);
 const turret = makeBody(tank.turret, playerEdgeMat);
@@ -153,11 +291,11 @@ scene.add(hull.group);
 
 // --- M3: structures, rubble, chunks -----------------------------------------
 let rebuilds = 0;
-const structureBodies = new Map<number, Body>();
+const structureBodies = new Map<number, StructureBody>();
 const structureMat = (kind: string): LineMaterial =>
   kind === 'depot' ? depotEdgeMat : kind === 'scan' || kind === 'beacon' ? scanEdgeMat : objectEdgeMat;
 for (const s of world.structures) {
-  const b = makeBody(s.grid, structureMat(s.kind));
+  const b = makeStructureBody(s.grid, structureMat(s.kind));
   b.group.position.set(s.x, 0, s.z);
   scene.add(b.group);
   structureBodies.set(s.id, b);
@@ -838,12 +976,12 @@ function frame(now: number): void {
     let b = structureBodies.get(s.id);
     if (!b) {
       // eruption rock clusters arrive mid-match: create their body on first sight
-      b = makeBody(s.grid, structureMat(s.kind));
+      b = makeStructureBody(s.grid, structureMat(s.kind));
       b.group.position.set(s.x, 0, s.z);
       scene.add(b.group);
       structureBodies.set(s.id, b);
     }
-    refreshBody(b, s.grid, `${s.kind}#${s.id}`);
+    refreshStructureBody(b, s.grid, `${s.kind}#${s.id}`);
     b.group.visible = Math.hypot(s.x - tank.x, s.z - tank.z) < 200;
     if (b.group.visible) visibleStructs++;
   }

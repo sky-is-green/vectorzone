@@ -110,16 +110,48 @@ A stationary 30 s combat probe at the midpoint produced **zero frames over
 8 ms**, mean **0.79 ms**, p99 **1.4 ms**.
 
 Remaining hitches are isolated (three in the 18 s traversal, 22–40 ms), not a
-sustained slowdown. They line up with heavy forest/base damage during combat and
-are the next candidate for a rebuild budget or chunked structure geometry.
+sustained slowdown. They line up with heavy forest/base damage during combat.
+
+## Chunked structure geometry (follow-up)
+
+Large structures — anything whose longest axis is at least 24 cells, which means
+the pines and the 12 m base walls — are now split in half along that axis. Each
+half is its own mesh + fat-line body with an occupancy signature. On a grid rev
+change the client hashes each half's occupied cells and rebuilds **only the half
+that changed**. Empty halves are hidden and stop drawing.
+
+Measured rebuild time:
+
+| Structure | Full rebuild | Chunked rebuild |
+|---|---|---|
+| Pine (17×40×17) | 2.2 ms | **0.7–0.9 ms** |
+| Base wall Z (3×12×40) | 2.3 ms | **0.5–1.1 ms** |
+| Base wall X (40×12×3) | 1.0 ms | **0.5 ms** |
+
+Cost at fixed positions (chunked build, CPU callback only — the browser window
+lost focus during this run, so rAF FPS was throttled and is not comparable):
+
+| Position | Draw calls | Triangles | Frame callback |
+|---|---|---|---|
+| Green spawn | 190 | 0.73 M | 1.00 ms |
+| Midfield | 383 | 1.76 M | 1.53 ms |
+| Red base | 210 | 1.01 M | 1.52 ms |
+
+That is roughly **+50 draw calls at a base and +120 at midfield**, with about
++1% triangles from seam edges. The trade is deliberate: half-cost rebuilds and
+no full-grid hitch when a wall or pine is hit, at the cost of more small draw
+calls. Human F31 should confirm the draw-call increase does not hurt feel.
 
 ## Verification
 
-- 259 tests; 171.3 KB gzipped.
+- 259 tests; 171.8 KB gzipped.
 - No duplicate structure ids in FFA or TDM with dense forest.
 - Browser traversal and stationary probes above; zero console errors.
-- Live deployment `83b2a0c` served `index-DTXJ33xa.js`: 107 structures, **0
-  duplicate ids**, 0.73 ms mean / 142 calls at the green spawn, 1.09 ms / 262
-  calls at midfield, 1.11 ms / 159 calls at the red base. Zero console errors.
+- Browser chunk probe: a pine hit rebuilt one 17×20×17 half in 0.7–0.9 ms;
+  wall halves rebuilt in 0.5–1.1 ms.
+- Live deployment `83b2a0c` served `index-DTXJ33xa.js` before chunking: 107
+  structures, **0 duplicate ids**, 0.73 ms mean / 142 calls at the green spawn,
+  1.09 ms / 262 calls at midfield, 1.11 ms / 159 calls at the red base. Zero
+  console errors.
 - Desktop GPU for these numbers: AMD Radeon RX 7900 XT via ANGLE/radeonsi,
   1000×700–1936×1217 canvas, 165 Hz vsync.

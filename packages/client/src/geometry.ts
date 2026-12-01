@@ -23,7 +23,13 @@ const FACE_DIRS: { d: [number, number, number]; corners: [number, number, number
   { d: [0, 0, -1], corners: [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]] },
 ];
 
-export function buildEntityGeometry(g: BlockGrid): EntityGeometry {
+export interface CellBounds {
+  x0: number; y0: number; z0: number;
+  x1: number; y1: number; z1: number; // inclusive
+}
+
+/** Build geometry for one axis-aligned chunk of a larger grid. */
+export function buildEntityGeometryRange(g: BlockGrid, b: CellBounds): EntityGeometry {
   const facePos: number[] = [];
   const edgeMap = new Map<number, number[]>();
   const bs = BLOCK_SIZE;
@@ -45,9 +51,9 @@ export function buildEntityGeometry(g: BlockGrid): EntityGeometry {
   const cornerKey = (x: number, y: number, z: number): number =>
     (x * PACK + y) * PACK + z;
 
-  for (let z = 0; z < g.size.z; z++) {
-    for (let y = 0; y < g.size.y; y++) {
-      for (let x = 0; x < g.size.x; x++) {
+  for (let z = b.z0; z <= b.z1; z++) {
+    for (let y = b.y0; y <= b.y1; y++) {
+      for (let x = b.x0; x <= b.x1; x++) {
         if (!getCell(g, x, y, z)) continue;
         for (const { d, corners } of FACE_DIRS) {
           if (getCell(g, x + d[0], y + d[1], z + d[2])) continue; // interior: culled
@@ -85,4 +91,11 @@ export function buildEntityGeometry(g: BlockGrid): EntityGeometry {
   const edges = new THREE.BufferGeometry();
   edges.setAttribute('position', new THREE.Float32BufferAttribute(edgePos, 3));
   return { faces, edges };
+}
+
+export function buildEntityGeometry(g: BlockGrid): EntityGeometry {
+  return buildEntityGeometryRange(g, {
+    x0: 0, y0: 0, z0: 0,
+    x1: g.size.x - 1, y1: g.size.y - 1, z1: g.size.z - 1,
+  });
 }

@@ -59,7 +59,7 @@ Each base is a T-shaped compound at the map end.
 - Browser: T base with 44 large 3.6 m walls, 20 turrets, 12 drones, 46 pines,
   115–170 draw calls, zero console errors. Head-on impact stops cleanly; a
   glancing approach slides along the wall.
-- Full gate: 259 tests; 171.3 KB gzipped.
+- Full gate: 259 tests; 171.8 KB gzipped.
 - Live deployment `c3829c4` served `index-p4dissu5.js`: 12-layer (3.6 m) walls,
   3 stages, 20 turrets, 12 drones, 46 pines, 117 draw calls, 165 FPS. Head-on
   impact stopped at the wall face with a 0.26 m maximum single-tick correction;
