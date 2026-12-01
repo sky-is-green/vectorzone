@@ -18,16 +18,22 @@ export function hullTurnAxisFromKeys(left: boolean, right: boolean): number {
 const HELD = new Set<string>();
 let fireWasDown = false;
 let deployWasDown = false;
+let pendingPowerup: TankCommand['powerup'] | null = null;
 const CAPTURED = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE',
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
-  'Space',
+  'Space', 'Digit1', 'Digit2', 'Digit3',
 ]);
 
 function onDown(e: KeyboardEvent): void {
   if (CAPTURED.has(e.code)) {
     e.preventDefault();
     HELD.add(e.code);
+    if (!e.repeat) {
+      if (e.code === 'Digit1') pendingPowerup = 'missile';
+      else if (e.code === 'Digit2') pendingPowerup = 'supertank';
+      else if (e.code === 'Digit3') pendingPowerup = 'bomber';
+    }
   }
 }
 function onUp(e: KeyboardEvent): void {
@@ -57,6 +63,10 @@ export function readCommand(): TankCommand {
   c.deploy = deployDown;
   c.deployPressed = deployDown && !deployWasDown;
   deployWasDown = deployDown;
+  if (pendingPowerup) {
+    c.powerup = pendingPowerup;
+    pendingPowerup = null;
+  }
   // gamepad: left stick drive, right stick aim, A/RT fire (M8)
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   for (const p of pads) {

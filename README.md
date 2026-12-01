@@ -20,6 +20,7 @@ Glowing vector-edge tanks made of destructible blocks — shoot a hole clean thr
 | ↑ / ↓ | gun elevation |
 | Space | fire |
 | E | deploy selected ability |
+| 1 / 2 / 3 | missile strike / supertank / bomber run when earned |
 | C | periscope / chase camera |
 | X | AI debug overlay |
 | R | restart (after match end) |

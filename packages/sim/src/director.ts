@@ -6,7 +6,7 @@
  */
 import { createBrain, type AiKind } from './ai';
 import { createAbilityRuntime } from './abilities';
-import { createEnemyTank, turretToWorld } from './tank';
+import { createEnemyTank, neutralCommand, turretToWorld } from './tank';
 import { baseSpawnPoint } from './spawn';
 import { BOMB_DROP_TICKS, VOLCANO_BLAST_RADIUS, VOLCANO_BLAST_DAMAGE } from './combat';
 import { bombAftermath } from './volcano';
@@ -29,6 +29,7 @@ export interface Missile {
   alive: boolean;
   targetKind: MissileTargetKind;
   targetId: number | null;
+  owner?: number;
   mode: 'cruise' | 'attack';
   acquireRange: number;
   scale: number;
@@ -61,6 +62,10 @@ export interface Bomber {
   alive: boolean;
   nextBomb: number;
   targetId: number;
+  /** Player-owned bomber run. */
+  owner?: number;
+  playerControlled?: boolean;
+  runUntilTick?: number;
 }
 
 export interface Telegraph {
@@ -210,6 +215,7 @@ function weightedMissileTarget(w: World, targets: MissileTarget[]): MissileTarge
 
 interface MissileSpawnOptions {
   target?: MissileTarget;
+  owner?: number;
   small?: boolean;
   speed?: [number, number];
   standOff?: [number, number];
@@ -257,6 +263,7 @@ export function spawnMissile(w: World, options: MissileSpawnOptions = {}): void 
     alive: true,
     targetKind: target.kind,
     targetId: target.id,
+    owner: options.owner,
     mode: 'cruise',
     acquireRange: options.small ? 70 : 80,
     scale: options.small ? 0.62 : 1,
@@ -315,6 +322,10 @@ function stepTdmDirector(w: World): void {
 export function stepDirector(w: World): void {
   if (w.mode === 'tdm') {
     stepTdmDirector(w);
+    stepMissiles(w);
+    stepDefenseShots(w);
+    stepBomber(w);
+    stepTelegraphs(w);
     return;
   }
   if (w.phase === 'play') {
@@ -600,6 +611,7 @@ function stepMissiles(w: World): void {
         radius: 3,
         damage: 4,
         source: 'missile',
+        by: m.owner ?? null,
       });
       continue;
     }
@@ -615,7 +627,13 @@ function stepMissiles(w: World): void {
     }
     if (hitTank) {
       m.alive = false;
-      w.pendingExplosions.push({ pos: [m.pos[0], 0.5, m.pos[2]], radius: 3, damage: 4, source: 'missile' });
+      w.pendingExplosions.push({
+        pos: [m.pos[0], 0.5, m.pos[2]],
+        radius: 3,
+        damage: 4,
+        source: 'missile',
+        by: m.owner ?? null,
+      });
       continue;
     }
     const b = w.bomber;
@@ -628,7 +646,13 @@ function stepMissiles(w: World): void {
     }
     if (m.pos[1] <= 0.35) {
       m.alive = false;
-      w.pendingExplosions.push({ pos: [m.pos[0], 0.5, m.pos[2]], radius: 3, damage: 4, source: 'missile' });
+      w.pendingExplosions.push({
+        pos: [m.pos[0], 0.5, m.pos[2]],
+        radius: 3,
+        damage: 4,
+        source: 'missile',
+        by: m.owner ?? null,
+      });
     } else if (
       m.age > m.maxAge ||
       Math.abs(m.pos[0]) > MISSILE_BOUNDARY ||
@@ -646,29 +670,50 @@ function stepBomber(w: World): void {
     if (b && !b.alive) w.bomber = null;
     return;
   }
-  const target = w.tanks.find((t) => t.id === b.targetId && t.alive) ?? w.tanks[0];
-  if (target.alive) {
-    const want: V3 = [target.x - b.pos[0], 0, target.z - b.pos[2]];
-    const l = Math.hypot(want[0], want[2]) || 1;
-    // very minor corrections: ~0.15 rad/s max, so a moving tank can evade
-    b.dir = turnDir(b.dir, [want[0] / l, 0, want[2] / l], 0.0025);
-  }
-  b.pos[0] += b.dir[0] * b.speed / 60;
-  b.pos[2] += b.dir[2] * b.speed / 60;
-  if (w.tick >= b.nextBomb) {
-    let tx = b.pos[0];
-    let tz = b.pos[2];
-    for (const t of w.tanks) {
-      if (!t.alive) continue;
-      if (Math.hypot(t.x - b.pos[0], t.z - b.pos[2]) < 4) {
-        tx = t.x;
-        tz = t.z;
-        break;
-      }
-    }
-    w.telegraphs.push({ x: tx, z: tz, impactTick: w.tick + TELEGRAPH_TICKS, radius: 2, kind: 'bomb', ownerId: b.id });
+  const drop = (tx: number, tz: number) => {
+    w.telegraphs.push({
+      x: tx,
+      z: tz,
+      impactTick: w.tick + TELEGRAPH_TICKS,
+      radius: 2,
+      kind: 'bomb',
+      ownerId: b.owner ?? b.id,
+    });
     w.events.push({ kind: 'bombTelegraph', pos: [tx, 0, tz] });
     b.nextBomb = w.tick + BOMB_DROP_TICKS;
+  };
+
+  if (b.playerControlled) {
+    const cmd = w.bomberCommand ?? neutralCommand();
+    const a = Math.atan2(b.dir[0], b.dir[2]) + clamp(cmd.turn, -1, 1) * 1.0 / 60;
+    b.dir = [Math.sin(a), 0, Math.cos(a)];
+    b.speed = 20 + 22 * clamp(cmd.throttle, 0, 1);
+    b.pos[0] += b.dir[0] * b.speed / 60;
+    b.pos[2] += b.dir[2] * b.speed / 60;
+    if (cmd.fire && w.tick >= b.nextBomb) drop(b.pos[0], b.pos[2]);
+  } else {
+    const target = w.tanks.find((t) => t.id === b.targetId && t.alive) ?? w.tanks[0];
+    if (target.alive) {
+      const want: V3 = [target.x - b.pos[0], 0, target.z - b.pos[2]];
+      const l = Math.hypot(want[0], want[2]) || 1;
+      // very minor corrections: ~0.15 rad/s max, so a moving tank can evade
+      b.dir = turnDir(b.dir, [want[0] / l, 0, want[2] / l], 0.0025);
+    }
+    b.pos[0] += b.dir[0] * b.speed / 60;
+    b.pos[2] += b.dir[2] * b.speed / 60;
+    if (w.tick >= b.nextBomb) {
+      let tx = b.pos[0];
+      let tz = b.pos[2];
+      for (const t of w.tanks) {
+        if (!t.alive) continue;
+        if (Math.hypot(t.x - b.pos[0], t.z - b.pos[2]) < 4) {
+          tx = t.x;
+          tz = t.z;
+          break;
+        }
+      }
+      drop(tx, tz);
+    }
   }
   // generous airframe hitbox: wings are the target, not the 1-pixel fuselage
   for (const sh of w.shells) {
@@ -687,6 +732,7 @@ function stepBomber(w: World): void {
       break;
     }
   }
+  if (b.playerControlled && b.runUntilTick !== undefined && w.tick >= b.runUntilTick) b.alive = false;
   if (Math.abs(b.pos[0]) > 220 || Math.abs(b.pos[2]) > 220) b.alive = false;
   if (!b.alive) w.bomber = null;
 }

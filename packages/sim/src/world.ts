@@ -2,6 +2,7 @@ import { createRng, type Rng } from './rng';
 import { BLOCK_SIZE, countType, getCell, setCell, type BlockGrid, type BlockType } from './grid';
 import {
   createTank,
+  createEnemyTank,
   hullToWorld,
   neutralCommand,
   stepTank,
@@ -38,8 +39,14 @@ import { recordIncomingFire, stepAwareness, targetable, type Known } from './awa
 import { baseSpawnPoint } from './spawn';
 import { thinkBrain, AI_KNOBS, type AiBrain } from './ai';
 import { tankEffectiveness, weaponReloadMul } from './systems';
-import { BOMBER_PERIOD, SCORE_VALUES, stepDirector, type Bomber, type DefenseShot, type Missile, type Telegraph } from './director';
+import { BOMBER_PERIOD, SCORE_VALUES, spawnMissile, stepDirector, type Bomber, type DefenseShot, type Missile, type Telegraph } from './director';
 import { createVolcano, stepVolcano, type LavaPool, type Volcano } from './volcano';
+import {
+  emptyPowerups,
+  POWERUP_THRESHOLDS,
+  type PowerupId,
+  type PowerupTokens,
+} from './powerups';
 import {
   createAbilityRuntime,
   CALTROPS_COOLDOWN_TICKS,
@@ -126,6 +133,7 @@ export interface World {
   caltrops: CaltropField[];
   abilities: Map<number, AbilityRuntime>;
   bomber: Bomber | null;
+  bomberCommand: TankCommand | null;
   telegraphs: Telegraph[];
   fences: Fence[];
   sky: SkyProfile;
@@ -138,6 +146,7 @@ export interface World {
   lives: number;
   teamScores: [number, number];
   playerStreak: number;
+  powerups: PowerupTokens;
   phase: 'play' | 'over';
   nextSpawnTick: number;
   nextSuperTick: number;
@@ -194,6 +203,7 @@ export function createWorld(
     caltrops: [],
     abilities: new Map([[0, createAbilityRuntime(playerAbility)]]),
     bomber: null,
+    bomberCommand: null,
     telegraphs: [],
     fences: def.fences.map((f) => ({ ...f })),
     sky: def.sky,
@@ -206,6 +216,7 @@ export function createWorld(
     lives: 3,
     teamScores: [0, 0],
     playerStreak: 0,
+    powerups: emptyPowerups(),
     phase: 'play',
     nextSpawnTick: mode === 'tdm' ? 1 : 120,
     nextSuperTick: mode === 'tdm' ? 1e9 : 9000,
@@ -292,6 +303,7 @@ function destroyCell(w: World, ctx: GridCtx, c: V3, damaged: Damaged, by: number
 }
 
 function damageCell(w: World, ctx: GridCtx, c: V3, dmg: number, damaged: Damaged, by: number | null, source: 'shell' | Blast['source'] = 'shell'): void {
+  if (ctx.tank && ctx.tank.id === 0 && w.bomber?.playerControlled) return;
   const b = getCell(ctx.g, c[0], c[1], c[2]);
   if (!b) return;
   b.hp -= dmg;
@@ -460,7 +472,12 @@ function stepIntegrity(w: World, damaged: Damaged): void {
         if (w.mode === 'tdm' && killer && killer.team !== ctx.tank.team) {
           w.teamScores[killer.team] += 1;
         }
-        if (by === 0 && ctx.tank.team !== 0) w.playerStreak += 1;
+        if (by === 0 && ctx.tank.team !== 0) {
+          w.playerStreak += 1;
+          grantPowerup(w, 'missile');
+          grantPowerup(w, 'supertank');
+          grantPowerup(w, 'bomber');
+        }
         if (ctx.tank.id === 0) {
           w.playerStreak = 0;
           if (w.mode === 'tdm') {
@@ -662,6 +679,63 @@ function deployShield(w: World, t: Tank): void {
   });
 }
 
+function grantPowerup(w: World, id: PowerupId): void {
+  if (w.playerStreak !== POWERUP_THRESHOLDS[id] || w.powerups[id]) return;
+  w.powerups[id] = true;
+  w.events.push({ kind: 'powerupEarned', powerup: id, streak: w.playerStreak });
+}
+
+/** Consume an earned reward. Returns false when nothing was available. */
+function usePowerup(w: World, t: Tank, id: PowerupId): boolean {
+  if (!w.powerups[id] || !t.alive) return false;
+  const enemies = w.tanks.filter(
+    (x) => x.alive && x.id !== t.id && (w.mode === 'ffa' || x.team !== t.team),
+  );
+  const nearest = enemies.reduce<Tank | null>((best, x) => {
+    if (!best) return x;
+    return Math.hypot(x.x - t.x, x.z - t.z) < Math.hypot(best.x - t.x, best.z - t.z) ? x : best;
+  }, null);
+
+  if (id === 'missile') {
+    if (!nearest) return false;
+    spawnMissile(w, {
+      target: { kind: 'tank', id: nearest.id, weight: 1, pos: [nearest.x, 1, nearest.z] },
+      owner: t.id,
+    });
+  } else if (id === 'supertank') {
+    const superTank = createEnemyTank(0, 'super', t.x, t.z, t.heading, t.team);
+    superTank.turretYaw = t.turretYaw;
+    superTank.gunPitch = t.gunPitch;
+    superTank.speed = t.speed;
+    superTank.cooldown = t.cooldown;
+    superTank.spawnTick = t.spawnTick;
+    superTank.selfDestructTick = t.selfDestructTick;
+    w.tanks[0] = superTank;
+    w.abilities.set(0, createAbilityRuntime(w.abilities.get(0)?.id ?? 'mines'));
+  } else {
+    if (w.bomber) return false;
+    const heading = nearest ? Math.atan2(nearest.x - t.x, nearest.z - t.z) : t.heading;
+    const sx = Math.max(-190, Math.min(190, t.x - Math.sin(heading) * 165));
+    const sz = Math.max(-190, Math.min(190, t.z - Math.cos(heading) * 165));
+    w.bomber = {
+      id: w.nextId++,
+      pos: [sx, 22, sz],
+      dir: [Math.sin(heading), 0, Math.cos(heading)],
+      speed: 30,
+      hp: 4,
+      alive: true,
+      nextBomb: w.tick + 30,
+      targetId: nearest?.id ?? t.id,
+      owner: t.id,
+      playerControlled: true,
+      runUntilTick: w.tick + 1500,
+    };
+  }
+  w.powerups[id] = false;
+  w.events.push({ kind: 'powerupUsed', powerup: id });
+  return true;
+}
+
 /** Caltrops are indiscriminate: they slow every tank inside and chew treads. */
 function stepCaltrops(w: World, damaged: Damaged): void {
   if (!w.caltrops.length) return;
@@ -758,11 +832,21 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     w.respawnTick = 0;
   }
 
+  const playerCmd = commands[0] ?? neutralCommand();
+  const pilotingBomber = w.bomber?.playerControlled === true && w.bomber.owner === 0;
+  if (!pilotingBomber && playerCmd.powerup && w.tanks[0].alive) {
+    usePowerup(w, w.tanks[0], playerCmd.powerup);
+  }
+  w.bomberCommand = playerCmd;
+
   for (let i = 0; i < w.tanks.length; i++) {
     const t = w.tanks[i];
     if (!t.alive) continue;
     const brain = w.brains.get(t.id);
-    const cmd = i === 0 ? (commands[0] ?? neutralCommand()) : brain ? thinkBrain(w, brain, t) : neutralCommand();
+    const piloting = w.bomber?.playerControlled === true && w.bomber.owner === 0;
+    const cmd = i === 0
+      ? (piloting ? neutralCommand() : playerCmd)
+      : brain ? thinkBrain(w, brain, t) : neutralCommand();
     if (cmd.deployPressed) {
       const ability = w.abilities.get(t.id);
       if (ability?.id === 'caltrops') deployCaltrops(w, t);
@@ -919,7 +1003,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
 
 /** Stable hash of world state — the determinism gate compares these. */
 export function hashWorld(w: World): string {
-  const parts: string[] = [`${w.seed}|${w.mode}|${w.tick}|${w.rng.state()}|${w.score}|${w.lives}|${w.teamScores[0]}:${w.teamScores[1]}|${w.playerStreak}|${w.phase}`];
+  const parts: string[] = [`${w.seed}|${w.mode}|${w.tick}|${w.rng.state()}|${w.score}|${w.lives}|${w.teamScores[0]}:${w.teamScores[1]}|${w.playerStreak}|${w.powerups.missile ? 1 : 0}${w.powerups.supertank ? 1 : 0}${w.powerups.bomber ? 1 : 0}|${w.phase}`];
   for (const t of w.tanks) {
     parts.push(
       [t.id, t.team, t.x, t.z, t.heading, t.speed, t.turretYaw, t.gunPitch, t.hull.rev, t.turret.rev, t.alive ? 1 : 0, t.selfDestructTick ?? -1]

@@ -28,7 +28,7 @@ export interface Known {
 }
 
 export function targetable(w: World, t: Tank): boolean {
-  return t.alive && w.tick - t.spawnTick >= GRACE_TICKS;
+  return t.alive && w.tick - t.spawnTick >= GRACE_TICKS && !(t.id === 0 && w.bomber?.playerControlled);
 }
 
 /** Remember an observed shot near/hitting a target, per attacker. */

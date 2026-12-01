@@ -57,6 +57,9 @@ export interface HudState {
   mineBlips: { x: number; z: number; armed: boolean }[];
   caltropBlips: { x: number; z: number }[];
   shieldLines: { ax: number; az: number; bx: number; bz: number }[];
+  streak: number;
+  powerups: { missile: boolean; supertank: boolean; bomber: boolean };
+  bomberRun: boolean;
   now: number;
 }
 
@@ -359,6 +362,18 @@ export function createHud(): {
       ctx.textAlign = 'left';
     }
 
+    // Bomber run: the player is in the aircraft, not the tank.
+    if (s.bomberRun) {
+      ctx.font = 'bold 18px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffaa33';
+      ctx.fillText('BOMBER RUN', w / 2, h * 0.28);
+      ctx.font = '11px monospace';
+      ctx.fillStyle = hud + 'cc';
+      ctx.fillText('W/S THROTTLE · A/D STEER · SPACE BOMB', w / 2, h * 0.28 + 20);
+      ctx.textAlign = 'left';
+    }
+
     // Persistent missile-lock warning: driven by live missiles, never fades.
     if (s.alive && s.missileLocks > 0) {
       const lockY = h * 0.82;
@@ -429,6 +444,21 @@ export function createHud(): {
       ctx.fillStyle = hud + 'cc';
       ctx.fillText(`${Math.round(frac * 100)}%`, barX + barW + 7, y + 4);
     });
+
+    // kill-streak rewards, bottom-right above the ability readout
+    ctx.font = 'bold 11px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = hud + 'cc';
+    ctx.fillText(`STREAK ${s.streak}`, w - 12, h - 108);
+    const tokens: string[] = [];
+    if (s.powerups.missile) tokens.push('1 MISSILE');
+    if (s.powerups.supertank) tokens.push('2 SUPERTANK');
+    if (s.powerups.bomber) tokens.push('3 BOMBER');
+    if (tokens.length) {
+      ctx.fillStyle = '#ffaa33';
+      ctx.fillText(tokens.join(' · '), w - 12, h - 94);
+    }
+    ctx.textAlign = 'left';
 
     // grounded ability charges, bottom-right above the killfeed
     if (s.ability) {

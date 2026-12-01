@@ -17,7 +17,7 @@ These are holes in the current docs. None block M0–M4; each gets locked at the
 - **Host leaves → match ends** with a results screen. Host migration is genuinely hard; v1 is honest about it instead of pretending.
 - **Solo loop**: 3 lives, extra life every 10,000 points (faithful), **10-minute match clock** (user direction 2026-11-25; volcano erupts only in the final two minutes), game-over + local high score. Pause works solo, never in multiplayer.
 - **Scoring (solo)**: light tank 100 · missile 250 · supertank 500 · bomber 1,000 · hunter bonus +500 · block destroyed 5. All data, tuned later.
-- **TDM core (2026-12-01)**: player + 3 green AI allies vs 4 red AI enemies, two bases, team scores, base respawns, team-aware awareness, and a 10-minute winner screen. Highest team score wins. Kill-streak powerups (missile strike, supertank, bomber run) are the next slice.
+- **TDM core (2026-12-01)**: player + 3 green AI allies vs 4 red AI enemies, two bases, team scores, base respawns, team-aware awareness, and a 10-minute winner screen. Highest team score wins. Kill-streak powerups: 3 = missile strike, 5 = supertank, 7 = player-flown bomber run; they work in FFA too.
 - **Pre-match menu (menu shell 2026-11-30)**: mode select FFA or TDM and one grounded loadout from Mine Layer, Scanner Beacon, Shield Emitter, or Caltrops. All four abilities are playable.
 
 ### A2. Death & respawn experience (needed by M3/M5)

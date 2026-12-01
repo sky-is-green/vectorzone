@@ -35,6 +35,8 @@ export interface TankCommand {
   deploy?: boolean;
   /** True only on the tick/frame deploy was newly pressed. */
   deployPressed?: boolean;
+  /** One-shot kill-streak reward request from the player. */
+  powerup?: import('./powerups').PowerupId;
 }
 
 export const neutralCommand = (): TankCommand => ({
@@ -168,7 +170,7 @@ const SUPER_HULL: string[][] = [
   ],
   [
     '.............', '.TTHHHHHHHTT.', '.TTHHHHHHHTT.', '.TTHHHHHHHTT.', '.TTHHHHHHHTT.',
-    '.TTHHHHHHHTT.', '.TTHHHHHHHTT.', '.TTHHHHHHHTT.', '.TTHHHHHHHTT.', '.TTHHHHHHHTT.',
+    '.TTHHHCHHHTT.', '.TTHHHCHHHTT.', '.TTHHHHHHHTT.', '.TTHHHHHHHTT.', '.TTHHHHHHHTT.',
     '.TT.HHHHH.TT.', '.TT..HHH..TT.', '.TT...H...TT.', '.............',
   ],
 ];

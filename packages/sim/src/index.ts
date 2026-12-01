@@ -160,6 +160,14 @@ export {
 export { createEnemyTank } from './tank';
 export { baseSpawnPoint, type SpawnPoint } from './spawn';
 export {
+  POWERUP_THRESHOLDS,
+  POWERUP_LABELS,
+  POWERUP_KEYS,
+  emptyPowerups,
+  type PowerupId,
+  type PowerupTokens,
+} from './powerups';
+export {
   typeHp,
   systemsMax,
   tankEffectiveness,

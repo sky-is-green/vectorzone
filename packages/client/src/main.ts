@@ -712,7 +712,7 @@ function frame(now: number): void {
   smoke.update(dt);
 
   // --- M3 sync: structures, rubble, chunks, dead tank ------------------------
-  hull.group.visible = tank.alive;
+  hull.group.visible = tank.alive && !world.bomber?.playerControlled;
   for (const s of world.structures) {
     let b = structureBodies.get(s.id);
     if (!b) {
@@ -1092,6 +1092,16 @@ function frame(now: number): void {
         scanPulses.push({ x: ev.pos[0], z: ev.pos[2], born: now });
       }
     }
+    else if (ev.kind === 'powerupEarned') {
+      const label = ev.powerup === 'missile' ? 'MISSILE STRIKE [1]'
+        : ev.powerup === 'supertank' ? 'SUPERTANK [2]' : 'BOMBER RUN [3]';
+      hud.alert(`${label} READY`);
+    }
+    else if (ev.kind === 'powerupUsed') {
+      const label = ev.powerup === 'missile' ? 'MISSILE AWAY'
+        : ev.powerup === 'supertank' ? 'SUPERTANK ONLINE' : 'BOMBER RUN STARTED';
+      hud.alert(label);
+    }
     else if (ev.kind === 'ionStorm') hud.alert('ION STORM — RADAR DOWN');
     else if (ev.kind === 'meteorInbound') hud.alert('METEOR INBOUND');
     else if (ev.kind === 'missileLock') { /* persistent HUD lock is state-driven */ }
@@ -1266,6 +1276,10 @@ function frame(now: number): void {
     // no living targets: hold on the wreck
     camera.position.set(tank.x + 6, 4, tank.z + 6);
     camera.lookAt(tank.x, 1, tank.z);
+  } else if (world.bomber?.playerControlled) {
+    const b = world.bomber;
+    camera.position.set(b.pos[0] - b.dir[0] * 10, b.pos[1] + 2.5, b.pos[2] - b.dir[2] * 10);
+    camera.lookAt(b.pos[0] + b.dir[0] * 12, b.pos[1] + 0.3, b.pos[2] + b.dir[2] * 12);
   } else if (chase) {
     camera.position.set(
       tank.x - Math.sin(tank.heading) * 12,
@@ -1274,6 +1288,7 @@ function frame(now: number): void {
     );
     camera.lookAt(tank.x, 1.2, tank.z);
   } else {
+    GUN_EYE.set(0, tank.turret.size.y * BLOCK_SIZE + 0.25, -0.9);
     turret.group.updateWorldMatrix(true, false);
     camera.position.copy(GUN_EYE).applyMatrix4(turret.group.matrixWorld);
     camera.quaternion
@@ -1374,7 +1389,7 @@ function frame(now: number): void {
       z: world.bomber.pos[2],
       heading: Math.atan2(world.bomber.dir[0], world.bomber.dir[2]),
     } : null,
-    bomberBlip: now - lastBombBlip < 3000,
+    bomberBlip: world.bomber?.playerControlled === true || now - lastBombBlip < 3000,
     superIds,
     storm: world.stormUntil > world.tick,
     score: world.score,
@@ -1407,6 +1422,9 @@ function frame(now: number): void {
     shieldLines: world.fences
       .filter((f) => f.owner === 0 && fenceAlive(world, f))
       .map((f) => ({ ax: f.ax, az: f.az, bx: f.bx, bz: f.bz })),
+    streak: world.playerStreak,
+    powerups: world.powerups,
+    bomberRun: world.bomber?.playerControlled === true,
     now,
   });
 
