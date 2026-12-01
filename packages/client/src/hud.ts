@@ -15,6 +15,7 @@ export interface HudMissile {
   targeted: boolean;
   scale: number;
   mode: 'cruise' | 'attack';
+  owner?: number;
 }
 
 export interface HudState {
@@ -69,7 +70,7 @@ const RADAR_R = 58;
 const RADAR_TOP = 12;
 const CAPTURE_TOP = RADAR_TOP + RADAR_R * 2 + 18;
 const KILLFEED_TOP = 62;
-const ENEMY_REDS = [0xff4433, 0xff6b3d, 0xc62828, 0xff8a65, 0xb71c1c];
+const ENEMY_REDS = [0xff4433, 0xff2d2d, 0xd32f2f, 0xc62828, 0xb71c1c];
 
 /** Enemy blips are shades of red, never phosphate green. */
 export function enemyColor(id: number, alpha = 255, superTank = false): string {
@@ -239,19 +240,19 @@ export function createHud(): {
       // Own mines: small squares so they never read as tank contacts.
       for (const m of s.mineBlips) {
         const p = place(m.x, m.z);
-        ctx.fillStyle = m.armed ? hud : hud + '55';
+        ctx.fillStyle = m.armed ? P.worldCss : P.worldCss + '55';
         ctx.fillRect(p.x - 2.5, p.y - 2.5, 5, 5);
       }
 
-      // Own caltrop fields: hollow amber squares, distinct from mines.
+      // Own caltrop fields: hollow green squares, distinct from filled mines.
       for (const c of s.caltropBlips) {
         const p = place(c.x, c.z);
-        ctx.strokeStyle = '#ffb84d';
+        ctx.strokeStyle = P.worldCss + 'cc';
         ctx.strokeRect(p.x - 3, p.y - 3, 6, 6);
       }
 
       // Own shield walls: a short radar line between the emitter posts.
-      ctx.strokeStyle = hud + 'bb';
+      ctx.strokeStyle = P.worldCss + 'bb';
       ctx.lineWidth = 1.5;
       for (const line of s.shieldLines) {
         const a = place(line.ax, line.az);
@@ -262,17 +263,18 @@ export function createHud(): {
         ctx.stroke();
       }
 
-      // Missiles: orange arrows; player-targeted locks pulse larger.
+      // Missiles: enemy red, player-owned green; targeted locks pulse larger.
       for (const m of s.missiles) {
         const p = place(m.x, m.z);
         const pulse = (m.targeted ? 7 + Math.sin(s.tick * 0.4) * 2 : 5) * m.scale;
-        triangle(p.x, p.y, radarDirectionYaw(m.heading, viewHeading), pulse, m.targeted ? '#ff4433' : '#ffaa33');
+        const color = m.owner === 0 ? P.worldCss : '#ff4433';
+        triangle(p.x, p.y, radarDirectionYaw(m.heading, viewHeading), pulse, color);
       }
 
       // Bomber: actual position + actual flight heading (not a fixed top tick).
       if (s.bomber && s.bomberBlip) {
         const p = place(s.bomber.x, s.bomber.z);
-        triangle(p.x, p.y, radarDirectionYaw(s.bomber.heading, viewHeading), 8, hud);
+        triangle(p.x, p.y, radarDirectionYaw(s.bomber.heading, viewHeading), 8, s.bomberRun ? P.worldCss : '#ff4433');
       }
     } else {
       ctx.fillStyle = hud + '66';
@@ -301,7 +303,7 @@ export function createHud(): {
     // View-aligned scope: hull arrow rotates relative to the camera/turret.
     triangle(cx, cy, radarDirectionYaw(s.heading, viewHeading), 8, P.worldCss);
     const turretTick = radarPointer(0, 14);
-    ctx.strokeStyle = hud;
+    ctx.strokeStyle = P.worldCss;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.lineTo(cx + turretTick.x, cy + turretTick.y);

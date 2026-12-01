@@ -1754,6 +1754,7 @@ function frame(now: number): void {
       targeted: m.targetId === 0,
       scale: m.scale,
       mode: m.mode,
+      owner: m.owner,
     })),
     missileLocks: world.missiles.filter((m) => m.alive && m.targetId === 0).length,
     scanners,

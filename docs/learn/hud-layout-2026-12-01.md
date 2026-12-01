@@ -65,3 +65,13 @@ and an impact at +Z, the bearing measured `-π/2` (toward the shooter), not `0`
   tank contacts 4.5 → 6 (super 6 → 8.5), gun lines 8 → 11, base squares 6 → 8,
   mines 3 → 5, caltrops 4 → 6, scanner diamonds 4 → 6, missiles 3.5/5 → 5/7,
   bomber 6 → 8, player marker 6 → 8, and the player turret tick 11 → 14.
+
+### Radar colour ownership
+
+- Enemy markers are red-only now: contacts, bases, missiles, and the enemy
+  bomber all use red shades. The orange non-targeted missile arrow was removed,
+  and the enemy palette no longer contains orange-red variants.
+- Player-owned radar marks use the world green: the turret tick, mines,
+  caltrops, shield-wall lines, own missiles, and the player bomber.
+- Missile ownership is passed from the sim to the HUD so a player-fired missile
+  is green even when it is not targeting the player.
