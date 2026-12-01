@@ -37,4 +37,19 @@
 - Live deployment `225ac74` served `index-DiexbWi4.js` /
   `index-Bp0wdmc3.css`: two capture bars, alerts at `top = 202px`, three
   top-right kill-feed rows, zero console errors.
-- 259 tests; 171.8 KB gzipped.
+- 260 tests; 172.3 KB gzipped.
+
+## Minimap zoom and damage direction (follow-up)
+
+- Radar range steps are **200 / 140 / 90 / 50 / 30 m**. The mouse wheel zooms
+  (up = closer) and `[` / `]` zoom out/in. The selected range is shown as
+  `RADAR 200M` under the timer and persisted in localStorage.
+- The incoming-damage bearing now lasts **4 s** (was 2.5 s), with a brighter
+  arrow and a red rim arc; it stays at full strength for the first 55% and then
+  fades.
+- The directional hit flash now lasts **1.4 s** (was 450 ms), uses hazard red
+  instead of phosphor green, and draws a thick screen-edge arc plus two inward
+  chevrons instead of a small triangle.
+
+Verified wheel sequence: `200 → 140 → 90 → 140 → 200`. Damage probe produced a
+visible screen-edge arc and radar rim arrow. 260 tests; 172.3 KB gzipped.

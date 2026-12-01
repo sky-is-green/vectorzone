@@ -43,7 +43,7 @@ import { createPost } from './post';
 import { buildChunkGeometry, buildRubbleGeometry, buildScenery } from './scenery';
 import { buildPanel, loadSettings, saveSettings, type Settings } from './settings';
 import { createStartMenu } from './menu';
-import { pulseProgress, radarBearing, radarViewHeading } from './radar';
+import { DEFAULT_RADAR_RANGE, RADAR_RANGES, THREAT_DISPLAY_MS, pulseProgress, radarBearing, radarViewHeading, zoomRadarRange } from './radar';
 import { tankSystems } from './status';
 import { livingSpectators, nextSpectatorId, spectatorLabel } from './spectator';
 import { explosionShake, impactShake } from './feedback';
@@ -706,6 +706,37 @@ applySettings(settings);
 // During a bomber run C switches between chase and under-belly bombsight.
 let chase = false;
 let underBomber = false;
+
+// minimap zoom: wheel or [ / ], persisted for the session.
+const RADAR_STORAGE_KEY = 'vectorzone-radar-range';
+let radarRange: number = DEFAULT_RADAR_RANGE;
+try {
+  const stored = Number(localStorage.getItem(RADAR_STORAGE_KEY));
+  if (RADAR_RANGES.some((r) => r === stored)) radarRange = stored;
+} catch {
+  // storage unavailable: keep the default range
+}
+function setRadarRange(zoomIn: boolean): void {
+  const next = zoomRadarRange(radarRange, zoomIn);
+  if (next === radarRange) return;
+  radarRange = next;
+  try {
+    localStorage.setItem(RADAR_STORAGE_KEY, String(radarRange));
+  } catch {
+    // storage unavailable: session-only zoom
+  }
+}
+window.addEventListener('wheel', (e) => {
+  if (!gameStarted || e.ctrlKey || e.metaKey || e.deltaY === 0) return;
+  e.preventDefault();
+  setRadarRange(e.deltaY < 0);
+}, { passive: false });
+window.addEventListener('keydown', (e) => {
+  if (!gameStarted) return;
+  if (e.code === 'BracketLeft') setRadarRange(false);
+  else if (e.code === 'BracketRight') setRadarRange(true);
+});
+
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyC') {
     if (world.bomber?.playerControlled) underBomber = !underBomber;
@@ -778,6 +809,9 @@ const perf = {
   debug,
   perf,
   hud,
+  get radarRange() {
+    return radarRange;
+  },
   get killfeed() {
     return killfeed;
   },
@@ -1693,6 +1727,7 @@ function frame(now: number): void {
     turretYaw: tank.turretYaw,
     x: tank.x,
     z: tank.z,
+    radarRange,
     known: world.awareness.get(0),
     tankHeadings,
     tankTurrets,
@@ -1733,8 +1768,8 @@ function frame(now: number): void {
     status: tankSystems(tank),
     killfeed,
     hitFlash,
-    threatBearing: playerThreat && now - playerThreat.born < 2500
-      ? { angle: playerThreat.angle, progress: (now - playerThreat.born) / 2500 }
+    threatBearing: playerThreat && now - playerThreat.born < THREAT_DISPLAY_MS
+      ? { angle: playerThreat.angle, progress: (now - playerThreat.born) / THREAT_DISPLAY_MS }
       : null,
     elevation: tank.gunPitch,
     selfDestructSeconds: tank.selfDestructTick === null ? null : Math.max(0, (tank.selfDestructTick - world.tick) / 60),

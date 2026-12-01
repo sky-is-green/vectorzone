@@ -1,6 +1,20 @@
 /** Pure radar projection helpers — testable orientation math for the HUD. */
 export interface RadarPoint { x: number; y: number; clamped: boolean }
 
+/** Minimap ranges in metres, widest first. */
+export const RADAR_RANGES = [200, 140, 90, 50, 30] as const;
+export const DEFAULT_RADAR_RANGE = RADAR_RANGES[0];
+export const THREAT_DISPLAY_MS = 4000;
+export const HIT_FLASH_MS = 1400;
+
+/** Move one zoom step. `zoomIn` selects a smaller range; clamped at the ends. */
+export function zoomRadarRange(current: number, zoomIn: boolean): number {
+  const i = RADAR_RANGES.indexOf(current as (typeof RADAR_RANGES)[number]);
+  const from = i < 0 ? 0 : i;
+  const next = Math.max(0, Math.min(RADAR_RANGES.length - 1, from + (zoomIn ? 1 : -1)));
+  return RADAR_RANGES[next];
+}
+
 export function projectRadar(
   dx: number,
   dz: number,

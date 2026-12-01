@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { headingFromDir, projectRadar, pulseProgress, radarBearing, radarDirectionYaw, radarPointer, radarViewHeading, relativeHeading } from './radar';
+import { DEFAULT_RADAR_RANGE, RADAR_RANGES, headingFromDir, projectRadar, pulseProgress, radarBearing, radarDirectionYaw, radarPointer, radarViewHeading, relativeHeading, zoomRadarRange } from './radar';
 
 describe('radar projection + orientation', () => {
   it('forward contact points up', () => {
@@ -71,5 +71,15 @@ describe('radar projection + orientation', () => {
     expect(radarBearing(0, 60, 0)).toBeCloseTo(0);
     expect(radarBearing(60, 0, 0)).toBeCloseTo(-Math.PI / 2);
     expect(radarBearing(60, 0, Math.PI / 2)).toBeCloseTo(0);
+  });
+
+  it('zooms in and out through the range steps and clamps at the ends', () => {
+    expect(DEFAULT_RADAR_RANGE).toBe(200);
+    expect(zoomRadarRange(200, true)).toBe(140);
+    expect(zoomRadarRange(90, true)).toBe(50);
+    expect(zoomRadarRange(90, false)).toBe(140);
+    expect(zoomRadarRange(RADAR_RANGES[RADAR_RANGES.length - 1], true))
+      .toBe(RADAR_RANGES[RADAR_RANGES.length - 1]);
+    expect(zoomRadarRange(200, false)).toBe(200);
   });
 });

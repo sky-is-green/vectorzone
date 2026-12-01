@@ -5,7 +5,7 @@
  */
 import type { Known } from '@vectorzone/sim';
 import type { Palette } from './palette';
-import { projectRadar, radarDirectionYaw, radarPointer, radarViewHeading } from './radar';
+import { HIT_FLASH_MS, projectRadar, radarDirectionYaw, radarPointer, radarViewHeading } from './radar';
 
 export interface HudMissile {
   id: number;
@@ -23,6 +23,7 @@ export interface HudState {
   turretYaw: number;
   x: number;
   z: number;
+  radarRange: number;
   known: Map<number, Known> | undefined;
   tankHeadings: Map<number, number>;
   tankTurrets: Map<number, number>;
@@ -66,7 +67,6 @@ export interface HudState {
 }
 
 const RADAR_R = 58;
-const RADAR_RANGE = 200;
 const RADAR_TOP = 12;
 const CAPTURE_TOP = RADAR_TOP + RADAR_R * 2 + 18;
 const KILLFEED_TOP = 62;
@@ -143,7 +143,7 @@ export function createHud(): {
     ctx.stroke();
     ctx.strokeStyle = hud + '44';
     ctx.beginPath();
-    ctx.arc(cx, cy, (RADAR_R * 30) / RADAR_RANGE, 0, Math.PI * 2);
+    ctx.arc(cx, cy, (RADAR_R * 30) / s.radarRange, 0, Math.PI * 2);
     ctx.stroke();
     // turret-aligned pointer (was a cosmetic time-driven sweep that appeared
     // to move opposite the gun)
@@ -156,14 +156,14 @@ export function createHud(): {
     ctx.stroke();
 
     const place = (x: number, z: number) => {
-      const p = projectRadar(x - s.x, z - s.z, viewHeading, RADAR_RANGE, RADAR_R - 3);
+      const p = projectRadar(x - s.x, z - s.z, viewHeading, s.radarRange, RADAR_R - 3);
       return { x: cx + p.x, y: cy + p.y };
     };
 
     if (!s.storm) {
       // TDM bases: green friendly, red enemy, drawn under contacts.
       for (const b of s.bases) {
-        if (Math.hypot(b.x - s.x, b.z - s.z) > RADAR_RANGE) continue;
+        if (Math.hypot(b.x - s.x, b.z - s.z) > s.radarRange) continue;
         const p = place(b.x, b.z);
         const color = b.team === 0 ? '#39ff6b' : '#ff4433';
         ctx.fillStyle = color + '22';
@@ -284,14 +284,21 @@ export function createHud(): {
       }
     }
 
-    // incoming-damage bearing: red arrow on the radar rim, fading over 2.5 s
+    // incoming-damage bearing: red arrow + rim arc, strong for most of its life
     if (s.threatBearing) {
       const a = s.threatBearing.angle;
       const r = RADAR_R - 5;
       const px = cx + Math.sin(a) * r;
       const py = cy - Math.cos(a) * r;
-      const alpha = Math.max(0, 1 - s.threatBearing.progress);
-      triangle(px, py, a, 5, `rgba(255,68,51,${alpha.toFixed(3)})`);
+      const progress = Math.max(0, Math.min(1, s.threatBearing.progress));
+      const alpha = progress < 0.55 ? 1 : Math.max(0, (1 - progress) / 0.45);
+      const size = 9 + Math.sin(s.now / 110) * 1.5;
+      ctx.strokeStyle = `rgba(255,68,51,${(alpha * 0.9).toFixed(3)})`;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, a - 0.32, a + 0.32);
+      ctx.stroke();
+      triangle(px, py, a, size, `rgba(255,68,51,${alpha.toFixed(3)})`);
     }
 
     // View-aligned scope: hull arrow rotates relative to the camera/turret.
@@ -321,6 +328,9 @@ export function createHud(): {
     ctx.textAlign = 'right';
     ctx.fillStyle = hud;
     ctx.fillText(`T-${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`, cx - RADAR_R - 14, 32);
+    ctx.font = '10px monospace';
+    ctx.fillStyle = hud + '99';
+    ctx.fillText(`RADAR ${Math.round(s.radarRange)}M`, cx - RADAR_R - 14, 48);
     ctx.textAlign = 'left';
 
     // TDM capture progress, under the radar
@@ -521,20 +531,24 @@ export function createHud(): {
     });
     ctx.textAlign = 'left';
 
-    // directional hit flash
-    if (s.hitFlash && s.now - s.hitFlash.born < 450) {
+    // directional hit flash: red edge arc + inward chevrons, strong for most
+    // of its life so a single hit is readable without staring at the radar
+    if (s.hitFlash && s.now - s.hitFlash.born < HIT_FLASH_MS) {
+      const age = s.now - s.hitFlash.born;
+      const progress = age / HIT_FLASH_MS;
+      const alpha = progress < 0.55 ? 1 : Math.max(0, (1 - progress) / 0.45);
       const a = s.hitFlash.angle;
-      const fade = 1 - (s.now - s.hitFlash.born) / 450;
-      const R = Math.min(w, h) / 2 - 40;
+      const col = `rgba(255,68,51,${alpha.toFixed(3)})`;
+      const R = Math.min(w, h) / 2 - 34;
       const px = w / 2 + Math.sin(a) * R;
       const py = h / 2 - Math.cos(a) * R;
-      ctx.fillStyle = hud + Math.floor(fade * 255).toString(16).padStart(2, '0');
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 7;
       ctx.beginPath();
-      ctx.moveTo(px + Math.sin(a) * 12, py - Math.cos(a) * 12);
-      ctx.lineTo(px + Math.sin(a + 2.5) * 8, py - Math.cos(a + 2.5) * 8);
-      ctx.lineTo(px + Math.sin(a - 2.5) * 8, py - Math.cos(a - 2.5) * 8);
-      ctx.closePath();
-      ctx.fill();
+      ctx.arc(w / 2, h / 2, R - 10, a - 0.26, a + 0.26);
+      ctx.stroke();
+      triangle(px, py, a + Math.PI, 18, col);
+      triangle(px - Math.sin(a) * 18, py + Math.cos(a) * 18, a + Math.PI, 11, col);
     }
   }
 
