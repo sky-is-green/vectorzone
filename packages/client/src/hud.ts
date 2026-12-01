@@ -291,18 +291,10 @@ export function createHud(): {
       const py = cy - Math.cos(a) * r;
       const progress = Math.max(0, Math.min(1, s.threatBearing.progress));
       const alpha = progress < 0.55 ? 1 : Math.max(0, (1 - progress) / 0.45);
-      const size = 10 + Math.sin(s.now / 110) * 2;
-      // amber warning: reads against the red P1 HUD rim as well as amber/cyan/BW
-      ctx.strokeStyle = `rgba(0,0,0,${(alpha * 0.7).toFixed(3)})`;
-      ctx.lineWidth = 9;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, a - 0.4, a + 0.4);
-      ctx.stroke();
-      ctx.strokeStyle = `rgba(255,204,0,${alpha.toFixed(3)})`;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, a - 0.4, a + 0.4);
-      ctx.stroke();
+      const size = 11 + Math.sin(s.now / 110) * 2;
+      // One mark only: an amber arrow with a dark backing for contrast against
+      // the red P1 rim. The shooter contact itself is drawn separately.
+      triangle(px, py, a, size + 4, `rgba(0,0,0,${(alpha * 0.75).toFixed(3)})`);
       triangle(px, py, a, size, `rgba(255,204,0,${alpha.toFixed(3)})`);
     }
 

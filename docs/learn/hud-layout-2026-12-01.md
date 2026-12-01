@@ -46,9 +46,9 @@
 - Radar range steps are **200 / 140 / 90 / 50 / 30 m**. The mouse wheel zooms
   (up = closer) and `[` / `]` zoom out/in. The selected range is shown as
   `RADAR 200M` under the timer and persisted in localStorage.
-- The incoming-damage bearing now lasts **4 s** (was 2.5 s), with a brighter
-  arrow and an amber rim arc; it stays at full strength for the first 55% and then
-  fades.
+- The incoming-damage bearing now lasts **4 s** (was 2.5 s), with a single
+  amber arrow backed by black for contrast; it stays at full strength for the
+  first 55% and then fades.
 - It points at the **last shooter**, taken from the sim's `threats` attacker
   record, not at the impact position. Impact-only screen flashes were removed,
   so the radar/minimap bearing is the single damage-direction indicator.
