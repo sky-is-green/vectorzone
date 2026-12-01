@@ -88,7 +88,7 @@ Each base is a T-shaped compound at the map end.
 - Browser: T base with 44 large 3.6 m walls, 20 turrets, 12 drones, 46 pines,
   115–170 draw calls, zero console errors. Head-on impact stops cleanly; a
   glancing approach slides along the wall.
-- Full gate: 274 tests; 174.0 KB gzipped.
+- Full gate: 275 tests; 174.0 KB gzipped.
 - Live deployment `4a84285` served `index-DgpogmBt.js`: 12 neutral mines and 3
   permanent neutral caltrop zones at start; a shot mine was removed, confirming
   shoot-detonation. Zero console errors.

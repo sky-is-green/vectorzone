@@ -425,14 +425,14 @@ const FOREST_FFA_MINE_FIELDS = [
 const FOREST_FFA_CALTROP_FIELDS = [
   { x: -90, z: 0 },
   { x: 90, z: 0 },
-  { x: 0, z: 90 },
-  { x: 0, z: -90 },
-  { x: 0, z: 35 },
+  { x: 25, z: 90 },
+  { x: -25, z: -90 },
+  { x: -25, z: 25 },
+  { x: 25, z: -25 },
   { x: -55, z: 55 },
   { x: 55, z: -55 },
   { x: -55, z: -55 },
   { x: 55, z: 55 },
-  { x: 0, z: -35 },
 ] as const;
 
 // BATTLEGROUND is deliberately hazard-dense: no trees, more mine and caltrop

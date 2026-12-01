@@ -38,7 +38,7 @@
   `index-Bp0wdmc3.css`: player-fired missile had owner 0 and rendered green;
   enemy markers are red-only; the shooter bearing measured `-π/2` for an
   attacker at +X; zero console errors.
-- 274 tests; 174.0 KB gzipped.
+- 275 tests; 174.0 KB gzipped.
 
 ## Minimap zoom and damage direction (follow-up)
 
@@ -54,7 +54,7 @@
 
 Verified wheel sequence: `200 → 140 → 90 → 140 → 200`. With an attacker at +X
 and an impact at +Z, the bearing measured `-π/2` (toward the shooter), not `0`
-(toward the impact). 274 tests; 174.0 KB gzipped.
+(toward the impact). 275 tests; 174.0 KB gzipped.
 
 ### Crosshair damage chevron + radar icon scale
 

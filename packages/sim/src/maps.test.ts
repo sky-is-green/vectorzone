@@ -26,6 +26,31 @@ describe('arena presets', () => {
     }
   });
 
+  it('never overlaps neutral minefields with caltrop zones', () => {
+    const worlds = [
+      createWorld(9, 'battleground'),
+      createWorld(9, 'battleground', 'mines', 'tdm'),
+      createWorld(10, 'classic', 'mines', 'ffa', { ffaEdgeSpawns: true }),
+      createWorld(10, 'classic', 'mines', 'tdm'),
+    ];
+    for (const w of worlds) {
+      const mines = w.mines.filter((m) => m.owner < 0);
+      const caltrops = w.caltrops.filter((c) => c.owner < 0);
+      for (const c of caltrops) {
+        for (const m of mines) {
+          expect(Math.hypot(c.x - m.x, c.z - m.z)).toBeGreaterThan(c.radius + 2.7);
+        }
+      }
+      for (let i = 0; i < caltrops.length; i++) {
+        for (let j = i + 1; j < caltrops.length; j++) {
+          const a = caltrops[i];
+          const b = caltrops[j];
+          expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(a.radius + b.radius);
+        }
+      }
+    }
+  });
+
   it('FFA spawns at the arena edge with scattered neutral hazards', () => {
     const forest = createWorld(10, 'classic', 'mines', 'ffa', { ffaEdgeSpawns: true });
     expect(Math.hypot(forest.tanks[0].x, forest.tanks[0].z)).toBeGreaterThan(150);
