@@ -36,6 +36,16 @@ describe('tank layout & stats', () => {
     expect(superTank.turret.size).toEqual({ x: 6, y: 2, z: 9 });
   });
 
+  it('supertank is faster, fires faster, and takes much less damage', () => {
+    const light = createTank(0, 0, 0, 0);
+    const superTank = createEnemyTank(1, 'super', 0, 0, 0);
+    expect(superTank.stats.topSpeed).toBeGreaterThan(light.stats.topSpeed * 1.3);
+    expect(superTank.stats.accel).toBeGreaterThan(light.stats.accel * 1.5);
+    expect(superTank.stats.fireRateMul).toBeLessThan(0.7);
+    expect(superTank.stats.damageTakenMul).toBeLessThan(0.7);
+    expect(superTank.maxHp.hull).toBeGreaterThan(light.maxHp.hull * 1.5);
+  });
+
   it('turret pivot sits on the hull deck', () => {
     const t = createTank(0, 0, 0, 0);
     expect(t.turretPivot.y).toBeCloseTo(t.hull.size.y * 0.3);

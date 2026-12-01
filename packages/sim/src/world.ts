@@ -549,7 +549,7 @@ function destroyCell(w: World, ctx: GridCtx, c: V3, damaged: Damaged, by: number
     const nc: V3 = [c[0] + n[0], c[1] + n[1], c[2] + n[2]];
     const nb = getCell(ctx.g, nc[0], nc[1], nc[2]);
     if (!nb) continue;
-    nb.hp -= SPLASH_DAMAGE;
+    nb.hp -= SPLASH_DAMAGE * (ctx.tank?.stats.damageTakenMul ?? 1);
     if (ctx.tank) ctx.tank.systems = undefined;
     damaged.set(ctx.g, ctx);
     if (nb.hp <= 0) destroyCell(w, ctx, nc, damaged, by, source);
@@ -560,7 +560,7 @@ function damageCell(w: World, ctx: GridCtx, c: V3, dmg: number, damaged: Damaged
   if (ctx.tank && ctx.tank.id === 0 && w.bomber?.playerControlled) return;
   const b = getCell(ctx.g, c[0], c[1], c[2]);
   if (!b) return;
-  b.hp -= dmg;
+  b.hp -= dmg * (ctx.tank?.stats.damageTakenMul ?? 1);
   if (ctx.tank) ctx.tank.systems = undefined;
   damaged.set(ctx.g, ctx);
   if (ctx.tank) {
@@ -1407,7 +1407,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
       const brainK = w.brains.get(t.id)?.kind;
       const cd = brainK ? AI_KNOBS[brainK].cooldown : null;
       const reload = weaponReloadMul(tankEffectiveness(t).weapon);
-      t.cooldown = (cd ? cd[0] + w.rng.next() * (cd[1] - cd[0]) : SHELL_COOLDOWN) * reload;
+      t.cooldown = (cd ? cd[0] + w.rng.next() * (cd[1] - cd[0]) : SHELL_COOLDOWN) * reload * t.stats.fireRateMul;
       w.events.push({ kind: 'fire', pos: muzzle, dir, owner: t.id });
     }
   }

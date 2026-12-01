@@ -1777,7 +1777,7 @@ function frame(now: number): void {
     ),
     captures: world.captures,
     repairing,
-    cooldownFrac: 1 - Math.min(1, tank.cooldown / SHELL_COOLDOWN),
+    cooldownFrac: 1 - Math.min(1, tank.cooldown / (SHELL_COOLDOWN * tank.stats.fireRateMul)),
     secondsLeft: Math.max(0, (MATCH_TICKS - world.tick) / 60),
     palette: PALETTES[settings.palette % PALETTES.length],
     alive: tank.alive,

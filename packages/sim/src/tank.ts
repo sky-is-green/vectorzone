@@ -56,6 +56,8 @@ export interface TankStats {
   accel: number; // m/s^2
   turnRate: number; // rad/s
   turretSlew: number; // rad/s
+  fireRateMul: number; // reload multiplier; <1 = faster firing
+  damageTakenMul: number; // incoming damage multiplier; <1 = tougher
 }
 
 export interface Tank {
@@ -135,6 +137,8 @@ export function computeStats(hull: BlockGrid, turret: BlockGrid): TankStats {
     accel: topSpeed / 2.5,
     turnRate: 1.8 * clamp(treads / 72, 0.5, 1.5),
     turretSlew: 2.2,
+    fireRateMul: 1,
+    damageTakenMul: 1,
   };
 }
 
@@ -197,10 +201,18 @@ export function createEnemyTank(
   const hull = parseLayout(kind === 'slow' ? SLOW_HULL : SUPER_HULL);
   const turret = parseLayout(kind === 'slow' ? SLOW_TURRET : SUPER_TURRET);
   const stats = computeStats(hull, turret);
-  const mul = kind === 'slow' ? 0.5 : 1.2;
+  const isSuper = kind === 'super';
+  const mul = isSuper ? 1.8 : 0.5;
   stats.topSpeed *= mul;
-  stats.accel = stats.topSpeed / 2.5;
-  stats.turretSlew = kind === 'slow' ? 0.785 : 2.094;
+  stats.accel = stats.topSpeed / (isSuper ? 1.8 : 2.5);
+  stats.turretSlew = isSuper ? 2.8 : 0.785;
+  if (isSuper) {
+    // The reward should be unmistakable: quicker hull, faster reload, and a
+    // much thicker armour multiplier on top of the bigger siege-wedge hull.
+    stats.turnRate *= 1.12;
+    stats.fireRateMul = 0.5;
+    stats.damageTakenMul = 0.5;
+  }
   return {
     id,
     team,
@@ -327,7 +339,10 @@ export function createBaseTurret(id: number, team: number, x: number, z: number,
     speed: 0,
     turretYaw: 0,
     gunPitch: 0,
-    stats: { mass: 1, topSpeed: 0, accel: 0, turnRate: 0, turretSlew: 1.6 },
+    stats: {
+      mass: 1, topSpeed: 0, accel: 0, turnRate: 0, turretSlew: 1.6,
+      fireRateMul: 1, damageTakenMul: 1,
+    },
     maxHp: systemsMax(hull, turret),
     turretPivot: { x: 0, y: hull.size.y * BLOCK_SIZE, z: 0 },
     alive: true,
