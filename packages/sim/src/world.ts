@@ -36,7 +36,7 @@ import {
   type SimEvent,
   type Blast,
 } from './combat';
-import { recordIncomingFire, stepAwareness, targetable, type Known } from './awareness';
+import { hasLos, recordIncomingFire, stepAwareness, targetable, type Known } from './awareness';
 import { baseSpawnPoint } from './spawn';
 import { thinkBrain, createBrain, AI_KNOBS, type AiBrain } from './ai';
 import { tankEffectiveness, weaponReloadMul } from './systems';
@@ -59,6 +59,7 @@ import {
   SCANNER_LIFE_TICKS,
   SHIELD_DISTANCE,
   SHIELD_HEIGHT,
+  SHIELD_HITS,
   SHIELD_LIFE_TICKS,
   SHIELD_WIDTH,
   MINE_ARM_TICKS,
@@ -253,6 +254,7 @@ function structureBlocked(w: World, x: number, z: number, margin = 3): boolean {
 }
 
 function setupTdmBases(w: World): void {
+  const GATE_CHARGES = 300;
   for (const base of w.bases) {
     const side = base.team === 0 ? -1 : 1;
     const frontDir = -side;
@@ -293,6 +295,27 @@ function setupTdmBases(w: World): void {
       }
     }
 
+    // Entrance gate: a long-lived energy curtain between two generators at
+    // the front of the stem. The defending team can pass and shoot through;
+    // attackers must destroy a generator or chew through the gate.
+    const gateX = front.x - side * 16;
+    const ga = makeStructure(w.nextId++, 'pylon', gateX, -stemHalfZ);
+    const gb = makeStructure(w.nextId++, 'pylon', gateX, stemHalfZ);
+    w.structures.push(ga, gb);
+    w.fences.push({
+      id: w.nextId++,
+      ax: gateX,
+      az: -stemHalfZ,
+      bx: gateX,
+      bz: stemHalfZ,
+      pylonA: ga.id,
+      pylonB: gb.id,
+      height: 3,
+      kind: 'gate',
+      charges: GATE_CHARGES,
+      passTeam: base.team,
+    });
+
     const placeTurret = (stageIndex: number, x: number, z: number): void => {
       const id = w.nextId++;
       const turret = createBaseTurret(id, base.team, x, z, frontDir * Math.PI / 2);
@@ -327,22 +350,12 @@ function setupTdmBases(w: World): void {
       for (const p of stageOffsets[si]) placeTurret(si, p.x, p.z);
     }
 
-    // Drone launchers: a low platform at each drone-bearing stage. Drones sit
-    // on it while dormant and rise from it when activated.
-    const pads: ({ x: number; z: number } | null)[] = stages.map(() => null);
+    // Drones wait low behind the stage and rise from the ground when armed.
     for (let si = 0; si < stages.length; si++) {
       const stage = stages[si];
       if (stage.drones <= 0) continue;
-      const padX = stage.x + side * 9.5;
-      const padZ = stage.z;
-      w.structures.push(makeStructure(w.nextId++, 'dronePad', padX, padZ));
-      pads[si] = { x: padX, z: padZ };
-    }
-
-    for (let si = 0; si < stages.length; si++) {
-      const stage = stages[si];
-      const pad = pads[si];
-      if (!pad) continue;
+      const launchX = stage.x + side * 9.5;
+      const launchZ = stage.z;
       for (let n = 0; n < stage.drones; n++) {
         const a = ((n + 0.5) / Math.max(1, stage.drones)) * Math.PI * 2;
         w.drones.push({
@@ -350,9 +363,9 @@ function setupTdmBases(w: World): void {
           team: base.team,
           baseTeam: base.team,
           stage: si,
-          x: pad.x + side * Math.sin(a) * 0.7,
+          x: launchX + side * Math.sin(a) * 0.7,
           y: 1.2,
-          z: pad.z + Math.cos(a) * 0.7,
+          z: launchZ + Math.cos(a) * 0.7,
           dirX: side * Math.sin(a),
           dirZ: Math.cos(a),
           hp: 3,
@@ -566,16 +579,27 @@ function stepShells(w: World, damaged: Damaged): void {
   const ctxs = gridCtxs(w);
   for (const sh of w.shells) {
     if (!sh.alive) continue;
-    // energy fences block shells while both pylons stand
+    // Energy fences block shells while alive. A deployed shield lets its
+    // owner shoot through; a base gate lets the defending team shoot out.
     let tF = Infinity;
+    let hitFence: Fence | null = null;
     for (const f of w.fences) {
       if (!fenceAlive(w, f)) continue;
+      if (f.owner === sh.owner) continue;
+      if (f.passTeam !== undefined) {
+        const ownerTank = w.tanks.find((t) => t.id === sh.owner);
+        if (ownerTank?.team === f.passTeam) continue;
+      }
       const t = fenceHitT(f, sh.pos, sh.dir, step);
-      if (t !== null && t < tF) tF = t;
+      if (t !== null && t < tF) {
+        tF = t;
+        hitFence = f;
+      }
     }
-    if (tF !== Infinity) {
+    if (tF !== Infinity && hitFence) {
       sh.pos = add(sh.pos, mul(sh.dir, tF));
       sh.alive = false;
+      if (hitFence.charges !== undefined) hitFence.charges--;
       w.events.push({ kind: 'shellImpact', pos: [...sh.pos] });
       continue;
     }
@@ -881,7 +905,7 @@ function deployScanner(w: World, t: Tank): void {
   w.events.push({ kind: 'scanPing', owner: t.id, pos: [x, 0.5, z] });
 }
 
-/** A temporary two-emitter energy wall, reusing the map fence system. */
+/** A temporary energy wall in front of the user, absorbing three enemy shells. */
 function deployShield(w: World, t: Tank): void {
   const ability = w.abilities.get(t.id);
   if (!ability || ability.id !== 'shield') return;
@@ -889,8 +913,8 @@ function deployShield(w: World, t: Tank): void {
   ability.charges--;
   ability.cooldownUntil = w.tick;
   const h = t.heading;
-  const cx = Math.max(-190, Math.min(190, t.x - Math.sin(h) * SHIELD_DISTANCE));
-  const cz = Math.max(-190, Math.min(190, t.z - Math.cos(h) * SHIELD_DISTANCE));
+  const cx = Math.max(-190, Math.min(190, t.x + Math.sin(h) * SHIELD_DISTANCE));
+  const cz = Math.max(-190, Math.min(190, t.z + Math.cos(h) * SHIELD_DISTANCE));
   const half = SHIELD_WIDTH / 2;
   const px = Math.cos(h) * half;
   const pz = -Math.sin(h) * half;
@@ -898,21 +922,19 @@ function deployShield(w: World, t: Tank): void {
   const az = Math.max(-190, Math.min(190, cz + pz));
   const bx = Math.max(-190, Math.min(190, cx - px));
   const bz = Math.max(-190, Math.min(190, cz - pz));
-  const a = makeStructure(w.nextId++, 'pylon', ax, az);
-  const b = makeStructure(w.nextId++, 'pylon', bx, bz);
-  a.untilTick = w.tick + SHIELD_LIFE_TICKS;
-  b.untilTick = w.tick + SHIELD_LIFE_TICKS;
-  w.structures.push(a, b);
   w.fences.push({
     id: w.nextId++,
     ax,
     az,
     bx,
     bz,
-    pylonA: a.id,
-    pylonB: b.id,
+    pylonA: 0,
+    pylonB: 0,
     height: SHIELD_HEIGHT,
     owner: t.id,
+    kind: 'shield',
+    charges: SHIELD_HITS,
+    untilTick: w.tick + SHIELD_LIFE_TICKS,
   });
 }
 
@@ -1201,16 +1223,18 @@ function stepDrones(w: World, damaged: Damaged): void {
       w.events.push({ kind: 'droneLaunched', id: d.id, team: d.team, pos: [d.x, d.y, d.z] });
     }
 
+    // Drones use the same visible-only targeting rule as base turrets, but
+    // with a short 25 m envelope.
     let target: Tank | null = null;
-    let best = 90;
+    let best = 25;
     for (const t of w.tanks) {
-      if (!t.alive || t.team === d.baseTeam) continue;
+      if (!t.alive || t.team === d.baseTeam || !targetable(w, t)) continue;
       if (t.id === 0 && w.bomber?.playerControlled) continue;
       const dist = Math.hypot(t.x - d.x, t.z - d.z);
-      if (dist < best) {
-        best = dist;
-        target = t;
-      }
+      if (dist >= best) continue;
+      if (!hasLos(w, [d.x, d.y, d.z], [t.x, 1.2, t.z])) continue;
+      best = dist;
+      target = t;
     }
     d.targetId = target?.id ?? null;
     d.angle += d.orbitDir * 0.45 / 60;
@@ -1233,7 +1257,7 @@ function stepDrones(w: World, damaged: Damaged): void {
     d.z = Math.max(-190, Math.min(190, d.z));
     d.y += ((target ? 9 : 8) - d.y) * 0.05;
 
-    if (target && w.tick >= d.cooldown && best < 85) {
+    if (target && w.tick >= d.cooldown && best <= 25) {
       const l = Math.hypot(target.x - d.x, 1.2 - d.y, target.z - d.z) || 1;
       w.droneShots.push({
         id: w.nextId++,
@@ -1495,9 +1519,12 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
       spawnChunk(w, ctx, chunks, types);
       t.speed *= 0.85; // plowing through costs momentum, not a stop
     }
-    // energy fences hard-stop tanks until a pylon falls
+    // Energy fences hard-stop tanks, except a deployed shield owner and a
+    // base gate's defending team.
     for (const f of w.fences) {
       if (!fenceAlive(w, f)) continue;
+      if (f.owner === t.id) continue;
+      if (f.passTeam !== undefined && t.team === f.passTeam) continue;
       const push = fencePush(f, t.x, t.z, (t.hull.size.z * BLOCK_SIZE) / 2);
       if (push) {
         t.x += push.x;

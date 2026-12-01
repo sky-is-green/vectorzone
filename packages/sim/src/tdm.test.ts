@@ -3,6 +3,7 @@ import { createWorld, stepWorld, TDM_BASES } from './world';
 import { createTank, createEnemyTank, neutralCommand } from './tank';
 import { MATCH_TICKS, RESPAWN_TICKS } from './combat';
 import { getCell } from './grid';
+import { fenceAlive } from './fence';
 
 function tdmWorld(ability: 'mines' | 'caltrops' | 'scanner' | 'shield' = 'mines') {
   const w = createWorld(41, 'classic', ability, 'tdm');
@@ -178,8 +179,8 @@ describe('TDM teams and bases', () => {
   it('adds destructible walls and staged base turrets', () => {
     const w = tdmWorld();
     expect(w.structures.some((s) => s.kind === 'baseWallX' || s.kind === 'baseWallZ')).toBe(true);
-    expect(w.structures.filter((s) => s.kind === 'dronePad')).toHaveLength(4);
-    expect(w.structures.filter((s) => s.id >= 126 && !s.kind.startsWith('baseWall') && s.kind !== 'dronePad')).toHaveLength(0);
+    expect(w.structures.filter((s) => s.kind === 'pylon' && s.id >= 126)).toHaveLength(4);
+    expect(w.structures.filter((s) => s.id >= 126 && !s.kind.startsWith('baseWall') && s.kind !== 'pylon')).toHaveLength(0);
     const turrets = w.tanks.filter((t) => t.stationary);
     expect(turrets).toHaveLength(20);
     expect(turrets.every((t) => t.stats.topSpeed === 0)).toBe(true);
@@ -280,6 +281,59 @@ describe('TDM teams and bases', () => {
     expect(w.phase).toBe('over');
     expect(w.matchWinner).toBe(1);
     expect(w.events.some((e) => e.kind === 'baseCaptured' && e.team === 1)).toBe(true);
+  });
+
+  it('base gate blocks attackers and drops when a generator dies', () => {
+    const w = cleanTdmWorld();
+    const gate = w.fences.find((f) => f.kind === 'gate' && f.passTeam === 1)!;
+    expect(gate).toBeTruthy();
+    const t = w.tanks[0];
+    t.x = 110;
+    t.z = 0;
+    t.heading = Math.PI / 2;
+    t.speed = 0;
+    for (let i = 0; i < 240; i++) stepWorld(w, [{ ...neutralCommand(), throttle: 1 }]);
+    expect(t.x).toBeLessThan(124);
+
+    const before = gate.charges!;
+    w.shells.push({ id: 950, owner: 0, pos: [110, 1, 0], dir: [1, 0, 0], budget: 40, alive: true });
+    for (let i = 0; i < 30 && gate.charges === before; i++) stepWorld(w, [neutralCommand()]);
+    expect(gate.charges).toBe(before - 1);
+
+    const pylon = w.structures.find((s) => s.id === gate.pylonA)!;
+    pylon.grid.cells.fill(null);
+    pylon.grid.rev++;
+    expect(fenceAlive(w, gate)).toBe(false);
+    t.x = 110;
+    t.z = 0;
+    t.heading = Math.PI / 2;
+    t.speed = 0;
+    for (let i = 0; i < 240; i++) stepWorld(w, [{ ...neutralCommand(), throttle: 1 }]);
+    expect(t.x).toBeGreaterThan(124);
+  });
+
+  it('drones only engage targets within 25 m', () => {
+    const w = cleanTdmWorld();
+    const drone = w.drones.find((d) => d.team === 0 && d.stage === 1)!;
+    drone.active = true;
+    drone.x = 0;
+    drone.z = 0;
+    drone.y = 8;
+    drone.cooldown = 0;
+    const far = createEnemyTank(101, 'slow', 40, 0, 0, 1);
+    far.spawnTick = w.tick - 300;
+    w.tanks.push(far);
+    for (let i = 0; i < 60; i++) stepWorld(w, [neutralCommand()]);
+    expect(w.droneShots).toHaveLength(0);
+
+    far.x = 20;
+    far.z = 0;
+    drone.x = 0;
+    drone.z = 0;
+    drone.y = 8;
+    drone.cooldown = 0;
+    for (let i = 0; i < 20 && w.droneShots.length === 0; i++) stepWorld(w, [neutralCommand()]);
+    expect(w.droneShots.length).toBeGreaterThan(0);
   });
 
   it('base turrets do not fire beyond 50 m', () => {
@@ -391,15 +445,13 @@ describe('TDM teams and bases', () => {
     expect(fired).toBe(true);
   });
 
-  it('launches drones from their launcher platform', () => {
+  it('launches drones from their low ground position', () => {
     const w = cleanTdmWorld();
     const base = TDM_BASES[0];
     const stage = base.stages[1];
     const drone = w.drones.find((d) => d.team === 0 && d.stage === 1)!;
-    const pad = w.structures
-      .filter((s) => s.kind === 'dronePad')
-      .sort((a, b) => Math.hypot(a.x - drone.x, a.z - drone.z) - Math.hypot(b.x - drone.x, b.z - drone.z))[0];
-    expect(Math.hypot(drone.x - pad.x, drone.z - pad.z)).toBeLessThan(0.75);
+    const launchX = stage.x - 9.5;
+    expect(Math.hypot(drone.x - launchX, drone.z - stage.z)).toBeLessThan(0.75);
     expect(drone.y).toBeLessThan(2);
     const state = w.captures.find((c) => c.baseTeam === 0)!;
     state.stage = 1;

@@ -6,6 +6,7 @@ import { fenceAlive, fenceHitT } from './fence';
 import {
   SHIELD_CHARGES,
   SHIELD_HEIGHT,
+  SHIELD_HITS,
   SHIELD_LIFE_TICKS,
   createAbilityRuntime,
 } from './abilities';
@@ -26,7 +27,7 @@ function deploy(w: ReturnType<typeof createWorld>): void {
 }
 
 describe('shield emitter', () => {
-  it('raises a small fence behind the tank and spends its charge', () => {
+  it('raises a three-hit shield in front of the tank and spends its charge', () => {
     const w = quietWorld();
     const t = w.tanks[0];
     t.x = 0;
@@ -35,35 +36,58 @@ describe('shield emitter', () => {
     deploy(w);
     const f = w.fences.find((x) => x.owner === 0);
     expect(f).toBeTruthy();
-    expect(f!.az).toBeCloseTo(-5.5);
-    expect(f!.bz).toBeCloseTo(-5.5);
+    expect(f!.az).toBeCloseTo(5.5);
+    expect(f!.bz).toBeCloseTo(5.5);
     expect(Math.abs(f!.ax - f!.bx)).toBeCloseTo(6);
     expect(f!.height).toBe(SHIELD_HEIGHT);
+    expect(f!.kind).toBe('shield');
+    expect(f!.charges).toBe(SHIELD_HITS);
     expect(fenceAlive(w, f!)).toBe(true);
     expect(w.abilities.get(0)!.charges).toBe(SHIELD_CHARGES - 1);
-
-    const posts = w.structures.filter((s) => s.kind === 'pylon' && s.untilTick !== undefined);
-    expect(posts).toHaveLength(2);
-    expect(posts.every((p) => p.untilTick === w.tick + SHIELD_LIFE_TICKS)).toBe(true);
   });
 
-  it('blocks shells crossing the curtain but not above it', () => {
+  it('only blocks shots above the curtain outside its plane', () => {
     const w = quietWorld();
     deploy(w);
     const f = w.fences.find((x) => x.owner === 0)!;
-    expect(fenceHitT(f, [0, 1, -20], [0, 0, 1], 30)).toBeCloseTo(14.5);
-    expect(fenceHitT(f, [0, 1, 0], [0, 0, -1], 30)).toBeCloseTo(5.5);
-    expect(fenceHitT(f, [0, SHIELD_HEIGHT + 1, -20], [0, 0, 1], 30)).toBeNull();
+    expect(fenceHitT(f, [0, 1, -20], [0, 0, 1], 40)).toBeCloseTo(25.5);
+    expect(fenceHitT(f, [0, 1, 20], [0, 0, -1], 40)).toBeCloseTo(14.5);
+    expect(fenceHitT(f, [0, SHIELD_HEIGHT + 1, -20], [0, 0, 1], 40)).toBeNull();
   });
 
-  it('drops when either emitter is destroyed', () => {
+  it('lets its owner pass and shoot through, but absorbs three enemy shells', () => {
     const w = quietWorld();
+    const t = w.tanks[0];
+    t.x = 0;
+    t.z = 0;
+    t.heading = 0;
     deploy(w);
     const f = w.fences.find((x) => x.owner === 0)!;
-    const post = w.structures.find((s) => s.id === f.pylonA)!;
-    post.grid.cells.fill(null);
-    post.grid.rev++;
+
+    // Owner shell passes through.
+    w.shells.push({ id: 900, owner: 0, pos: [0, 1, 0.5], dir: [0, 0, 1], budget: 40, alive: true });
+    for (let i = 0; i < 12; i++) stepWorld(w, [neutralCommand()]);
+    expect(f.charges).toBe(SHIELD_HITS);
+
+    for (let hit = 1; hit <= SHIELD_HITS; hit++) {
+      w.shells.push({ id: 910 + hit, owner: 1, pos: [0, 1, 20], dir: [0, 0, -1], budget: 40, alive: true });
+      for (let i = 0; i < 30 && f.charges === SHIELD_HITS - hit + 1; i++) {
+        stepWorld(w, [neutralCommand()]);
+      }
+      expect(f.charges).toBe(SHIELD_HITS - hit);
+    }
     expect(fenceAlive(w, f)).toBe(false);
+  });
+
+  it('lets its owner drive through the curtain', () => {
+    const w = quietWorld();
+    const t = w.tanks[0];
+    t.x = 0;
+    t.z = 0;
+    t.heading = 0;
+    deploy(w);
+    for (let i = 0; i < 240; i++) stepWorld(w, [{ ...neutralCommand(), throttle: 1 }]);
+    expect(t.z).toBeGreaterThan(6);
   });
 
   it('expires after its lifetime', () => {

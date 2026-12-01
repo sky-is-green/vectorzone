@@ -18,6 +18,13 @@ export interface Fence {
   height: number;
   /** Deployed shield owner; map fences leave this undefined. */
   owner?: number;
+  /** Team allowed to pass through a base gate (defenders). */
+  passTeam?: number;
+  /** Remaining shell absorbs; undefined = infinite until pylons fall. */
+  charges?: number;
+  /** Temporary deployed shield lifetime. */
+  untilTick?: number;
+  kind?: 'shield' | 'gate';
 }
 
 export const CLASSIC_FENCES: Fence[] = [
@@ -25,6 +32,10 @@ export const CLASSIC_FENCES: Fence[] = [
 ];
 
 export function fenceAlive(w: World, f: Fence): boolean {
+  if (f.untilTick !== undefined && w.tick >= f.untilTick) return false;
+  if (f.charges !== undefined && f.charges <= 0) return false;
+  // Deployed shields are self-contained curtains, not pylon pairs.
+  if (f.kind === 'shield') return true;
   const a = w.structures.find((s) => s.id === f.pylonA);
   const b = w.structures.find((s) => s.id === f.pylonB);
   return !!a && !!b && a.grid.cells.some((c) => c) && b.grid.cells.some((c) => c);

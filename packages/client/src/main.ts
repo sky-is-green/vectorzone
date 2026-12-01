@@ -294,7 +294,7 @@ let rebuilds = 0;
 const structureBodies = new Map<number, StructureBody>();
 const structureMat = (kind: string): LineMaterial =>
   kind === 'depot' ? depotEdgeMat
-    : kind === 'scan' || kind === 'beacon' || kind === 'dronePad' ? scanEdgeMat
+    : kind === 'scan' || kind === 'beacon' ? scanEdgeMat
       : objectEdgeMat;
 for (const s of world.structures) {
   const b = makeStructureBody(s.grid, structureMat(s.kind));
@@ -329,6 +329,7 @@ const MINE_GEOMETRY = (() => {
 const mineGroups = new Map<number, { lines: LineSegments2; armed: boolean }>();
 const fenceGroups = new Map<number, LineSegments2>();
 const fenceMat = makeLineMaterial(0x39ff6b, 1.2, { transparent: true, opacity: 0.6 });
+const gateMat = makeLineMaterial(0x35e0ff, 1.5, { transparent: true, opacity: 0.55 });
 const lavaMat = makeLineMaterial(0xff3b2f, 3.6, { transparent: true, opacity: 0.8 });
 const lavaFillMat = new THREE.MeshBasicMaterial({
   color: 0xff3b2f,
@@ -1281,7 +1282,7 @@ function frame(now: number): void {
       }
       p.push(f.ax, f.height, f.az, f.bx, f.height, f.bz);
       p.push(f.ax, 0.05, f.az, f.bx, 0.05, f.bz);
-      g = makeFatLinesFromPositions(p, fenceMat);
+      g = makeFatLinesFromPositions(p, f.kind === 'gate' ? gateMat : fenceMat);
       fenceGroups.set(f.id, g);
       scene.add(g);
     } else if (!alive && g) {
@@ -1290,7 +1291,9 @@ function frame(now: number): void {
       fenceGroups.delete(f.id);
     }
   }
-  fenceMat.opacity = 0.45 + 0.25 * Math.sin(now / 180);
+  const fencePulse = 0.45 + 0.25 * Math.sin(now / 180);
+  fenceMat.opacity = fencePulse;
+  gateMat.opacity = fencePulse;
 
   // M8 sky: aurora bands during ion storms; meteor streaks on stormfield
   const storming = world.stormUntil > world.tick;

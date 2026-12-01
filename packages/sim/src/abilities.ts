@@ -60,6 +60,7 @@ export const SCANNER_RADIUS = 45;
 export const SCANNER_PING_TICKS = 120;
 
 export const SHIELD_CHARGES = 1;
+export const SHIELD_HITS = 3;
 export const SHIELD_LIFE_TICKS = 1200;
 export const SHIELD_WIDTH = 6;
 export const SHIELD_HEIGHT = 2.0;
