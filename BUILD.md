@@ -2,6 +2,11 @@
 
 *The executable spec. An implementing agent builds the project from this document, milestone by milestone, verifying each before advancing. The design docs say **what**; this handbook says **how to proceed and how to check your work**.*
 
+> **Status 2026-12-01:** Single-player **v1.0.0** has shipped and passed human
+> end-to-end acceptance. M6 sound is not part of v1; M7 multiplayer has started
+> from the multi-human FFA sim and room/protocol foundation. The milestone
+> text below remains the executable spec for the work still ahead.
+
 ---
 
 ## 0. How to use this handbook
@@ -98,7 +103,7 @@ vectorzone/
 
 - `packages/client`: Vite vanilla-ts template + `three`. Dev stats overlay (FPS + draw calls) from day one.
 - `packages/sim`: plain TS, vitest. Exports world/state/types; **no framework**.
-- `packages/server`: placeholder until M7 (`ws`, run with `tsx`).
+- `packages/server`: authoritative multiplayer room server (in progress; `ws`, run with `tsx`).
 - **PixelQR (M7 only):** vendor `core.js`, `reader.js`, `lib/qrcode.js` from https://github.com/sky-is-green/pixelqr into `packages/client/src/vendor/pixelqr/`. **Do not vendor `lib/jsQR.js`** (decode verification only; the game generates). See `docs/NEW-ERA.md` Part B2.
 
 ---

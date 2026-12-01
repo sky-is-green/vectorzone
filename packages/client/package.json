@@ -15,5 +15,7 @@
   "devDependencies": {
     "@types/three": "^0.180.0",
     "vite": "^7.0.0"
-  }
+  },
+  "description": "three.js client, HUD, input, and procedural renderer for VECTORZONE.",
+  "license": "MIT"
 }

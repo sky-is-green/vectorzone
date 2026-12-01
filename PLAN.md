@@ -279,7 +279,7 @@ vectorzone/
 | Multiplayer feel (lag, rubber-banding) | Prediction/reconciliation recipe; sim built command-driven from day one |
 | WebRTC NAT traversal fails for some peers | Free public STUN covers most homes; fallback = self-host Node server on LAN / port-forward |
 | Blow-through readability | Occluded-wireframe base look (black faces) makes holes unmistakable |
-| IP: "Battlezone" is owned (Rebellion/Atari) | Fan-project posture: original name (VECTORZONE), no Atari assets/code, non-commercial; mechanics aren't copyrightable |
+| IP: "Battlezone" is owned (Rebellion/Atari) | Original name (VECTORZONE), original code and procedural art, MIT-licensed; described only as "inspired by the classic Battlezone" |
 
 ---
 
