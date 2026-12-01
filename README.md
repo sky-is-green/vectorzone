@@ -31,7 +31,7 @@ No install. Keyboard and mouse in a current desktop browser.
 
 ## Media
 
-60 fps captures, no HUD. Click a still to open the full clip.
+60 fps captures, no HUD. Click a still to download the full clip.
 
 | TDM base assault | Volcano eruption | Bomber run |
 |---|---|---|
