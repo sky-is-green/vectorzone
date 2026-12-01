@@ -668,6 +668,7 @@ function stepBomber(w: World): void {
   const b = w.bomber;
   if (!b || !b.alive) {
     if (b && !b.alive) w.bomber = null;
+    w.bomberAim = null;
     return;
   }
   const drop = (tx: number, tz: number) => {
@@ -690,8 +691,15 @@ function stepBomber(w: World): void {
     b.speed = 20 + 22 * clamp(cmd.throttle, 0, 1);
     b.pos[0] += b.dir[0] * b.speed / 60;
     b.pos[2] += b.dir[2] * b.speed / 60;
-    if (cmd.fire && w.tick >= b.nextBomb) drop(b.pos[0], b.pos[2]);
+    // Fixed 1.5 s fall time: the marker and the bomb use the same lead.
+    const lead = b.speed * (TELEGRAPH_TICKS / 60);
+    w.bomberAim = {
+      x: b.pos[0] + b.dir[0] * lead,
+      z: b.pos[2] + b.dir[2] * lead,
+    };
+    if (cmd.fire && w.tick >= b.nextBomb) drop(w.bomberAim.x, w.bomberAim.z);
   } else {
+    w.bomberAim = null;
     const target = w.tanks.find((t) => t.id === b.targetId && t.alive) ?? w.tanks[0];
     if (target.alive) {
       const want: V3 = [target.x - b.pos[0], 0, target.z - b.pos[2]];
@@ -734,7 +742,10 @@ function stepBomber(w: World): void {
   }
   if (b.playerControlled && b.runUntilTick !== undefined && w.tick >= b.runUntilTick) b.alive = false;
   if (Math.abs(b.pos[0]) > 220 || Math.abs(b.pos[2]) > 220) b.alive = false;
-  if (!b.alive) w.bomber = null;
+  if (!b.alive) {
+    w.bomber = null;
+    w.bomberAim = null;
+  }
 }
 
 function stepTelegraphs(w: World): void {

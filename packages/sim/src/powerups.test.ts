@@ -103,13 +103,19 @@ describe('kill-streak powerups', () => {
     expect(w.powerups.bomber).toBe(false);
     expect(w.bomber?.playerControlled).toBe(true);
     expect(w.bomber?.owner).toBe(0);
+    expect(w.bomberAim).toBeTruthy();
 
     const b = w.bomber!;
     b.nextBomb = w.tick;
     const startX = b.pos[0];
     stepWorld(w, [{ ...neutralCommand(), throttle: 1, fire: true }]);
     expect(w.bomber?.pos[0]).not.toBe(startX);
-    expect(w.telegraphs.some((t) => t.ownerId === 0)).toBe(true);
+    const tg = w.telegraphs.find((t) => t.ownerId === 0);
+    expect(tg).toBeTruthy();
+    expect(tg!.x).toBeCloseTo(w.bomberAim!.x);
+    expect(tg!.z).toBeCloseTo(w.bomberAim!.z);
+    expect(Math.hypot(w.bomberAim!.x - w.bomber!.pos[0], w.bomberAim!.z - w.bomber!.pos[2]))
+      .toBeCloseTo(w.bomber!.speed * 1.5, 1);
 
     // The player's ground tank is safe while piloting.
     const player = w.tanks[0];

@@ -133,6 +133,7 @@ export interface World {
   caltrops: CaltropField[];
   abilities: Map<number, AbilityRuntime>;
   bomber: Bomber | null;
+  bomberAim: { x: number; z: number } | null;
   bomberCommand: TankCommand | null;
   telegraphs: Telegraph[];
   fences: Fence[];
@@ -203,6 +204,7 @@ export function createWorld(
     caltrops: [],
     abilities: new Map([[0, createAbilityRuntime(playerAbility)]]),
     bomber: null,
+    bomberAim: null,
     bomberCommand: null,
     telegraphs: [],
     fences: def.fences.map((f) => ({ ...f })),

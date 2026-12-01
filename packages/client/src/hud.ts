@@ -328,7 +328,7 @@ export function createHud(): {
     ctx.textAlign = 'left';
 
     // reticle + reload + elevation
-    if (s.alive) {
+    if (s.alive && !s.bomberRun) {
       const rx = w / 2;
       const ry = h / 2;
       ctx.strokeStyle = P.worldCss + 'cc';
@@ -370,7 +370,7 @@ export function createHud(): {
       ctx.fillText('BOMBER RUN', w / 2, h * 0.28);
       ctx.font = '11px monospace';
       ctx.fillStyle = hud + 'cc';
-      ctx.fillText('W/S THROTTLE · A/D STEER · SPACE BOMB', w / 2, h * 0.28 + 20);
+      ctx.fillText('W/S THROTTLE · A/D STEER · C CAMERA · SPACE BOMB', w / 2, h * 0.28 + 20);
       ctx.textAlign = 'left';
     }
 

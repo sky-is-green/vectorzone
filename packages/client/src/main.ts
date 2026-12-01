@@ -237,6 +237,25 @@ let meteorAcc = 0;
 const enemyBodies = new Map<number, { hull: Body; turret: Body }>();
 const missileGroups = new Map<number, LineSegments2>();
 let bomberGroup: LineSegments2 | null = null;
+// Player bomber impact marker: ring + cross at the exact predicted landing point.
+const BOMBSIGHT_GEOMETRY = (() => {
+  const pos: number[] = [];
+  const r = 2;
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    const b = ((i + 1) / 24) * Math.PI * 2;
+    pos.push(
+      Math.sin(a) * r, 0, Math.cos(a) * r,
+      Math.sin(b) * r, 0, Math.cos(b) * r,
+    );
+  }
+  pos.push(-2.8, 0, 0, 2.8, 0, 0, 0, 0, -2.8, 0, 0, 2.8);
+  return new Float32Array(pos);
+})();
+const bomberSightMat = makeLineMaterial(0xff4433, 2.4, { transparent: true, opacity: 0.9, fog: false });
+const bomberSight = makeFatLinesFromPositions(BOMBSIGHT_GEOMETRY, bomberSightMat);
+bomberSight.visible = false;
+scene.add(bomberSight);
 let debugAi = false;
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyX') debugAi = !debugAi;
@@ -493,9 +512,14 @@ document.body.append(optionsToggle, optionsPanel);
 applySettings(settings);
 
 // camera modes: periscope (rigid gun mount) / chase. C toggles.
+// During a bomber run C switches between chase and under-belly bombsight.
 let chase = false;
+let underBomber = false;
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyC') chase = !chase;
+  if (e.code === 'KeyC') {
+    if (world.bomber?.playerControlled) underBomber = !underBomber;
+    else chase = !chase;
+  }
   if (!tank.alive && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
     spectatedId = nextSpectatorId(
       livingSpectators(world.tanks, 0),
@@ -866,6 +890,13 @@ function frame(now: number): void {
     scene.remove(bomberGroup);
     bomberGroup.geometry.dispose();
     bomberGroup = null;
+  }
+  if (world.bomber?.playerControlled && world.bomberAim) {
+    bomberSight.visible = true;
+    bomberSight.position.set(world.bomberAim.x, 0.1, world.bomberAim.z);
+    bomberSight.rotation.y = Math.atan2(world.bomber.dir[0], world.bomber.dir[2]);
+  } else {
+    bomberSight.visible = false;
   }
   // telegraph rings pulse while a bomb is inbound (>= 1.5 s warning)
   for (const tg of world.telegraphs) {
@@ -1278,8 +1309,13 @@ function frame(now: number): void {
     camera.lookAt(tank.x, 1, tank.z);
   } else if (world.bomber?.playerControlled) {
     const b = world.bomber;
-    camera.position.set(b.pos[0] - b.dir[0] * 10, b.pos[1] + 2.5, b.pos[2] - b.dir[2] * 10);
-    camera.lookAt(b.pos[0] + b.dir[0] * 12, b.pos[1] + 0.3, b.pos[2] + b.dir[2] * 12);
+    if (underBomber && world.bomberAim) {
+      camera.position.set(b.pos[0] - b.dir[0] * 1.5, b.pos[1] - 4, b.pos[2] - b.dir[2] * 1.5);
+      camera.lookAt(world.bomberAim.x, 0.3, world.bomberAim.z);
+    } else {
+      camera.position.set(b.pos[0] - b.dir[0] * 18, b.pos[1] + 6, b.pos[2] - b.dir[2] * 18);
+      camera.lookAt(b.pos[0] + b.dir[0] * 20, b.pos[1] - 2, b.pos[2] + b.dir[2] * 20);
+    }
   } else if (chase) {
     camera.position.set(
       tank.x - Math.sin(tank.heading) * 12,
