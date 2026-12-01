@@ -9,7 +9,7 @@ VECTORZONE is a fast, procedural tank-combat game built with **three.js** and
 runtime from code — there are no textures, models, fonts, or binary assets.
 
 - **Destructible block tanks.** Shoot a hole clean through a hull, detach
-  chunks, collapse walls, chain-explode ammo, and leave persistent rubble cover.
+  chunks, collapse walls, and leave persistent rubble cover.
 - **Two modes.** FFA deathmatch and a three-stage TDM base assault.
 - **Two maps.** FOREST's dense pines and BATTLEGROUND's open, hazard-heavy
   arena.

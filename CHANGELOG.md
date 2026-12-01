@@ -9,7 +9,7 @@ The single-player release, human-accepted end-to-end.
 ### Added
 
 - FFA and TDM modes on FOREST and BATTLEGROUND.
-- Destructible block tanks, structural collapse, chain explosions, and rubble.
+- Destructible block tanks, structural collapse, and rubble.
 - Information-limited radar, awareness, AI hunters, supertanks, bombers,
   missiles, base turrets, drones, gates, and shields.
 - Four grounded abilities: mines, scanner beacon, shield emitter, caltrops.
