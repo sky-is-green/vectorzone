@@ -89,9 +89,12 @@ Each base is a T-shaped compound at the map end.
   115–170 draw calls, zero console errors. Head-on impact stops cleanly; a
   glancing approach slides along the wall.
 - Full gate: 274 tests; 173.3 KB gzipped.
-- Live deployment `235801f` served `index-D-65vF80.js`: Forest TDM map data
+- Live deployment `4a84285` served `index-DgpogmBt.js`: 12 neutral mines and 3
+  permanent neutral caltrop zones at start; a shot mine was removed, confirming
+  shoot-detonation. Zero console errors.
+- Earlier deployment `235801f` served `index-D-65vF80.js`: Forest TDM map data
   contained only pines, fences were both gates, and 12 neutral mines were
-  present mid-map. Zero console errors.
+  present mid-map.
 - Earlier deployment `2c612d1` served `index-oKcuBBjt.js`: 16 dormant guards
   initially dark; opening stage 2 set the next guard to `dormant=false` with
   `warmupUntil` 84 ticks ahead.
