@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest';
+import { Room } from './room';
+import { PROTOCOL_VERSION, sanitizeCommand } from './protocol';
+import type { TankCommand } from '../tank';
+
+const N: TankCommand = {
+  throttle: 0,
+  turn: 0,
+  turretYaw: 0,
+  gunPitch: 0,
+  fire: false,
+};
+
+function room(seed = 7) {
+  return new Room({
+    seed,
+    map: 'battleground',
+    ability: 'mines',
+    playerCount: 2,
+  });
+}
+
+describe('FFA room scaffold', () => {
+  it('fills stable human slots and reports the lobby', () => {
+    const r = room();
+    expect(PROTOCOL_VERSION).toBe(1);
+    expect(r.playerCount).toBe(0);
+    const a = r.join('ALPHA');
+    const b = r.join('BRAVO');
+    expect(a).toEqual({ id: 0, name: 'ALPHA', team: 0 });
+    expect(b).toEqual({ id: 1, name: 'BRAVO', team: 0 });
+    expect(r.listPlayers().map((p) => p.id)).toEqual([0, 1]);
+    expect(r.isFull).toBe(true);
+    expect(r.join('CHARLIE')).toBeNull();
+    expect(r.world.tanks.filter((t) => t.human)).toHaveLength(2);
+  });
+
+  it('clamps commands and ignores stale sequences', () => {
+    const r = room();
+    r.join('A');
+    r.join('B');
+    expect(r.setCommand(0, 5, {
+      ...N,
+      throttle: 99,
+      turn: -42,
+      gunPitch: Number.NaN,
+      powerup: 'nope' as never,
+    })).toBe(true);
+    expect(r.setCommand(0, 4, { ...N, throttle: -1 })).toBe(false);
+    expect(r.setCommand(0, 5, { ...N, throttle: -1 })).toBe(false);
+    expect(r.setCommand(9, 1, N)).toBe(false);
+
+    const clean = sanitizeCommand({
+      ...N,
+      throttle: 99,
+      turn: -42,
+      gunPitch: Number.NaN,
+      powerup: 'nope' as never,
+      fire: 1 as never,
+    });
+    expect(clean.throttle).toBe(1);
+    expect(clean.turn).toBe(-1);
+    expect(clean.gunPitch).toBe(0);
+    expect(clean.powerup).toBeUndefined();
+    expect(clean.fire).toBe(false);
+  });
+
+  it('holds held input between packets and consumes one-shot edges', () => {
+    const r = room();
+    r.join('A');
+    r.join('B');
+    const a = r.world.tanks.find((t) => t.id === 0)!;
+    const start = { x: a.x, z: a.z };
+    r.setCommand(0, 1, { ...N, throttle: 1 });
+    const first = r.step();
+    for (let i = 0; i < 59; i++) r.step();
+    const after = r.world.tanks.find((t) => t.id === 0)!;
+    expect(Math.hypot(after.x - start.x, after.z - start.z)).toBeGreaterThan(0.8);
+    expect(first.acked[0]).toBe(1);
+    expect(first.tick).toBe(1);
+
+    // A one-shot press is consumed once: the field is false in the next step.
+    r.setCommand(0, 2, { ...N, fire: true, firePressed: true, powerup: 'missile' });
+    r.step();
+    const stored = r.snapshot();
+    expect(stored.players.find((p) => p.id === 0)!.powerups.missile).toBe(false);
+  });
+
+  it('drives two humans independently and reports both in snapshots', () => {
+    const r = room();
+    r.join('A');
+    r.join('B');
+    const a = r.world.tanks.find((t) => t.id === 0)!;
+    const b = r.world.tanks.find((t) => t.id === 1)!;
+    const a0 = { x: a.x, z: a.z };
+    const b0 = { x: b.x, z: b.z };
+    r.setCommand(0, 1, { ...N, throttle: 1 });
+    r.setCommand(1, 1, { ...N, throttle: 1, turn: 1 });
+    for (let i = 0; i < 60; i++) r.step();
+    const snap = r.snapshot();
+    const sa = snap.tanks.find((t) => t.id === 0)!;
+    const sb = snap.tanks.find((t) => t.id === 1)!;
+    expect(Math.hypot(sa.x - a0.x, sa.z - a0.z)).toBeGreaterThan(0.5);
+    expect(Math.hypot(sb.x - b0.x, sb.z - b0.z)).toBeGreaterThan(0.5);
+    expect(snap.players.map((p) => p.id)).toEqual([0, 1]);
+    expect(snap.acked).toEqual({ 0: 1, 1: 1 });
+    expect(Array.isArray(snap.events)).toBe(true);
+  });
+});

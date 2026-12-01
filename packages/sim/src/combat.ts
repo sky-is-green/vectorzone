@@ -81,12 +81,12 @@ export type SimEvent =
   | { kind: 'volcanoErupt' }
   | { kind: 'ionStorm' }
   | { kind: 'meteorInbound'; pos: V3 }
-  | { kind: 'missileLock'; id: number; pos: V3 }
+  | { kind: 'missileLock'; id: number; pos: V3; targetId?: number }
   | { kind: 'matchEnd' }
   | { kind: 'bombTelegraph'; pos: V3 }
-  | { kind: 'powerupEarned'; powerup: 'missile' | 'supertank' | 'bomber' | 'artillery'; streak: number }
-  | { kind: 'powerupUsed'; powerup: 'missile' | 'supertank' | 'bomber' | 'artillery' }
-  | { kind: 'artilleryCalled'; pos: V3 }
+  | { kind: 'powerupEarned'; powerup: 'missile' | 'supertank' | 'bomber' | 'artillery'; streak: number; owner?: number }
+  | { kind: 'powerupUsed'; powerup: 'missile' | 'supertank' | 'bomber' | 'artillery'; owner?: number }
+  | { kind: 'artilleryCalled'; pos: V3; owner?: number }
   | { kind: 'baseCaptured'; team: number; baseTeam: number }
   | { kind: 'baseStageCaptured'; team: number; baseTeam: number; stage: number; stages: number }
   | { kind: 'droneLaunched'; id: number; team: number; pos: V3 }

@@ -74,6 +74,12 @@ export {
   createWorld,
   stepWorld,
   hashWorld,
+  playerState,
+  humanTanks,
+  isHumanTank,
+  isHumanId,
+  isHostile,
+  isPilotingBomber,
   TICK_RATE,
   TICK_DT,
   CAPTURE_SECONDS,
@@ -85,6 +91,7 @@ export {
   type Drone,
   type DroneShot,
   type World,
+  type PlayerState,
   type Chunk,
   type RubbleCell,
 } from './world';
@@ -198,3 +205,16 @@ export { createVolcano, stepVolcano, type Volcano, type LavaPool } from './volca
 export { CLASSIC_FENCES, fenceAlive, fenceHitT, fencePush, type Fence } from './fence';
 export { MAPS, MAP_IDS, type MapId, type MapDef, type SkyProfile } from './maps';
 export { STORM_TICKS, METEOR_PERIOD, stepSky } from './sky';
+export { Room, MIN_PLAYERS, MAX_PLAYERS } from './net/room';
+export {
+  PROTOCOL_VERSION,
+  sanitizeCommand,
+  type PlayerInfo,
+  type RoomConfig,
+  type TankSnapshot,
+  type PlayerSnapshot,
+  type MissileSnapshot,
+  type Snapshot,
+  type ClientMessage,
+  type ServerMessage,
+} from './net/protocol';

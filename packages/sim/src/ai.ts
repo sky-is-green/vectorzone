@@ -174,12 +174,13 @@ function pickTarget(w: World, t: Tank, brain: AiBrain): TargetCandidate | null {
   }
   brain.debug.outnumbered = false;
 
+  const isHuman = (id: number): boolean => w.tanks.find((x) => x.id === id)?.human === true;
   if (brain.playerTracker) {
-    const player = candidates.find((c) => c.id === 0);
+    const player = candidates.find((c) => isHuman(c.id));
     if (player) return player;
   }
   if (current && w.tick - brain.lastTargetSwitchTick < 180) return current;
-  const ffa = candidates.filter((c) => c.id !== 0).sort((a, b) => b.k.tick - a.k.tick);
+  const ffa = candidates.filter((c) => !isHuman(c.id)).sort((a, b) => b.k.tick - a.k.tick);
   return ffa[0] ?? candidates.sort((a, b) => b.k.tick - a.k.tick)[0] ?? null;
 }
 
@@ -300,7 +301,7 @@ function findCoverGoal(
 
 function chooseAimY(w: World, brain: AiBrain, targetId: number): void {
   const K = AI_KNOBS[brain.kind];
-  const chance = K.turretShotChance * (targetId === 0 ? 0.5 : 1);
+  const chance = K.turretShotChance * (w.tanks.find((t) => t.id === targetId)?.human ? 0.5 : 1);
   brain.aimY = w.rng.next() < chance ? 1.2 : 0.45 + w.rng.next() * 0.12;
 }
 

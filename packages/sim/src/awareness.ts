@@ -28,7 +28,8 @@ export interface Known {
 }
 
 export function targetable(w: World, t: Tank): boolean {
-  return t.alive && w.tick - t.spawnTick >= GRACE_TICKS && !(t.id === 0 && w.bomber?.playerControlled);
+  const piloting = t.human === true && w.bomber?.playerControlled === true && w.bomber.owner === t.id;
+  return t.alive && w.tick - t.spawnTick >= GRACE_TICKS && !piloting;
 }
 
 /** Remember an observed shot near/hitting a target, per attacker. */

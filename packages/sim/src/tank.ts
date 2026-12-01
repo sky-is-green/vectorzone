@@ -104,6 +104,8 @@ export interface Tank {
   selfDestructTick: number | null; // armed when all gun blocks are gone
   /** Supertanks (AI or the player's reward) carry missile point defense. */
   pointDefense?: boolean;
+  /** True when a human player controls this tank (local or remote). */
+  human?: boolean;
 }
 
 /**
@@ -157,7 +159,14 @@ export function computeStats(hull: BlockGrid, turret: BlockGrid): TankStats {
   };
 }
 
-export function createTank(id: number, x: number, z: number, heading: number, team = 0): Tank {
+export function createTank(
+  id: number,
+  x: number,
+  z: number,
+  heading: number,
+  team = 0,
+  human = id === 0,
+): Tank {
   const hull = parseLayout(PLAYER_HULL_LAYERS);
   const turret = parseLayout(PLAYER_TURRET_LAYERS);
   return {
@@ -181,6 +190,7 @@ export function createTank(id: number, x: number, z: number, heading: number, te
     spawnTick: 0,
     selfDestructTick: null,
     pointDefense: false,
+    human,
   };
 }
 
@@ -215,6 +225,7 @@ export function createEnemyTank(
   z: number,
   heading: number,
   team = 1,
+  human = false,
 ): Tank {
   const hullLayout = kind === 'slow' ? SLOW_HULL : SUPER_HULL;
   const turretLayout = kind === 'slow' ? SLOW_TURRET : SUPER_TURRET;
@@ -254,6 +265,7 @@ export function createEnemyTank(
     spawnTick: 0,
     selfDestructTick: null,
     pointDefense: isSuper,
+    human,
   };
 }
 

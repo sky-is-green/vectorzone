@@ -1,0 +1,179 @@
+/**
+ * Host-authoritative FFA room scaffold. A room owns one deterministic World,
+ * accepts one latest command per human slot, steps the sim, and emits
+ * snapshots. It has no transport: the Node server or browser host drives
+ * `step()` at 60 Hz and broadcasts the returned snapshot.
+ */
+import { createWorld, stepWorld, type World } from '../world';
+import { neutralCommand, type TankCommand } from '../tank';
+import {
+  sanitizeCommand,
+  type PlayerInfo,
+  type PlayerSnapshot,
+  type RoomConfig,
+  type Snapshot,
+} from './protocol';
+
+export const MIN_PLAYERS = 2;
+export const MAX_PLAYERS = 8;
+
+export class Room {
+  readonly config: RoomConfig;
+  readonly world: World;
+  private readonly players = new Map<number, PlayerInfo>();
+  private readonly latest = new Map<number, TankCommand>();
+  private readonly lastSeq = new Map<number, number>();
+
+  constructor(config: RoomConfig) {
+    if (config.playerCount < MIN_PLAYERS || config.playerCount > MAX_PLAYERS) {
+      throw new Error(`playerCount must be ${MIN_PLAYERS}..${MAX_PLAYERS}`);
+    }
+    this.config = { ...config };
+    this.world = createWorld(config.seed, config.map, config.ability, 'ffa', {
+      humanCount: config.playerCount,
+    });
+  }
+
+  get playerCount(): number {
+    return this.players.size;
+  }
+
+  get isFull(): boolean {
+    return this.players.size >= this.config.playerCount;
+  }
+
+  listPlayers(): PlayerInfo[] {
+    return [...this.players.values()].sort((a, b) => a.id - b.id);
+  }
+
+  /** Claim the lowest free human slot. Player id equals its stable tank id. */
+  join(name: string): PlayerInfo | null {
+    let id = -1;
+    for (let i = 0; i < this.config.playerCount; i++) {
+      if (!this.players.has(i)) {
+        id = i;
+        break;
+      }
+    }
+    if (id < 0) return null;
+    const clean = name.trim().slice(0, 24) || `PLAYER ${id + 1}`;
+    const info: PlayerInfo = { id, name: clean, team: 0 };
+    this.players.set(id, info);
+    return info;
+  }
+
+  leave(playerId: number): void {
+    this.players.delete(playerId);
+    this.latest.delete(playerId);
+    this.lastSeq.delete(playerId);
+  }
+
+  /**
+   * Queue a client command. Older/duplicate sequences are ignored so a
+   * reordered packet cannot rewind input.
+   */
+  setCommand(playerId: number, seq: number, command: TankCommand): boolean {
+    if (!this.players.has(playerId)) return false;
+    if (!Number.isInteger(seq) || seq <= (this.lastSeq.get(playerId) ?? 0)) return false;
+    this.lastSeq.set(playerId, seq);
+    this.latest.set(playerId, sanitizeCommand(command));
+    return true;
+  }
+
+  /** Advance exactly one 60 Hz tick and return the broadcast snapshot.
+   * Held inputs persist between packets; one-shot edges are consumed here. */
+  step(): Snapshot {
+    const commands: TankCommand[] = [];
+    for (const [tankId, command] of this.latest) {
+      commands[tankId] = command;
+      this.latest.set(tankId, {
+        ...command,
+        firePressed: false,
+        deployPressed: false,
+        selfDestruct: false,
+        powerup: undefined,
+        artilleryFire: false,
+        artilleryCancel: false,
+      });
+    }
+    stepWorld(this.world, commands);
+    return this.snapshot();
+  }
+
+  snapshot(): Snapshot {
+    const w = this.world;
+    // Player 0's legacy solo fields are authoritative for v1 code paths;
+    // mirror them into the player record before serialising.
+    const p0 = w.players.get(0);
+    if (p0) {
+      p0.score = w.score;
+      p0.lives = w.lives;
+      p0.streak = w.playerStreak;
+      p0.respawnTick = w.respawnTick;
+      p0.powerups = w.powerups;
+      p0.artilleryAim = w.artilleryAim;
+      p0.artilleryWatchUntil = w.artilleryWatchUntil;
+    }
+
+    const players: PlayerSnapshot[] = [];
+    for (const info of this.listPlayers()) {
+      const p = w.players.get(info.id);
+      if (!p) continue;
+      players.push({
+        id: info.id,
+        score: p.score,
+        lives: p.lives,
+        streak: p.streak,
+        kills: p.kills,
+        deaths: p.deaths,
+        respawnTick: p.respawnTick,
+        powerups: { ...p.powerups },
+      });
+    }
+
+    const acked: Record<number, number> = {};
+    for (const info of this.listPlayers()) acked[info.id] = this.lastSeq.get(info.id) ?? 0;
+
+    return {
+      tick: w.tick,
+      phase: w.phase,
+      players,
+      tanks: w.tanks.map((t) => ({
+        id: t.id,
+        human: t.human === true,
+        team: t.team,
+        x: t.x,
+        z: t.z,
+        heading: t.heading,
+        speed: t.speed,
+        turretYaw: t.turretYaw,
+        gunPitch: t.gunPitch,
+        alive: t.alive,
+        hullRev: t.hull.rev,
+        turretRev: t.turret.rev,
+      })),
+      missiles: w.missiles.map((m) => ({
+        id: m.id,
+        x: m.pos[0],
+        y: m.pos[1],
+        z: m.pos[2],
+        dirX: m.dir[0],
+        dirZ: m.dir[2],
+        targetId: m.targetId,
+        targetKind: m.targetKind,
+        owner: m.owner,
+        scale: m.scale,
+        mode: m.mode,
+      })),
+      teamScores: [w.teamScores[0], w.teamScores[1]],
+      matchWinner: w.matchWinner,
+      acked,
+      events: w.events.slice(),
+    };
+  }
+
+  /** Convenience for hosts that do not have a client command for a slot. */
+  static neutral(): TankCommand {
+    return neutralCommand();
+  }
+}

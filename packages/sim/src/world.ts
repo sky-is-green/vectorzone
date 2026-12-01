@@ -183,6 +183,22 @@ export const TDM_BASES: BaseZone[] = [
   },
 ];
 
+/** Per-human state that must survive tank respawns and supertank swaps. */
+export interface PlayerState {
+  tankId: number;
+  human: boolean;
+  score: number;
+  lives: number;
+  streak: number;
+  powerups: PowerupTokens;
+  respawnTick: number;
+  nextLifeAt: number;
+  kills: number;
+  deaths: number;
+  artilleryAim: { x: number; z: number } | null;
+  artilleryWatchUntil: number;
+}
+
 export interface World {
   readonly seed: number;
   mode: 'ffa' | 'tdm';
@@ -192,6 +208,10 @@ export interface World {
   /** FFA edge spawns; enabled by the client and always on BATTLEGROUND. */
   ffaEdgeSpawns: boolean;
   tanks: Tank[];
+  /** Human player records, keyed by stable human tank id (0..N-1). */
+  players: Map<number, PlayerState>;
+  /** True when the world hosts more than one human (multiplayer FFA rules). */
+  multiplayer: boolean;
   bases: BaseZone[];
   structures: Structure[];
   shells: Shell[];
@@ -570,11 +590,15 @@ export function createWorld(
   map: MapId = 'classic',
   playerAbility: AbilityId = 'mines',
   mode: 'ffa' | 'tdm' = 'ffa',
-  options: { denseForest?: boolean; ffaEdgeSpawns?: boolean } = {},
+  options: { denseForest?: boolean; ffaEdgeSpawns?: boolean; humanCount?: number } = {},
 ): World {
   const def = MAPS[map];
+  const humanCount = Math.max(1, Math.min(FFA_SPAWNS.length, Math.floor(options.humanCount ?? 1)));
+  const multiplayer = humanCount > 1;
+  if (multiplayer && mode !== 'ffa') throw new Error('multi-human TDM is not implemented yet');
   const forestTdm = mode === 'tdm' && map === 'classic';
-  const ffaEdgeSpawns = mode === 'ffa' && (map === 'battleground' || options.ffaEdgeSpawns === true);
+  const ffaEdgeSpawns = mode === 'ffa' &&
+    (map === 'battleground' || options.ffaEdgeSpawns === true || multiplayer);
   // Forest TDM keeps only trees from the map; fixed bases and neutral mines
   // are added separately.
   const placements = forestTdm ? def.placements.filter((p) => p.kind === 'pine') : def.placements;
@@ -593,7 +617,13 @@ export function createWorld(
     rng: createRng(seed),
     arenaHalf: 200,
     ffaEdgeSpawns,
-    tanks: [createTank(0, spawnX, spawnZ, heading, 0)],
+    tanks: Array.from({ length: humanCount }, (_, i) => {
+      if (i === 0) return createTank(0, spawnX, spawnZ, heading, 0, true);
+      const spawn = FFA_SPAWNS[i];
+      return createTank(i, spawn.x, spawn.z, Math.atan2(-spawn.x, -spawn.z), 0, true);
+    }),
+    players: new Map<number, PlayerState>(),
+    multiplayer,
     bases,
     // fresh grids per world: module-level layouts must never be shared/mutated.
     // Map placements keep their fixed 100+ ids (fences reference pylons by id),
@@ -616,7 +646,9 @@ export function createWorld(
     caltrops: [],
     drones: [],
     droneShots: [],
-    abilities: new Map([[0, createAbilityRuntime(playerAbility)]]),
+    abilities: new Map(
+      Array.from({ length: humanCount }, (_, i) => [i, createAbilityRuntime(playerAbility)]),
+    ),
     bomber: null,
     bomberAim: null,
     bomberCommand: null,
@@ -650,10 +682,140 @@ export function createWorld(
     lastHitBy: new Map(),
     lastHitSource: new Map(),
   };
+  for (const tank of w.tanks) {
+    if (!tank.human) continue;
+    w.players.set(tank.id, {
+      tankId: tank.id,
+      human: true,
+      score: 0,
+      lives: 3,
+      streak: 0,
+      powerups: tank.id === 0 ? w.powerups : emptyPowerups(),
+      respawnTick: 0,
+      nextLifeAt: 10000,
+      kills: 0,
+      deaths: 0,
+      artilleryAim: null,
+      artilleryWatchUntil: 0,
+    });
+  }
   if (mode === 'tdm') setupTdmBases(w);
   if (options.denseForest && map === 'classic') addDenseForest(w);
   if (forestTdm || map === 'battleground' || (mode === 'ffa' && ffaEdgeSpawns)) addNeutralHazards(w, map, mode);
   return w;
+}
+
+// --- player helpers --------------------------------------------------------
+// Player 0 keeps the legacy world fields as the authoritative solo mirror so
+// the v1 client and tests stay compatible; other humans live only in `players`.
+
+export function playerState(w: World, tankId: number): PlayerState | undefined {
+  return w.players.get(tankId);
+}
+
+export function humanTanks(w: World): Tank[] {
+  return w.tanks.filter((t) => t.human === true);
+}
+
+export function isHumanTank(t: Tank | undefined): boolean {
+  return t?.human === true;
+}
+
+export function isHumanId(w: World, id: number | null | undefined): boolean {
+  if (id === null || id === undefined) return false;
+  return w.tanks.find((t) => t.id === id)?.human === true;
+}
+
+/** FFA: every tank is hostile to every other. TDM: teams decide. */
+export function isHostile(w: World, a: Tank, b: Tank): boolean {
+  return w.mode === 'ffa' ? a.id !== b.id : a.team !== b.team;
+}
+
+/** A human whose ground tank is hidden while they fly the player bomber. */
+export function isPilotingBomber(w: World, t: Tank): boolean {
+  return t.human === true && w.bomber?.playerControlled === true && w.bomber.owner === t.id;
+}
+
+function playerPowerups(w: World, tankId: number): PowerupTokens | undefined {
+  if (tankId === 0) return w.powerups;
+  return w.players.get(tankId)?.powerups;
+}
+
+function playerStreak(w: World, tankId: number): number {
+  if (tankId === 0) return w.playerStreak;
+  return w.players.get(tankId)?.streak ?? 0;
+}
+
+function setPlayerStreak(w: World, tankId: number, value: number): void {
+  const p = w.players.get(tankId);
+  if (p) p.streak = value;
+  if (tankId === 0) w.playerStreak = value;
+}
+
+function playerScore(w: World, tankId: number): number {
+  if (tankId === 0) return w.score;
+  return w.players.get(tankId)?.score ?? 0;
+}
+
+function addPlayerScore(w: World, tankId: number, value: number): void {
+  const p = w.players.get(tankId);
+  if (p) p.score += value;
+  if (tankId === 0) w.score += value;
+}
+
+function playerLives(w: World, tankId: number): number {
+  if (tankId === 0) return w.lives;
+  return w.players.get(tankId)?.lives ?? 0;
+}
+
+function setPlayerLives(w: World, tankId: number, value: number): void {
+  const p = w.players.get(tankId);
+  if (p) p.lives = value;
+  if (tankId === 0) w.lives = value;
+}
+
+function playerRespawnTick(w: World, tankId: number): number {
+  if (tankId === 0) return w.respawnTick;
+  return w.players.get(tankId)?.respawnTick ?? 0;
+}
+
+function setPlayerRespawnTick(w: World, tankId: number, value: number): void {
+  const p = w.players.get(tankId);
+  if (p) p.respawnTick = value;
+  if (tankId === 0) w.respawnTick = value;
+}
+
+function playerNextLifeAt(w: World, tankId: number): number {
+  if (tankId === 0) return w.nextLifeAt;
+  return w.players.get(tankId)?.nextLifeAt ?? 10000;
+}
+
+function setPlayerNextLifeAt(w: World, tankId: number, value: number): void {
+  const p = w.players.get(tankId);
+  if (p) p.nextLifeAt = value;
+  if (tankId === 0) w.nextLifeAt = value;
+}
+
+function playerArtilleryAim(w: World, tankId: number): { x: number; z: number } | null {
+  if (tankId === 0) return w.artilleryAim;
+  return w.players.get(tankId)?.artilleryAim ?? null;
+}
+
+function setPlayerArtilleryAim(w: World, tankId: number, aim: { x: number; z: number } | null): void {
+  const p = w.players.get(tankId);
+  if (p) p.artilleryAim = aim;
+  if (tankId === 0) w.artilleryAim = aim;
+}
+
+function playerArtilleryWatch(w: World, tankId: number): number {
+  if (tankId === 0) return w.artilleryWatchUntil;
+  return w.players.get(tankId)?.artilleryWatchUntil ?? 0;
+}
+
+function setPlayerArtilleryWatch(w: World, tankId: number, value: number): void {
+  const p = w.players.get(tankId);
+  if (p) p.artilleryWatchUntil = value;
+  if (tankId === 0) w.artilleryWatchUntil = value;
 }
 
 // --- grid contexts: every damageable grid with its world placement ---------
@@ -728,7 +890,7 @@ function destroyCell(w: World, ctx: GridCtx, c: V3, damaged: Damaged, by: number
 }
 
 function damageCell(w: World, ctx: GridCtx, c: V3, dmg: number, damaged: Damaged, by: number | null, source: 'shell' | Blast['source'] = 'shell'): void {
-  if (ctx.tank && ctx.tank.id === 0 && w.bomber?.playerControlled) return;
+  if (ctx.tank && isPilotingBomber(w, ctx.tank)) return;
   const b = getCell(ctx.g, c[0], c[1], c[2]);
   if (!b) return;
   b.hp -= dmg * (ctx.tank?.stats.damageTakenMul ?? 1);
@@ -966,28 +1128,14 @@ function stepIntegrity(w: World, damaged: Damaged): void {
         if (w.mode === 'tdm' && killer && killer.team !== ctx.tank.team) {
           w.teamScores[killer.team] += 1;
         }
-        if (by === 0 && ctx.tank.team !== 0) {
-          w.playerStreak += 1;
-          grantPowerup(w, 'missile');
-          grantPowerup(w, 'supertank');
-          grantPowerup(w, 'bomber');
-          grantPowerup(w, 'artillery');
-        }
-        if (ctx.tank.id === 0) {
-          w.playerStreak = 0;
-          w.artilleryAim = null;
-          w.artilleryWatchUntil = 0;
-          if (w.mode === 'tdm') {
-            w.respawnTick = w.tick + RESPAWN_TICKS;
-          } else {
-            w.lives--;
-            if (w.lives <= 0) w.phase = 'over';
-            else w.respawnTick = w.tick + RESPAWN_TICKS;
+        if (by !== null && isHumanId(w, by) && killer && isHostile(w, killer, ctx.tank)) {
+          awardHumanKill(w, by);
+          if (!ctx.tank.human) {
+            const brain = w.brains.get(ctx.tank.id);
+            addPlayerScore(w, by, brain?.kind === 'super' ? SCORE_VALUES.super : SCORE_VALUES.slow);
           }
-        } else if (by === 0) {
-          const brain = w.brains.get(ctx.tank.id);
-          w.score += brain?.kind === 'super' ? SCORE_VALUES.super : SCORE_VALUES.slow;
         }
+        if (ctx.tank.human) markPlayerDeath(w, ctx.tank);
         const tctx = ctxs.find((c) => c.tank === ctx.tank && c.part === 'turret');
         if (tctx && !processed.has(tctx.g)) {
           processed.add(tctx.g);
@@ -1026,16 +1174,7 @@ function stepSelfDestruct(w: World, damaged: Damaged): void {
     }
     t.alive = false;
     w.events.push({ kind: 'tankKilled', id: t.id, pos: [t.x, 1, t.z], by: null, cause: 'selfDestruct', source: 'selfDestruct' });
-    if (t.id === 0) {
-      w.playerStreak = 0;
-      if (w.mode === 'tdm') {
-        w.respawnTick = w.tick + RESPAWN_TICKS;
-      } else {
-        w.lives--;
-        if (w.lives <= 0) w.phase = 'over';
-        else w.respawnTick = w.tick + RESPAWN_TICKS;
-      }
-    }
+    if (t.human) markPlayerDeath(w, t);
   }
 }
 
@@ -1087,7 +1226,7 @@ function deployMine(w: World, t: Tank): void {
 function stepAiAbilities(w: World): void {
   if (w.tick % 60 !== 0) return;
   for (const t of w.tanks) {
-    if (t.id === 0 || !t.alive) continue;
+    if (t.human || !t.alive) continue;
     const ability = w.abilities.get(t.id);
     if (!ability || ability.charges <= 0 || w.tick < ability.cooldownUntil) continue;
     if (ability.id !== 'mines' && ability.id !== 'caltrops' && ability.id !== 'scanner' && ability.id !== 'shield') continue;
@@ -1177,24 +1316,58 @@ function deployShield(w: World, t: Tank): void {
   });
 }
 
-function grantPowerup(w: World, id: PowerupId): void {
-  if (w.playerStreak !== POWERUP_THRESHOLDS[id] || w.powerups[id]) return;
+function grantPowerup(w: World, tankId: number, id: PowerupId): void {
+  const powerups = playerPowerups(w, tankId);
+  if (!powerups || powerups[id]) return;
+  const streak = playerStreak(w, tankId);
+  if (streak !== POWERUP_THRESHOLDS[id]) return;
   // The final reward is a single shared call per match: once claimed, no
   // later kill streak can earn another.
   if (id === 'artillery' && w.artilleryUsed) return;
-  w.powerups[id] = true;
-  w.events.push({ kind: 'powerupEarned', powerup: id, streak: w.playerStreak });
+  powerups[id] = true;
+  w.events.push({ kind: 'powerupEarned', powerup: id, streak, owner: tankId });
+}
+
+/** Credit a human kill: streak, reward thresholds, kill counter. */
+function awardHumanKill(w: World, tankId: number): void {
+  const p = w.players.get(tankId);
+  if (!p) return;
+  p.kills++;
+  setPlayerStreak(w, tankId, playerStreak(w, tankId) + 1);
+  grantPowerup(w, tankId, 'missile');
+  grantPowerup(w, tankId, 'supertank');
+  grantPowerup(w, tankId, 'bomber');
+  grantPowerup(w, tankId, 'artillery');
+}
+
+/** Clear a dead human's streak/aim and schedule respawn (or end solo FFA). */
+function markPlayerDeath(w: World, t: Tank): void {
+  const p = w.players.get(t.id);
+  if (!p) return;
+  p.deaths++;
+  setPlayerStreak(w, t.id, 0);
+  setPlayerArtilleryAim(w, t.id, null);
+  setPlayerArtilleryWatch(w, t.id, 0);
+  if (w.mode === 'tdm' || w.multiplayer) {
+    setPlayerRespawnTick(w, t.id, w.tick + RESPAWN_TICKS);
+    return;
+  }
+  const lives = playerLives(w, t.id) - 1;
+  setPlayerLives(w, t.id, lives);
+  if (lives <= 0) w.phase = 'over';
+  else setPlayerRespawnTick(w, t.id, w.tick + RESPAWN_TICKS);
 }
 
 /** Consume an earned reward. Returns false when nothing was available. */
 function usePowerup(w: World, t: Tank, id: PowerupId): boolean {
-  if (!w.powerups[id] || !t.alive) return false;
+  const powerups = playerPowerups(w, t.id);
+  if (!powerups || !powerups[id] || !t.alive) return false;
   if (id === 'artillery') {
-    if (w.artilleryUsed || w.artilleryAim) return false;
+    if (w.artilleryUsed || playerArtilleryAim(w, t.id)) return false;
     w.artilleryUsed = true;
-    w.powerups.artillery = false;
-    w.artilleryAim = { x: t.x, z: t.z };
-    w.events.push({ kind: 'powerupUsed', powerup: 'artillery' });
+    powerups.artillery = false;
+    setPlayerArtilleryAim(w, t.id, { x: t.x, z: t.z });
+    w.events.push({ kind: 'powerupUsed', powerup: 'artillery', owner: t.id });
     return true;
   }
   const enemies = w.tanks.filter(
@@ -1212,15 +1385,16 @@ function usePowerup(w: World, t: Tank, id: PowerupId): boolean {
       owner: t.id,
     });
   } else if (id === 'supertank') {
-    const superTank = createEnemyTank(0, 'super', t.x, t.z, t.heading, t.team);
+    const superTank = createEnemyTank(t.id, 'super', t.x, t.z, t.heading, t.team, true);
     superTank.turretYaw = t.turretYaw;
     superTank.gunPitch = t.gunPitch;
     superTank.speed = t.speed;
     superTank.cooldown = t.cooldown;
     superTank.spawnTick = t.spawnTick;
     superTank.selfDestructTick = t.selfDestructTick;
-    w.tanks[0] = superTank;
-    w.abilities.set(0, createAbilityRuntime(w.abilities.get(0)?.id ?? 'mines'));
+    const at = w.tanks.findIndex((x) => x.id === t.id);
+    if (at >= 0) w.tanks[at] = superTank;
+    w.abilities.set(t.id, createAbilityRuntime(w.abilities.get(t.id)?.id ?? 'mines'));
   } else {
     if (w.bomber) return false;
     const heading = nearest ? Math.atan2(nearest.x - t.x, nearest.z - t.z) : t.heading;
@@ -1240,13 +1414,13 @@ function usePowerup(w: World, t: Tank, id: PowerupId): boolean {
       runUntilTick: w.tick + 1500,
     };
   }
-  w.powerups[id] = false;
-  w.events.push({ kind: 'powerupUsed', powerup: id });
+  powerups[id] = false;
+  w.events.push({ kind: 'powerupUsed', powerup: id, owner: t.id });
   return true;
 }
 
 /** Queue the once-per-match salvo: four volcano-style shells in a ring. */
-function callArtillery(w: World, x: number, z: number): void {
+function callArtillery(w: World, ownerId: number, x: number, z: number): void {
   const edge = w.arenaHalf - (ARTILLERY_SPREAD + ARTILLERY_BLAST_RADIUS);
   const cx = Math.max(-edge, Math.min(edge, x));
   const cz = Math.max(-edge, Math.min(edge, z));
@@ -1260,13 +1434,16 @@ function callArtillery(w: World, x: number, z: number): void {
       impactTick: w.tick + ARTILLERY_TELEGRAPH_TICKS + i * ARTILLERY_STAGGER_TICKS,
       radius: ARTILLERY_BLAST_RADIUS,
       kind: 'artillery',
-      ownerId: 0,
+      ownerId,
     });
     w.events.push({ kind: 'bombTelegraph', pos: [sx, 0, sz] });
   }
-  w.artilleryWatchUntil =
-    w.tick + ARTILLERY_TELEGRAPH_TICKS + ARTILLERY_STAGGER_TICKS * (ARTILLERY_SALVO - 1) + 30;
-  w.events.push({ kind: 'artilleryCalled', pos: [cx, 0, cz] });
+  setPlayerArtilleryWatch(
+    w,
+    ownerId,
+    w.tick + ARTILLERY_TELEGRAPH_TICKS + ARTILLERY_STAGGER_TICKS * (ARTILLERY_SALVO - 1) + 30,
+  );
+  w.events.push({ kind: 'artilleryCalled', pos: [cx, 0, cz], owner: ownerId });
 }
 
 /** Caltrops are indiscriminate: they slow every tank inside and chew treads. */
@@ -1369,7 +1546,7 @@ function stepTdmObjectives(w: World): void {
     for (const base of w.bases) {
       for (const t of w.tanks) {
         if (!t.alive || t.team !== base.team) continue;
-        if (t.id === 0 && w.bomber?.playerControlled) continue;
+        if (isPilotingBomber(w, t)) continue;
         if (Math.hypot(t.x - base.repairX, t.z - base.repairZ) > base.repairRadius) continue;
         repairTank(t);
       }
@@ -1383,7 +1560,7 @@ function stepTdmObjectives(w: World): void {
     let defenders = 0;
     for (const t of w.tanks) {
       if (!t.alive) continue;
-      if (t.id === 0 && w.bomber?.playerControlled) continue;
+      if (isPilotingBomber(w, t)) continue;
       if (Math.hypot(t.x - stage.x, t.z - stage.z) > stage.radius) continue;
       if (t.team === base.team) defenders++;
       else attackers++;
@@ -1432,7 +1609,7 @@ function stepDrones(w: World, damaged: Damaged): void {
     let hit = false;
     for (const t of w.tanks) {
       if (!t.alive || t.team === shot.team) continue;
-      if (t.id === 0 && w.bomber?.playerControlled) continue;
+      if (isPilotingBomber(w, t)) continue;
       if (Math.hypot(t.x - shot.pos[0], 1 - shot.pos[1], t.z - shot.pos[2]) > 1.8) continue;
       const ctx: GridCtx = { g: t.hull, tank: t, part: 'hull' };
       const cells: V3[] = [];
@@ -1464,12 +1641,8 @@ function stepDrones(w: World, damaged: Damaged): void {
         d.alive = false;
         const killer = w.tanks.find((t) => t.id === sh.owner);
         if (killer && killer.team !== d.team) w.teamScores[killer.team] += 1;
-        if (sh.owner === 0 && d.team !== 0) {
-          w.playerStreak += 1;
-          grantPowerup(w, 'missile');
-          grantPowerup(w, 'supertank');
-          grantPowerup(w, 'bomber');
-          grantPowerup(w, 'artillery');
+        if (sh.owner !== undefined && isHumanId(w, sh.owner) && killer && killer.team !== d.team) {
+          awardHumanKill(w, sh.owner);
         }
         w.events.push({ kind: 'droneKilled', id: d.id, team: d.team, by: sh.owner, pos: [d.x, d.y, d.z] });
         w.events.push({ kind: 'explosion', pos: [d.x, d.y, d.z], radius: 2, damage: 0, source: 'airburst' });
@@ -1489,7 +1662,7 @@ function stepDrones(w: World, damaged: Damaged): void {
       if (!stage) continue;
       const enemyAtPoint = w.tanks.some(
         (t) => t.alive && t.team !== d.baseTeam &&
-          !(t.id === 0 && w.bomber?.playerControlled) &&
+          !isPilotingBomber(w, t) &&
           Math.hypot(t.x - stage.x, t.z - stage.z) <= stage.radius + 6,
       );
       if (!enemyAtPoint) continue;
@@ -1504,7 +1677,7 @@ function stepDrones(w: World, damaged: Damaged): void {
     let best = 25;
     for (const t of w.tanks) {
       if (!t.alive || t.team === d.baseTeam || !targetable(w, t)) continue;
-      if (t.id === 0 && w.bomber?.playerControlled) continue;
+      if (isPilotingBomber(w, t)) continue;
       const dist = Math.hypot(t.x - d.x, t.z - d.z);
       if (dist >= best) continue;
       if (!hasLos(w, [d.x, d.y, d.z], [t.x, 1.2, t.z])) continue;
@@ -1643,38 +1816,41 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
   w.tick += 1;
   const damaged: Damaged = new Map();
 
-  // respawn after the 3 s deathcam: TDM auto-respawns at the green base
-  if (
-    w.phase === 'play' &&
-    !w.tanks[0].alive &&
-    w.respawnTick > 0 &&
-    w.tick >= w.respawnTick &&
-    (w.mode === 'tdm' || commands[0]?.firePressed)
-  ) {
-    let x: number;
-    let z: number;
-    let heading: number;
-    if (w.mode === 'tdm') {
-      const spawn = baseSpawnPoint(w, 0);
-      x = spawn.x;
-      z = spawn.z;
-      heading = spawn.heading;
-    } else if (w.ffaEdgeSpawns) {
-      const spawn = ffaSpawnPoint(w);
-      x = spawn.x;
-      z = spawn.z;
-      heading = spawn.heading;
-    } else {
-      const a = w.rng.next() * Math.PI * 2;
-      x = Math.sin(a) * 120;
-      z = Math.cos(a) * 120;
-      heading = w.rng.next() * Math.PI * 2;
+  // Respawn each human after their own deathcam window. TDM auto-respawns;
+  // FFA waits for a fresh fire press, as in single-player.
+  if (w.phase === 'play') {
+    for (let i = 0; i < w.tanks.length; i++) {
+      const t = w.tanks[i];
+      if (!t.human || t.alive) continue;
+      const respawnTick = playerRespawnTick(w, t.id);
+      if (respawnTick <= 0 || w.tick < respawnTick) continue;
+      const cmd = commands[t.id];
+      if (w.mode !== 'tdm' && !cmd?.firePressed) continue;
+      let x: number;
+      let z: number;
+      let heading: number;
+      if (w.mode === 'tdm') {
+        const spawn = baseSpawnPoint(w, t.team);
+        x = spawn.x;
+        z = spawn.z;
+        heading = spawn.heading;
+      } else if (w.ffaEdgeSpawns) {
+        const spawn = ffaSpawnPoint(w);
+        x = spawn.x;
+        z = spawn.z;
+        heading = spawn.heading;
+      } else {
+        const a = w.rng.next() * Math.PI * 2;
+        x = Math.sin(a) * 120;
+        z = Math.cos(a) * 120;
+        heading = w.rng.next() * Math.PI * 2;
+      }
+      const fresh = createTank(t.id, x, z, heading, t.team, true);
+      fresh.spawnTick = w.tick;
+      w.tanks[i] = fresh;
+      w.abilities.set(t.id, createAbilityRuntime(w.abilities.get(t.id)?.id ?? 'mines'));
+      setPlayerRespawnTick(w, t.id, 0);
     }
-    const fresh = createTank(0, x, z, heading, 0);
-    fresh.spawnTick = w.tick;
-    w.tanks[0] = fresh;
-    w.abilities.set(0, createAbilityRuntime(w.abilities.get(0)?.id ?? 'mines'));
-    w.respawnTick = 0;
   }
 
   if (w.mode === 'tdm') {
@@ -1687,40 +1863,47 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
       }
     }
   }
-  const playerCmd = commands[0] ?? neutralCommand();
-  const pilotingBomber = w.bomber?.playerControlled === true && w.bomber.owner === 0;
-  const artilleryBusy = w.artilleryAim !== null || w.tick < w.artilleryWatchUntil;
-  if (!pilotingBomber && !artilleryBusy && playerCmd.powerup && w.tanks[0].alive) {
-    usePowerup(w, w.tanks[0], playerCmd.powerup);
+  // Per-human rewards and tactical artillery. A player piloting a bomber or
+  // placing artillery cannot spend another reward that tick.
+  for (const t of w.tanks) {
+    if (!t.human || !t.alive) continue;
+    const cmd = commands[t.id];
+    const piloting = w.bomber?.playerControlled === true && w.bomber.owner === t.id;
+    const busy = playerArtilleryAim(w, t.id) !== null || w.tick < playerArtilleryWatch(w, t.id);
+    if (cmd?.powerup && !piloting && !busy) usePowerup(w, t, cmd.powerup);
   }
-  // Tactical artillery view: the hull is frozen while the player picks the
-  // impact area. Fire commits the salvo; cancel forfeits the single use.
-  if (w.artilleryAim) {
-    if (!w.tanks[0].alive || playerCmd.artilleryCancel) {
-      w.artilleryAim = null;
-    } else {
-      if (playerCmd.artilleryAim) {
-        const edge = w.arenaHalf - (ARTILLERY_SPREAD + ARTILLERY_BLAST_RADIUS);
-        w.artilleryAim.x = Math.max(-edge, Math.min(edge, playerCmd.artilleryAim.x));
-        w.artilleryAim.z = Math.max(-edge, Math.min(edge, playerCmd.artilleryAim.z));
-      }
-      if (playerCmd.artilleryFire) {
-        callArtillery(w, w.artilleryAim.x, w.artilleryAim.z);
-        w.artilleryAim = null;
-      }
+  for (const t of w.tanks) {
+    if (!t.human) continue;
+    const aim = playerArtilleryAim(w, t.id);
+    if (!aim) continue;
+    const cmd = commands[t.id] ?? neutralCommand();
+    if (!t.alive || cmd.artilleryCancel) {
+      setPlayerArtilleryAim(w, t.id, null);
+      continue;
+    }
+    if (cmd.artilleryAim) {
+      const edge = w.arenaHalf - (ARTILLERY_SPREAD + ARTILLERY_BLAST_RADIUS);
+      aim.x = Math.max(-edge, Math.min(edge, cmd.artilleryAim.x));
+      aim.z = Math.max(-edge, Math.min(edge, cmd.artilleryAim.z));
+    }
+    if (cmd.artilleryFire) {
+      callArtillery(w, t.id, aim.x, aim.z);
+      setPlayerArtilleryAim(w, t.id, null);
     }
   }
-  w.bomberCommand = playerCmd;
+  const bomberOwner = w.bomber?.playerControlled === true ? w.bomber.owner : undefined;
+  w.bomberCommand = bomberOwner !== undefined ? (commands[bomberOwner] ?? neutralCommand()) : null;
 
   for (let i = 0; i < w.tanks.length; i++) {
     const t = w.tanks[i];
     if (!t.alive || t.dormant || (t.warmupUntil !== undefined && w.tick < t.warmupUntil)) continue;
     const brain = w.brains.get(t.id);
-    const piloting = w.bomber?.playerControlled === true && w.bomber.owner === 0;
-    const cmd = i === 0
-      ? (piloting || artilleryBusy ? neutralCommand() : playerCmd)
+    const piloting = w.bomber?.playerControlled === true && w.bomber.owner === t.id;
+    const busy = playerArtilleryAim(w, t.id) !== null || w.tick < playerArtilleryWatch(w, t.id);
+    const cmd = t.human
+      ? (piloting || busy ? neutralCommand() : (commands[t.id] ?? neutralCommand()))
       : brain ? thinkBrain(w, brain, t) : neutralCommand();
-    if (i === 0 && cmd.selfDestruct && t.selfDestructTick === null && tankEffectiveness(t).drive <= 0) {
+    if (t.human && cmd.selfDestruct && t.selfDestructTick === null && tankEffectiveness(t).drive <= 0) {
       t.selfDestructTick = w.tick + SELF_DESTRUCT_TICKS;
       w.events.push({ kind: 'selfDestructArmed', id: t.id, pos: [t.x, 1, t.z], seconds: 10 });
     }
@@ -1869,14 +2052,20 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
 
   // scoring from events (player kills/credits only)
   for (const ev of w.events) {
-    if (ev.kind === 'blockDestroyed' && ev.by === 0) w.score += SCORE_VALUES.block;
-    else if (ev.kind === 'kill' && ev.by === 0) {
-      w.score += ev.what === 'bomber' ? SCORE_VALUES.bomber : SCORE_VALUES.missile;
+    if (ev.kind === 'blockDestroyed' && ev.by !== null && isHumanId(w, ev.by)) {
+      addPlayerScore(w, ev.by, SCORE_VALUES.block);
+    } else if (ev.kind === 'kill' && ev.by !== null && isHumanId(w, ev.by)) {
+      addPlayerScore(w, ev.by, ev.what === 'bomber' ? SCORE_VALUES.bomber : SCORE_VALUES.missile);
     }
   }
-  while (w.score >= w.nextLifeAt) {
-    w.lives++;
-    w.nextLifeAt += 10000;
+  for (const t of w.tanks) {
+    if (!t.human) continue;
+    while (playerScore(w, t.id) >= playerNextLifeAt(w, t.id)) {
+      const p = w.players.get(t.id);
+      if (p) p.lives++;
+      if (t.id === 0) w.lives++;
+      setPlayerNextLifeAt(w, t.id, playerNextLifeAt(w, t.id) + 10000);
+    }
   }
   while (w.rubble.length > RUBBLE_CAP) {
     w.rubble.shift();
@@ -1890,13 +2079,18 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
 
 /** Stable hash of world state — the determinism gate compares these. */
 export function hashWorld(w: World): string {
-  const parts: string[] = [`${w.seed}|${w.mode}|${w.tick}|${w.rng.state()}|${w.score}|${w.lives}|${w.teamScores[0]}:${w.teamScores[1]}|${w.playerStreak}|${w.powerups.missile ? 1 : 0}${w.powerups.supertank ? 1 : 0}${w.powerups.bomber ? 1 : 0}${w.powerups.artillery ? 1 : 0}|${w.artilleryUsed ? 1 : 0}|${w.artilleryAim ? `${w.artilleryAim.x.toFixed(3)},${w.artilleryAim.z.toFixed(3)}` : '-'}|${w.artilleryWatchUntil}|${w.matchWinner ?? -1}|${w.captures.map((c) => `${c.baseTeam}:${c.stage}:${c.progress.toFixed(4)}`).join(',')}|${w.drones.filter((d) => d.active && d.alive).length}|${w.droneShots.length}|${w.phase}`];
+  const parts: string[] = [`${w.seed}|${w.mode}|${w.multiplayer ? 1 : 0}|${w.tick}|${w.rng.state()}|${w.score}|${w.lives}|${w.teamScores[0]}:${w.teamScores[1]}|${w.playerStreak}|${w.powerups.missile ? 1 : 0}${w.powerups.supertank ? 1 : 0}${w.powerups.bomber ? 1 : 0}${w.powerups.artillery ? 1 : 0}|${w.artilleryUsed ? 1 : 0}|${w.artilleryAim ? `${w.artilleryAim.x.toFixed(3)},${w.artilleryAim.z.toFixed(3)}` : '-'}|${w.artilleryWatchUntil}|${w.matchWinner ?? -1}|${w.captures.map((c) => `${c.baseTeam}:${c.stage}:${c.progress.toFixed(4)}`).join(',')}|${w.drones.filter((d) => d.active && d.alive).length}|${w.droneShots.length}|${w.phase}`];
   for (const t of w.tanks) {
     parts.push(
-      [t.id, t.team, t.x, t.z, t.heading, t.speed, t.turretYaw, t.gunPitch, t.hull.rev, t.turret.rev, t.alive ? 1 : 0, t.selfDestructTick ?? -1]
+      [t.id, t.team, t.human ? 1 : 0, t.x, t.z, t.heading, t.speed, t.turretYaw, t.gunPitch, t.hull.rev, t.turret.rev, t.alive ? 1 : 0, t.selfDestructTick ?? -1]
         .map((n) => n.toFixed(6))
         .join(','),
     );
+  }
+  for (const [id, p] of [...w.players.entries()].sort((a, b) => a[0] - b[0])) {
+    const pu = `${p.powerups.missile ? 1 : 0}${p.powerups.supertank ? 1 : 0}${p.powerups.bomber ? 1 : 0}${p.powerups.artillery ? 1 : 0}`;
+    const aim = p.artilleryAim ? `${p.artilleryAim.x.toFixed(3)},${p.artilleryAim.z.toFixed(3)}` : '-';
+    parts.push(`p${id}:${p.score}:${p.lives}:${p.streak}:${p.kills}:${p.deaths}:${p.respawnTick}:${p.nextLifeAt}:${pu}:${aim}:${p.artilleryWatchUntil}`);
   }
   for (const s of w.structures) parts.push(`${s.id}:${s.grid.rev}`);
   for (const [oid, m] of [...w.awareness.entries()].sort((a, b) => a[0] - b[0])) {

@@ -38,7 +38,9 @@ BATTLEGROUND map.
 
 **v1.0 — single-player release** (2026-12-01). The complete FFA/TDM
 single-player game is human-accepted and deployed. Sound is not part of v1.
-Multiplayer (M7) is the next milestone.
+Multiplayer (M7) is the next milestone. The multi-human FFA sim foundation and
+its host-authoritative room/protocol scaffold are in progress — see
+[`docs/learn/multiplayer-2026-12-01.md`](docs/learn/multiplayer-2026-12-01.md).
 
 ## Documents
 

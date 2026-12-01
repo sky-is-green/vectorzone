@@ -6,7 +6,7 @@
  */
 import { createBrain } from './ai';
 import { createAbilityRuntime } from './abilities';
-import { createEnemyTank, neutralCommand, turretToWorld } from './tank';
+import { createEnemyTank, neutralCommand, turretToWorld, type Tank } from './tank';
 import { baseSpawnPoint, ffaSpawnPoint } from './spawn';
 import { ARTILLERY_BLAST_DAMAGE, BOMB_DROP_TICKS, VOLCANO_BLAST_DAMAGE } from './combat';
 import { bombAftermath } from './volcano';
@@ -109,8 +109,14 @@ function turnDir(cur: V3, want: V3, maxTurn: number): V3 {
   ]);
 }
 
-function spawnPoint(w: World): { x: number; z: number } {
-  const player = w.tanks[0];
+/** Pick a living human, deterministic under the seeded RNG. */
+function pickHuman(w: World): Tank | undefined {
+  const humans = w.tanks.filter((t) => t.human && t.alive);
+  if (humans.length <= 1) return humans[0] ?? w.tanks.find((t) => t.human);
+  return humans[Math.floor(w.rng.next() * humans.length)];
+}
+
+function spawnPoint(w: World, player: Tank): { x: number; z: number } {
   for (let attempt = 0; attempt < 24; attempt++) {
     const a = w.rng.next() * Math.PI * 2;
     const r = 100 + w.rng.next() * 40;
@@ -140,6 +146,7 @@ function spawnTank(
   team = 1,
   spawn?: { x: number; z: number; heading: number },
 ): void {
+  const anchor = pickHuman(w) ?? w.tanks[0];
   let p: { x: number; z: number; heading: number };
   if (spawn) {
     p = spawn;
@@ -148,10 +155,10 @@ function spawnTank(
   } else if (w.ffaEdgeSpawns) {
     p = ffaSpawnPoint(w);
   } else {
-    const s = spawnPoint(w);
-    p = { ...s, heading: Math.atan2(w.tanks[0].x - s.x, w.tanks[0].z - s.z) };
+    const s = spawnPoint(w, anchor);
+    p = { ...s, heading: Math.atan2(anchor.x - s.x, anchor.z - s.z) };
   }
-  const heading = p.heading ?? Math.atan2(w.tanks[0].x - p.x, w.tanks[0].z - p.z);
+  const heading = p.heading ?? Math.atan2(anchor.x - p.x, anchor.z - p.z);
   const t = createEnemyTank(w.nextId++, kind, p.x, p.z, heading, team);
   t.spawnTick = w.tick;
   w.tanks.push(t);
@@ -170,7 +177,7 @@ function spawnTank(
 
 /** Exactly one living AI is the player hunter; everyone else is FFA. */
 function ensureTracker(w: World): void {
-  const living = w.tanks.filter((t) => t.id !== 0 && t.alive && w.brains.has(t.id));
+  const living = w.tanks.filter((t) => !t.human && t.alive && w.brains.has(t.id));
   if (!living.length) return;
   const current = living.filter((t) => w.brains.get(t.id)!.playerTracker);
   if (current.length === 1) return;
@@ -195,7 +202,7 @@ export function missileTargets(w: World): MissileTarget[] {
     out.push({
       kind: 'tank',
       id: t.id,
-      weight: t.id === 0 ? MISSILE_WEIGHTS.player : kind === 'super' ? MISSILE_WEIGHTS.super : MISSILE_WEIGHTS.light,
+      weight: t.human ? MISSILE_WEIGHTS.player : kind === 'super' ? MISSILE_WEIGHTS.super : MISSILE_WEIGHTS.light,
       pos: [t.x, 1, t.z],
     });
   }
@@ -226,8 +233,13 @@ interface MissileSpawnOptions {
 export function spawnMissile(w: World, options: MissileSpawnOptions = {}): void {
   const targets = missileTargets(w);
   if (!targets.length && !options.target) return;
-  const player = targets.find((t) => t.kind === 'tank' && t.id === 0);
-  // Preserve frequent player pressure; the weighted pool raises bomber/super
+  const humans = targets.filter(
+    (t) => t.kind === 'tank' && w.tanks.find((x) => x.id === t.id)?.human === true,
+  );
+  const player = humans.length
+    ? humans[Math.floor(w.rng.next() * humans.length)]
+    : undefined;
+  // Preserve frequent human pressure; the weighted pool raises bomber/super
   // odds without letting spectacle replace the main threat.
   const target = options.target ?? (player && w.rng.next() < 0.55
     ? player
@@ -277,7 +289,9 @@ export function spawnMissile(w: World, options: MissileSpawnOptions = {}): void 
     nextDefenseShotTick: 0,
     lastDefenseTick: -9999,
   });
-  if (target.kind === 'tank' && target.id === 0) w.events.push({ kind: 'missileLock', id, pos });
+  if (target.kind === 'tank' && w.tanks.find((t) => t.id === target.id)?.human) {
+    w.events.push({ kind: 'missileLock', id, pos, targetId: target.id });
+  }
 }
 
 function spawnDefenseVolley(w: World, target: MissileTarget): void {
@@ -296,7 +310,7 @@ function spawnDefenseVolley(w: World, target: MissileTarget): void {
 
 function livingAi(w: World, team: number): number {
   return w.tanks.filter(
-    (t) => t.alive && t.id !== 0 && !t.stationary && w.brains.has(t.id) && t.team === team,
+    (t) => t.alive && !t.human && !t.stationary && w.brains.has(t.id) && t.team === team,
   ).length;
 }
 
@@ -353,9 +367,7 @@ export function stepDirector(w: World): void {
       w.nextMissileTick = w.tick + 1500 + Math.floor(w.rng.next() * 1800); // 25–55 s
     }
     if (!w.bomber && w.tick >= w.nextBomberTick) {
-      const target = w.tanks[0].alive
-        ? w.tanks[0]
-        : w.tanks.find((t) => t.alive) ?? w.tanks[0];
+      const target = pickHuman(w) ?? w.tanks.find((t) => t.alive) ?? w.tanks[0];
       const dx = target.x;
       const dz = target.z;
       const l = Math.hypot(dx, dz);
@@ -705,7 +717,7 @@ function stepBomber(w: World): void {
     if (cmd.fire && w.tick >= b.nextBomb) drop(w.bomberAim.x, w.bomberAim.z);
   } else {
     w.bomberAim = null;
-    const target = w.tanks.find((t) => t.id === b.targetId && t.alive) ?? w.tanks[0];
+    const target = w.tanks.find((t) => t.id === b.targetId && t.alive) ?? w.tanks.find((t) => t.alive) ?? w.tanks[0];
     if (target.alive) {
       const want: V3 = [target.x - b.pos[0], 0, target.z - b.pos[2]];
       const l = Math.hypot(want[0], want[2]) || 1;
