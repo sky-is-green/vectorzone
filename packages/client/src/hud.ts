@@ -63,6 +63,8 @@ export interface HudState {
   streak: number;
   powerups: { missile: boolean; supertank: boolean; bomber: boolean; artillery: boolean };
   artilleryAim: boolean;
+  /** Player is currently piloting a supertank with missile point defense. */
+  pointDefense: boolean;
   bomberRun: boolean;
   bomberSecondsLeft: number | null;
   now: number;
@@ -87,6 +89,11 @@ export function missileLockLabel(count: number): string {
 
 export function missileLockPulse(now: number): number {
   return 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(now / 120));
+}
+
+/** Supertank point defense is announced whenever a missile still has a lock. */
+export function pointDefenseWarning(pointDefense: boolean, missileLocks: number): boolean {
+  return pointDefense && missileLocks > 0;
 }
 
 export function createHud(): {
@@ -481,6 +488,16 @@ export function createHud(): {
       ctx.strokeRect(w / 2 - width / 2 - 16, lockY - 22, width + 32, 32);
       ctx.fillStyle = hud + Math.floor(alpha * 255).toString(16).padStart(2, '0');
       ctx.fillText(text, w / 2, lockY);
+      ctx.textAlign = 'left';
+    }
+    // Supertank point defense stays announced for the whole lock, not just
+    // the tick its tracers are in the air.
+    if (s.alive && pointDefenseWarning(s.pointDefense, s.missileLocks)) {
+      const alpha = 0.7 + 0.3 * (0.5 + 0.5 * Math.sin(s.now / 170));
+      ctx.font = 'bold 12px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffaa33' + Math.floor(alpha * 255).toString(16).padStart(2, '0');
+      ctx.fillText('POINT DEFENSE ACTIVE', w / 2, h * 0.82 + 30);
       ctx.textAlign = 'left';
     }
 

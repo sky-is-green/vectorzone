@@ -1897,6 +1897,7 @@ function frame(now: number): void {
       owner: m.owner,
     })),
     missileLocks: world.missiles.filter((m) => m.alive && m.targetId === 0).length,
+    pointDefense: tank.pointDefense === true,
     scanners,
     scanPulses: scanRings,
     bomber: world.bomber ? {
