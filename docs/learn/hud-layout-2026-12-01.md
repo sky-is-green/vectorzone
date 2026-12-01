@@ -34,10 +34,10 @@
   BASE`), three alerts, and three kill-feed rows showed no overlaps. Alerts
   measured `top = 202px` with both captures active.
 - Dev-mode probe: stats at y 591–608 at 700 px height, clear of HULL at y 622.
-- Live deployment `683debc` served `index-7nmTAfak.js` /
-  `index-Bp0wdmc3.css`: persisted radar range loaded at 140 m, then wheeled
-  `140 → 90 → 50`; two capture bars, alerts at `top = 202px`, three top-right
-  kill-feed rows, and a damage probe with the amber rim arrow. Zero console
+- Live deployment `7ba942c` served `index-CJrOwKc3.js` /
+  `index-Bp0wdmc3.css`: persisted radar range loaded at 50 m, then wheeled to
+  30 m; two capture bars, alerts at `top = 202px`, three top-right kill-feed
+  rows, and a single amber rim arrow pointing at the shooter. Zero console
   errors.
 - 261 tests; 172.2 KB gzipped.
 
