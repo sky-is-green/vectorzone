@@ -2,17 +2,6 @@
 
 All notable changes to VECTORZONE are recorded here.
 
-## [Unreleased] — multiplayer foundation
-
-### Added
-
-- Multi-human FFA simulation: stable human slots, per-player score, lives,
-  streaks, respawns, powerups, and artillery.
-- `createWorld(..., { humanCount })` for 2–8 edge-spawned human tanks.
-- Versioned multiplayer protocol and host-authoritative `Room` with command
-  sanitisation, stale-sequence rejection, held input, and snapshot/ack data.
-- AI, missiles, bombers, and spawn placement now target every human.
-
 ## [1.0.0] — 2026-12-01
 
 The single-player release, human-accepted end-to-end.
@@ -45,5 +34,4 @@ The single-player release, human-accepted end-to-end.
 - Multiplayer is not yet playable; only the simulation and room/protocol
   foundation are implemented.
 
-[Unreleased]: https://github.com/sky-is-green/vectorzone/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/sky-is-green/vectorzone/releases/tag/v1.0.0
