@@ -13,12 +13,11 @@ The single-player release, human-accepted end-to-end.
 - Information-limited radar, awareness, AI hunters, supertanks, bombers,
   missiles, base turrets, drones, gates, and shields.
 - Four grounded abilities: mines, scanner beacon, shield emitter, caltrops.
-- Neutral hazards, volcano, lava, ion storms, meteors, repair pads, and
-  self-destruct.
+- Neutral hazards, volcano, lava, repair pads, and self-destruct.
 - Kill-streak rewards: missile strike (3), supertank (5), bomber run (7), and
   the once-per-match artillery bombard (9).
 - Start menu with mode, map, and loadout selection; persisted settings;
-  phosphor palettes, bloom/CRT, and accessibility options.
+  phosphor palettes and bloom/CRT.
 - Pure deterministic simulation with a fixed 60 Hz tick, seeded RNG, and
   `hashWorld` determinism checks.
 
@@ -31,7 +30,5 @@ The single-player release, human-accepted end-to-end.
 ### Known limitations
 
 - No audio.
-- Multiplayer is not yet playable; only the simulation and room/protocol
-  foundation are implemented.
 
 [1.0.0]: https://github.com/sky-is-green/vectorzone/releases/tag/v1.0.0
