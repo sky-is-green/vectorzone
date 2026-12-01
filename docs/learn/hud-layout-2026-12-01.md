@@ -39,7 +39,7 @@
   `140 → 90 → 50`; two capture bars, alerts at `top = 202px`, three top-right
   kill-feed rows, and a damage probe with the amber rim arrow. Zero console
   errors.
-- 260 tests; 172.3 KB gzipped.
+- 261 tests; 172.2 KB gzipped.
 
 ## Minimap zoom and damage direction (follow-up)
 
@@ -49,9 +49,10 @@
 - The incoming-damage bearing now lasts **4 s** (was 2.5 s), with a brighter
   arrow and an amber rim arc; it stays at full strength for the first 55% and then
   fades.
-- The directional hit flash now lasts **1.4 s** (was 450 ms), uses hazard red
-  instead of phosphor green, and draws a thick screen-edge arc plus two inward
-  chevrons instead of a small triangle.
+- It points at the **last shooter**, taken from the sim's `threats` attacker
+  record, not at the impact position. Impact-only screen flashes were removed,
+  so the radar/minimap bearing is the single damage-direction indicator.
 
-Verified wheel sequence: `200 → 140 → 90 → 140 → 200`. Damage probe produced a
-visible screen-edge arc and radar rim arrow. 260 tests; 172.3 KB gzipped.
+Verified wheel sequence: `200 → 140 → 90 → 140 → 200`. With an attacker at +X
+and an impact at +Z, the bearing measured `-π/2` (toward the shooter), not `0`
+(toward the impact). 261 tests; 172.2 KB gzipped.

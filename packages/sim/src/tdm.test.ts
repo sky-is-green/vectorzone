@@ -71,6 +71,24 @@ describe('TDM teams and bases', () => {
     }
   });
 
+  it('records the shooter when the player takes damage', () => {
+    const w = cleanTdmWorld();
+    const red = createEnemyTank(90, 'slow', 40, 0, 0, 1);
+    red.spawnTick = w.tick - 300;
+    w.tanks.push(red);
+    const player = w.tanks[0];
+    w.pendingExplosions.push({
+      pos: [player.x, 1, player.z],
+      radius: 2,
+      damage: 2,
+      source: 'missile',
+      by: red.id,
+    });
+    stepWorld(w, [neutralCommand()]);
+    expect(w.threats.get(0)?.from).toBe(red.id);
+    expect(w.lastHitSource.get(0)).toBe('missile');
+  });
+
   it('awards team score and player streak for a green kill', () => {
     const w = tdmWorld();
     stepWorld(w, [neutralCommand()]);

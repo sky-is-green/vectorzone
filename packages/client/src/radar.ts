@@ -5,7 +5,6 @@ export interface RadarPoint { x: number; y: number; clamped: boolean }
 export const RADAR_RANGES = [200, 140, 90, 50, 30] as const;
 export const DEFAULT_RADAR_RANGE = RADAR_RANGES[0];
 export const THREAT_DISPLAY_MS = 4000;
-export const HIT_FLASH_MS = 1400;
 
 /** Move one zoom step. `zoomIn` selects a smaller range; clamped at the ends. */
 export function zoomRadarRange(current: number, zoomIn: boolean): number {

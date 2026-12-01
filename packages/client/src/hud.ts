@@ -5,7 +5,7 @@
  */
 import type { Known } from '@vectorzone/sim';
 import type { Palette } from './palette';
-import { HIT_FLASH_MS, projectRadar, radarDirectionYaw, radarPointer, radarViewHeading } from './radar';
+import { projectRadar, radarDirectionYaw, radarPointer, radarViewHeading } from './radar';
 
 export interface HudMissile {
   id: number;
@@ -49,7 +49,6 @@ export interface HudState {
   alive: boolean;
   status: { hull: number; core: number; drive: number; weapon: number };
   killfeed: { text: string; born: number }[];
-  hitFlash: { angle: number; born: number } | null;
   threatBearing: { angle: number; progress: number } | null;
   elevation: number;
   selfDestructSeconds: number | null;
@@ -284,7 +283,7 @@ export function createHud(): {
       }
     }
 
-    // incoming-damage bearing: red arrow + rim arc, strong for most of its life
+    // incoming-damage bearing: points at the shooter, not the impact
     if (s.threatBearing) {
       const a = s.threatBearing.angle;
       const r = RADAR_R - 5;
@@ -537,30 +536,6 @@ export function createHud(): {
     });
     ctx.textAlign = 'left';
 
-    // directional hit flash: red edge arc + inward chevrons, strong for most
-    // of its life so a single hit is readable without staring at the radar
-    if (s.hitFlash && s.now - s.hitFlash.born < HIT_FLASH_MS) {
-      const age = s.now - s.hitFlash.born;
-      const progress = age / HIT_FLASH_MS;
-      const alpha = progress < 0.55 ? 1 : Math.max(0, (1 - progress) / 0.45);
-      const a = s.hitFlash.angle;
-      const col = `rgba(255,68,51,${alpha.toFixed(3)})`;
-      const R = Math.min(w, h) / 2 - 34;
-      const px = w / 2 + Math.sin(a) * R;
-      const py = h / 2 - Math.cos(a) * R;
-      ctx.strokeStyle = `rgba(0,0,0,${(alpha * 0.8).toFixed(3)})`;
-      ctx.lineWidth = 13;
-      ctx.beginPath();
-      ctx.arc(w / 2, h / 2, R - 10, a - 0.26, a + 0.26);
-      ctx.stroke();
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 7;
-      ctx.beginPath();
-      ctx.arc(w / 2, h / 2, R - 10, a - 0.26, a + 0.26);
-      ctx.stroke();
-      triangle(px, py, a + Math.PI, 18, col);
-      triangle(px - Math.sin(a) * 18, py + Math.cos(a) * 18, a + Math.PI, 11, col);
-    }
   }
 
   return { canvas, draw, alert };

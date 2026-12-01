@@ -467,8 +467,30 @@ let lastBombBlip = -1e9;
 const scanPulses: { x: number; z: number; born: number }[] = [];
 let matchReported = false;
 const killfeed: { text: string; born: number }[] = [];
-let hitFlash: { angle: number; born: number } | null = null;
-let playerThreat: { angle: number; born: number } | null = null;
+// incoming-damage bearing is driven by the sim's last-attacker record, not by
+// where a shell happened to land.
+const THREAT_TICKS = Math.ceil((THREAT_DISPLAY_MS / 1000) * 60);
+
+/** Direction to the last thing that actually shot the player, from the sim's
+ * attacker record. Impact position is deliberately not used. */
+function playerThreatBearing(): { angle: number; progress: number } | null {
+  if (!tank.alive) return null;
+  const threat = world.threats.get(0);
+  if (!threat || threat.from === 0) return null;
+  const age = world.tick - threat.tick;
+  if (age < 0 || age > THREAT_TICKS) return null;
+  const source = world.lastHitSource.get(0);
+  if (source !== 'shell' && source !== 'missile' && source !== 'bomb') return null;
+  const attacker = world.tanks.find((t) => t.id === threat.from);
+  const known = world.awareness.get(0)?.get(threat.from);
+  const ax = attacker?.x ?? known?.x;
+  const az = attacker?.z ?? known?.z;
+  if (ax === undefined || az === undefined) return null;
+  return {
+    angle: radarBearing(ax - tank.x, az - tank.z, radarViewHeading(tank.heading, tank.turretYaw)),
+    progress: age / THREAT_TICKS,
+  };
+}
 
 // local leaderboard + results screen (5g)
 const SCORES_KEY = 'vectorzone-scores';
@@ -811,6 +833,9 @@ const perf = {
   hud,
   get radarRange() {
     return radarRange;
+  },
+  get threatBearing() {
+    return playerThreatBearing();
   },
   get killfeed() {
     return killfeed;
@@ -1455,7 +1480,7 @@ function frame(now: number): void {
       shakeAmp = Math.min(1, shakeAmp + explosionShake(d, ev.radius, ev.source));
     }
     if (ev.kind === 'tankKilled' && ev.id === 0) shakeAmp = Math.min(0.8, shakeAmp + 0.3);
-    // killfeed + directional hit flash
+    // killfeed
     if (ev.kind === 'tankKilled') {
       if (ev.id === 0) {
         lastKillerId = ev.by;
@@ -1477,17 +1502,7 @@ function frame(now: number): void {
       killfeed.push({ text: ev.what === 'bomber' ? 'YOU DOWNED BOMBER' : 'YOU DOWNED MISSILE', born: now });
     }
     if (ev.kind === 'blockDestroyed' && ev.by !== 0 && Math.hypot(ev.pos[0] - tank.x, ev.pos[2] - tank.z) < 4) {
-      const dx = ev.pos[0] - tank.x;
-      const dz = ev.pos[2] - tank.z;
-      hitFlash = { angle: radarBearing(dx, dz, radarViewHeading(tank.heading, tank.turretYaw)), born: now };
-      playerThreat = { angle: radarBearing(dx, dz, radarViewHeading(tank.heading, tank.turretYaw)), born: now };
-      shakeAmp = Math.min(0.5, shakeAmp + impactShake(Math.hypot(dx, dz)));
-    }
-    if (ev.kind === 'explosion' && Math.hypot(ev.pos[0] - tank.x, ev.pos[2] - tank.z) < 6) {
-      const dx = ev.pos[0] - tank.x;
-      const dz = ev.pos[2] - tank.z;
-      hitFlash = { angle: radarBearing(dx, dz, radarViewHeading(tank.heading, tank.turretYaw)), born: now };
-      playerThreat = { angle: radarBearing(dx, dz, radarViewHeading(tank.heading, tank.turretYaw)), born: now };
+      shakeAmp = Math.min(0.5, shakeAmp + impactShake(Math.hypot(ev.pos[0] - tank.x, ev.pos[2] - tank.z)));
     }
     if (ev.kind === 'fire') {
       for (let i = 0; i < 8; i++) {
@@ -1767,10 +1782,7 @@ function frame(now: number): void {
     alive: tank.alive,
     status: tankSystems(tank),
     killfeed,
-    hitFlash,
-    threatBearing: playerThreat && now - playerThreat.born < THREAT_DISPLAY_MS
-      ? { angle: playerThreat.angle, progress: (now - playerThreat.born) / THREAT_DISPLAY_MS }
-      : null,
+    threatBearing: playerThreatBearing(),
     elevation: tank.gunPitch,
     selfDestructSeconds: tank.selfDestructTick === null ? null : Math.max(0, (tank.selfDestructTick - world.tick) / 60),
     spectator: spectatedTank ? {
