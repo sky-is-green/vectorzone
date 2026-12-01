@@ -23,10 +23,15 @@
   radar.
 - **Bottom right**: remains reserved for streak, powerup tokens, and the
   grounded ability readout, with no kill-feed overlap.
+- **Debug stats** (`#stats`, only shown with dev mode): moved from the
+  top-left, where it crossed the radar/timer, to bottom-left above the HULL
+  bars (`bottom: 92px`). At 700 px height it occupies y 591–608, clear of the
+  HULL row at y 622.
 
 ## Verification
 
 - Browser layout probe: two capture bars (`BASE UNDER ATTACK` and `ENEMY
   BASE`), three alerts, and three kill-feed rows showed no overlaps. Alerts
   measured `top = 202px` with both captures active.
+- Dev-mode probe: stats at y 591–608 at 700 px height, clear of HULL at y 622.
 - 259 tests; 171.8 KB gzipped.
