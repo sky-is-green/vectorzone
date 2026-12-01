@@ -14,7 +14,7 @@ import {
   type Tank,
   type TankCommand,
 } from './tank';
-import { anchorCells, detachDisconnected, makeStructure, type Structure, type StructureKind } from './structure';
+import { anchorCells, detachDisconnected, makeStructure, type Structure } from './structure';
 import { raycastGrid, type V3 } from './raycast';
 import {
   CHUNK_SETTLE_TICKS,
@@ -253,8 +253,6 @@ function structureBlocked(w: World, x: number, z: number, margin = 3): boolean {
 }
 
 function setupTdmBases(w: World): void {
-  const buildingKinds: StructureKind[] = ['bunker', 'tower', 'wall', 'wallZ', 'wallLong', 'wallZLong'];
-  const westBuildings: { kind: StructureKind; x: number; z: number }[] = [];
   for (const base of w.bases) {
     const side = base.team === 0 ? -1 : 1;
     const frontDir = -side;
@@ -269,7 +267,6 @@ function setupTdmBases(w: World): void {
     const crossHalfZ = 36;
     const crossBackX = final.x + side * 12;
     const crossFrontX = final.x - side * 12;
-    const stemFrontX = front.x - side * 16;
 
     // Crossbar back.
     for (let z = -30; z <= 30; z += 12) {
@@ -306,71 +303,46 @@ function setupTdmBases(w: World): void {
       w.brains.set(id, createBrain('turret'));
     };
 
-    // Fixed mirrored guard patterns: two on the front stage, four around the
-    // mid stage, and four around the final stage. Two of the final guards sit
-    // against the back wall as wall-mounted emplacements.
-    const wallX = crossBackX - side * 1.2;
+    // Fixed mirrored guard patterns: two on the front stage, then a square
+    // of four around both the mid and final capture circles.
     const stageOffsets: { x: number; z: number }[][] = [
       [
         { x: front.x + side * 2, z: -9.5 },
         { x: front.x + side * 2, z: 9.5 },
       ],
       [
-        { x: stages[1].x + side * 8, z: -6 },
-        { x: stages[1].x - side * 8, z: -6 },
-        { x: stages[1].x + side * 8, z: 6 },
-        { x: stages[1].x - side * 8, z: 6 },
+        { x: stages[1].x + side * 7, z: -7 },
+        { x: stages[1].x + side * 7, z: 7 },
+        { x: stages[1].x - side * 7, z: -7 },
+        { x: stages[1].x - side * 7, z: 7 },
       ],
       [
-        { x: wallX, z: final.z - 10 },
-        { x: wallX, z: final.z + 10 },
-        { x: final.x + side * 2, z: final.z - 10 },
-        { x: final.x + side * 2, z: final.z + 10 },
+        { x: final.x + side * 7, z: final.z - 7 },
+        { x: final.x + side * 7, z: final.z + 7 },
+        { x: final.x - side * 7, z: final.z - 7 },
+        { x: final.x - side * 7, z: final.z + 7 },
       ],
     ];
     for (let si = 0; si < stageOffsets.length; si++) {
       for (const p of stageOffsets[si]) placeTurret(si, p.x, p.z);
     }
 
-    // Generate the interior once on the green side, then mirror those exact
-    // positions onto the red side. This keeps the two layouts identical even
-    // where the surrounding map scenery differs.
-    if (base.team === 0) {
-      const rng = createRng(0x51de ^ w.seed);
-      const stemLo = Math.min(crossFrontX, stemFrontX) + 2;
-      const stemHi = Math.max(crossFrontX, stemFrontX) - 2;
-      const crossLo = Math.min(crossBackX, crossFrontX) + 2;
-      const crossHi = Math.max(crossBackX, crossFrontX) - 2;
-      for (let n = 0; n < 10; n++) {
-        const stem = n < 5;
-        for (let attempt = 0; attempt < 60; attempt++) {
-          const x = stem
-            ? stemLo + 3 + rng.next() * (stemHi - stemLo - 6)
-            : crossLo + 3 + rng.next() * (crossHi - crossLo - 6);
-          const z = stem
-            ? (rng.next() * 2 - 1) * (stemHalfZ - 4)
-            : (rng.next() * 2 - 1) * (crossHalfZ - 5);
-          if (stem && Math.abs(z) < 5) continue;
-          if (stages.some((st) => Math.hypot(x - st.x, z - st.z) < st.radius + 4)) continue;
-          if (Math.hypot(x - base.spawnX, z - base.spawnZ) < 7) continue;
-          if (Math.hypot(x - base.repairX, z - base.repairZ) < 7) continue;
-          if (structureBlocked(w, x, z, 4)) continue;
-          if (w.tanks.some((t) => t.stationary && Math.hypot(t.x - x, t.z - z) < 5)) continue;
-          const kind = buildingKinds[Math.floor(rng.next() * buildingKinds.length)];
-          w.structures.push(makeStructure(w.nextId++, kind, x, z));
-          westBuildings.push({ kind, x, z });
-          break;
-        }
-      }
-    } else {
-      for (const p of westBuildings) {
-        w.structures.push(makeStructure(w.nextId++, p.kind, -p.x, p.z));
-      }
-    }
-
-    // Drones use fixed mirrored angles so both bases have the same layout.
+    // Drone launchers: a low platform at each drone-bearing stage. Drones sit
+    // on it while dormant and rise from it when activated.
+    const pads: ({ x: number; z: number } | null)[] = stages.map(() => null);
     for (let si = 0; si < stages.length; si++) {
       const stage = stages[si];
+      if (stage.drones <= 0) continue;
+      const padX = stage.x + side * 9.5;
+      const padZ = stage.z;
+      w.structures.push(makeStructure(w.nextId++, 'dronePad', padX, padZ));
+      pads[si] = { x: padX, z: padZ };
+    }
+
+    for (let si = 0; si < stages.length; si++) {
+      const stage = stages[si];
+      const pad = pads[si];
+      if (!pad) continue;
       for (let n = 0; n < stage.drones; n++) {
         const a = ((n + 0.5) / Math.max(1, stage.drones)) * Math.PI * 2;
         w.drones.push({
@@ -378,9 +350,9 @@ function setupTdmBases(w: World): void {
           team: base.team,
           baseTeam: base.team,
           stage: si,
-          x: stage.x + side * Math.sin(a) * 6,
-          y: 8,
-          z: stage.z + Math.cos(a) * 6,
+          x: pad.x + side * Math.sin(a) * 0.7,
+          y: 1.2,
+          z: pad.z + Math.cos(a) * 0.7,
           dirX: side * Math.sin(a),
           dirZ: Math.cos(a),
           hp: 3,

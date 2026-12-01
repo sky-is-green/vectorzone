@@ -293,7 +293,9 @@ scene.add(hull.group);
 let rebuilds = 0;
 const structureBodies = new Map<number, StructureBody>();
 const structureMat = (kind: string): LineMaterial =>
-  kind === 'depot' ? depotEdgeMat : kind === 'scan' || kind === 'beacon' ? scanEdgeMat : objectEdgeMat;
+  kind === 'depot' ? depotEdgeMat
+    : kind === 'scan' || kind === 'beacon' || kind === 'dronePad' ? scanEdgeMat
+      : objectEdgeMat;
 for (const s of world.structures) {
   const b = makeStructureBody(s.grid, structureMat(s.kind));
   b.group.position.set(s.x, 0, s.z);

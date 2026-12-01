@@ -20,13 +20,17 @@ Each base is a T-shaped compound at the map end.
   against each surviving block, resolves the deepest overlap first, and
   iterates. Glancing hits slide; head-on hits stop without jitter or ejection.
 - Guards use fixed mirrored patterns around each capture circle: 2 / 4 / 4.
-  Two final-stage turrets sit against the back wall as wall-mounted
-  emplacements. Base turrets fire only within **50 m** of themselves.
+  The mid and final stages each use the same square of four turrets at
+  `(±7, ±7)` around the capture point. Base turrets fire only within **50 m**
+  of themselves.
 - Turrets now have a wide 5×3×5 emplacement and a 5×2×9 gun with a long forward
   barrel.
-- Interior buildings are generated once on the green side and mirrored exactly
-  onto the red side, avoiding capture circles, spawn/repair, walls, and guards.
-- Both bases are exact mirrors; a sim test compares every base wall, building,
+- There are **no random interior buildings** in either base; the only interior
+  objects are the fixed turrets and drone launcher pads.
+- Drone launcher pads sit at each drone-bearing stage (`±9.5` m behind the
+  stage centre). Drones rest on the pad at low altitude while dormant and rise
+  from it when activated.
+- Both bases are exact mirrors; a sim test compares every base wall, pad,
   turret, and drone by mirrored coordinates.
 
 ## Capture
@@ -61,14 +65,14 @@ Each base is a T-shaped compound at the map end.
 ## Verification
 
 - Sim tests: 10 turrets per base, 6 drones per base, staged dormancy, drone
-  launch/reposition/fire, 50 m turret range, repair of damaged and destroyed
-  blocks, staged capture, final capture, solid-wall tank blocking, wall sliding
-  without ejection, shell destruction, exact base mirroring, dense-forest
-  determinism, and base-generation determinism.
+  launch/reposition/fire from the launcher pad, 50 m turret range, repair of
+  damaged and destroyed blocks, staged capture, final capture, solid-wall tank
+  blocking, wall sliding without ejection, shell destruction, exact base
+  mirroring, dense-forest determinism, and base-generation determinism.
 - Browser: T base with 44 large 3.6 m walls, 20 turrets, 12 drones, 46 pines,
   115–170 draw calls, zero console errors. Head-on impact stops cleanly; a
   glancing approach slides along the wall.
-- Full gate: 266 tests; 172.7 KB gzipped.
+- Full gate: 267 tests; 172.5 KB gzipped.
 - Live deployment `8f499d8` served `index-B2docWW_.js`: 20 turrets, mirrored
   base structures (29 per side excluding map pines), mirrored turret stages,
   final capture at `(-184, -18, r8)`, and zero console errors.

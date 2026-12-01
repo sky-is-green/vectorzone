@@ -177,7 +177,9 @@ describe('TDM teams and bases', () => {
 
   it('adds destructible walls and staged base turrets', () => {
     const w = tdmWorld();
-    expect(w.structures.some((s) => s.kind === 'wallLong' || s.kind === 'wallZLong')).toBe(true);
+    expect(w.structures.some((s) => s.kind === 'baseWallX' || s.kind === 'baseWallZ')).toBe(true);
+    expect(w.structures.filter((s) => s.kind === 'dronePad')).toHaveLength(4);
+    expect(w.structures.filter((s) => s.id >= 126 && !s.kind.startsWith('baseWall') && s.kind !== 'dronePad')).toHaveLength(0);
     const turrets = w.tanks.filter((t) => t.stationary);
     expect(turrets).toHaveLength(20);
     expect(turrets.every((t) => t.stats.topSpeed === 0)).toBe(true);
@@ -387,6 +389,28 @@ describe('TDM teams and bases', () => {
     }
     expect(w.drones.filter((d) => d.team === 0 && d.active).length).toBeGreaterThanOrEqual(2);
     expect(fired).toBe(true);
+  });
+
+  it('launches drones from their launcher platform', () => {
+    const w = cleanTdmWorld();
+    const base = TDM_BASES[0];
+    const stage = base.stages[1];
+    const drone = w.drones.find((d) => d.team === 0 && d.stage === 1)!;
+    const pad = w.structures
+      .filter((s) => s.kind === 'dronePad')
+      .sort((a, b) => Math.hypot(a.x - drone.x, a.z - drone.z) - Math.hypot(b.x - drone.x, b.z - drone.z))[0];
+    expect(Math.hypot(drone.x - pad.x, drone.z - pad.z)).toBeLessThan(0.75);
+    expect(drone.y).toBeLessThan(2);
+    const state = w.captures.find((c) => c.baseTeam === 0)!;
+    state.stage = 1;
+    const attacker = createEnemyTank(100, 'slow', stage.x, stage.z, 0, 1);
+    attacker.spawnTick = w.tick - 300;
+    w.tanks.push(attacker);
+    const startY = drone.y;
+    for (let i = 0; i < 120 && !drone.active; i++) stepWorld(w, [neutralCommand()]);
+    expect(drone.active).toBe(true);
+    for (let i = 0; i < 30; i++) stepWorld(w, [neutralCommand()]);
+    expect(drone.y).toBeGreaterThan(startY + 1);
   });
 
   it('keeps deeper-stage drones dormant until their stage opens', () => {
