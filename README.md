@@ -6,18 +6,17 @@
 
 VECTORZONE is a fast, procedural tank-combat game built with **three.js** and
 **TypeScript**. Every tank, tree, wall, explosion, and particle is generated at
-runtime from code — there are no textures, models, fonts, audio files, or
-downloads beyond the client bundle.
+runtime from code — there are no textures, models, fonts, or binary assets.
 
 - **Destructible block tanks.** Shoot a hole clean through a hull, detach
-  chunks, collapse walls, chain-explode ammo, and drive over the rubble.
-- **Two modes.** FFA survival and a three-stage TDM base assault.
+  chunks, collapse walls, chain-explode ammo, and leave persistent rubble cover.
+- **Two modes.** FFA deathmatch and a three-stage TDM base assault.
 - **Two maps.** FOREST's dense pines and BATTLEGROUND's open, hazard-heavy
   arena.
-- **A living arena.** Volcano, lava, ion storms, meteors, neutral mines,
-  caltrops, collapsing structures, and persistent debris.
-- **Information-limited combat.** Radar only shows what fires or comes within
-  30 m; AI and the player share the same visibility rules.
+- **A living arena.** Volcano, lava, neutral mines, caltrops, collapsing
+  structures, and persistent debris.
+- **Information-limited combat.** Radar contacts come from gunfire, proximity,
+  scanners, and scan pings; AI and the player share the same visibility rules.
 - **A full kill-streak ladder.** Missile strike, supertank, player-flown
   bomber, and a once-per-match top-down artillery bombard.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
@@ -27,8 +26,7 @@ downloads beyond the client bundle.
 
 **Live:** **https://sky-is-green.github.io/vectorzone/**
 
-No install. Works in current desktop browsers with WebGL2. Gamepad support is
-included.
+No install. Keyboard and mouse in a current desktop browser.
 
 ## Modes
 
@@ -63,9 +61,7 @@ FFA spawns at the arena perimeter. Hazard fields are kept clear of every spawn.
 | `4` | Artillery bombard (9-kill streak, once per match) |
 | `C` | Periscope / chase camera; bomber chase / under-belly camera |
 | Mouse wheel / `[` `]` | Zoom the minimap |
-| `X` | AI debug overlay |
 | `R` | Restart after the results screen |
-| Gamepad | Left stick drive, right stick aim, A/RT fire, X/Square deploy |
 
 ## Abilities
 
@@ -117,42 +113,30 @@ Open **http://localhost:5173**.
 
 ```
 packages/
-  sim/      Pure TypeScript simulation: world, tanks, damage, AI, modes, net protocol
-  client/   three.js renderer, HUD, input, audio-less effects, start menu
-  server/   Authoritative multiplayer room server (in progress)
+  sim/      Pure TypeScript simulation: world, tanks, damage, AI, and modes
+  client/   three.js renderer, HUD, input, effects, and start menu
 docs/       Design and learning documents
 scripts/    Verification gates: sim purity, zero assets, bundle size
 concepts/   Tank concept art (SVG)
 ```
 
-The simulation has no DOM, Node, or three.js imports. The client renders it;
-the browser host, a future Node server, and the tests all run the same code.
+The simulation has no DOM, Node, or three.js imports. The client renders it,
+and the tests execute it headlessly.
 
 ## Architecture
 
 - **Fixed timestep.** The sim advances in 60 Hz ticks from `TankCommand`s.
-  Rendering interpolates between states.
 - **Seeded and deterministic.** Every random choice comes from the sim RNG;
   `hashWorld` proves two runs with the same seed and command stream match.
-- **Command-driven.** The player, AI, and future network clients all produce
-  the same command shape. That is the seam multiplayer builds on.
+- **Command-driven.** The player and AI produce the same command shape.
 - **Procedural rendering.** Block grids become unlit vector faces and glowing
   fat lines; post-processing adds bloom, CRT scanlines, and phosphor palettes.
-- **No runtime assets.** `npm run check` rejects image, audio, font, and model
-  files; the SVG concept art is not shipped.
+- **No runtime assets.** `npm run check` rejects binary asset files; the SVG
+  concept art is not shipped.
 
 ## Multiplayer status
 
-**v1.0 is single-player.** The multiplayer foundation has started:
-
-- Multi-human FFA simulation with per-player score, streaks, respawns,
-  powerups, and artillery.
-- A versioned host-authoritative protocol and FFA `Room` with command
-  sanitisation, stale-sequence rejection, held input, and snapshot/ack data.
-
-Not yet implemented: network transport, lobby/join flow, client snapshot
-application, interpolation, prediction, and multiplayer TDM. See
-[`docs/learn/multiplayer-2026-12-01.md`](docs/learn/multiplayer-2026-12-01.md).
+**Multiplayer is not implemented yet.** v1.0 is single-player.
 
 ## Verification
 
@@ -169,11 +153,11 @@ application, interpolation, prediction, and multiplayer TDM. See
 | File | What it is |
 |---|---|
 | [`BUILD.md`](BUILD.md) | Build handbook: milestones, acceptance criteria, verification loop |
-| [`PLAN.md`](PLAN.md) | Master blueprint: rendering, blocks, damage, AI, radar, simulation, multiplayer |
-| [`docs/ENVIRONMENTS.md`](docs/ENVIRONMENTS.md) | The living arena: volcano, destructible structures, rubble, presets |
+| [`PLAN.md`](PLAN.md) | Master blueprint: rendering, blocks, damage, AI, radar, and simulation |
+| [`docs/ENVIRONMENTS.md`](docs/ENVIRONMENTS.md) | The living arena: volcano, destructible structures, and rubble |
 | [`docs/AI.md`](docs/AI.md) | Enemy AI: personalities, fairness rules, bomber and spawn directors |
 | [`docs/RADAR.md`](docs/RADAR.md) | Radar and awareness rules |
-| [`docs/NEW-ERA.md`](docs/NEW-ERA.md) | Match rules, HUD, settings, tech scorecard, PixelQR notes |
+| [`docs/NEW-ERA.md`](docs/NEW-ERA.md) | Match rules, HUD, settings, and tech scorecard |
 | [`docs/PLAYTEST.md`](docs/PLAYTEST.md) | Human feel-test protocol and closed items |
 | [`CHANGELOG.md`](CHANGELOG.md) | Release history |
 
