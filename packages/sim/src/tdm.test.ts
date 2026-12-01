@@ -336,6 +336,38 @@ describe('TDM teams and bases', () => {
     expect(w.droneShots.length).toBeGreaterThan(0);
   });
 
+  it('warms up newly online turrets before they fire', () => {
+    const w = tdmWorld();
+    stepWorld(w, [neutralCommand()]);
+    const turret = w.tanks.find((t) =>
+      t.stationary && t.team === 0 && t.dormant && t.defenseStage === 1
+    )!;
+    expect(turret).toBeTruthy();
+    const state = w.captures.find((c) => c.baseTeam === 0)!;
+    state.stage = 1;
+    w.tanks = [w.tanks[0], turret];
+    for (const id of [...w.brains.keys()]) {
+      if (!w.tanks.some((t) => t.id === id)) w.brains.delete(id);
+    }
+    const target = createEnemyTank(97, 'slow', turret.x + 20, turret.z, 0, 1);
+    target.spawnTick = w.tick - 300;
+    w.tanks.push(target);
+    stepWorld(w, [neutralCommand()]);
+    expect(turret.dormant).toBe(false);
+    expect(turret.warmupUntil).toBeGreaterThan(w.tick);
+    let fired = false;
+    for (let i = 0; i < 60 && !fired; i++) {
+      stepWorld(w, [neutralCommand()]);
+      fired = w.events.some((e) => e.kind === 'fire' && e.owner === turret.id);
+    }
+    expect(fired).toBe(false);
+    for (let i = 0; i < 180 && !fired; i++) {
+      stepWorld(w, [neutralCommand()]);
+      fired = w.events.some((e) => e.kind === 'fire' && e.owner === turret.id);
+    }
+    expect(fired).toBe(true);
+  });
+
   it('base turrets do not fire beyond 50 m', () => {
     const far = tdmWorld();
     stepWorld(far, [neutralCommand()]);

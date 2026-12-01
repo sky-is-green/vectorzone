@@ -1401,7 +1401,10 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     for (const t of w.tanks) {
       if (!t.stationary || t.defenseBaseTeam === undefined) continue;
       const cap = w.captures.find((c) => c.baseTeam === t.defenseBaseTeam);
-      t.dormant = cap ? cap.stage < (t.defenseStage ?? 0) : false;
+      if (t.dormant && (!cap || cap.stage >= (t.defenseStage ?? 0))) {
+        t.dormant = false;
+        t.warmupUntil = w.tick + 90;
+      }
     }
   }
   const playerCmd = commands[0] ?? neutralCommand();
@@ -1413,7 +1416,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
 
   for (let i = 0; i < w.tanks.length; i++) {
     const t = w.tanks[i];
-    if (!t.alive || t.dormant) continue;
+    if (!t.alive || t.dormant || (t.warmupUntil !== undefined && w.tick < t.warmupUntil)) continue;
     const brain = w.brains.get(t.id);
     const piloting = w.bomber?.playerControlled === true && w.bomber.owner === 0;
     const cmd = i === 0

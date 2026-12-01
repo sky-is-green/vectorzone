@@ -77,6 +77,8 @@ const faceMat = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.Doubl
 const edgeMat = makeLineMaterial(PHOSPHOR, 2.4); // tanks: thickest
 const teamAllyMat = makeLineMaterial(0x39ff6b, 2.4);
 const teamEnemyMat = makeLineMaterial(0xff4433, 2.4);
+const turretAllyDimMat = makeLineMaterial(0x176b34, 2.2);
+const turretEnemyDimMat = makeLineMaterial(0x7a1a16, 2.2);
 const objectEdgeMat = makeLineMaterial(PHOSPHOR, 1.4); // structures: middle
 const effectEdgeMat = makeLineMaterial(PHOSPHOR, 1.8); // aircraft
 const missileEdgeMat = makeLineMaterial(0xffaa33, 2.6, { fog: false });
@@ -417,7 +419,12 @@ scene.add(aurora);
 let meteorAcc = 0;
 
 // --- M5: enemy tanks, missiles, bomber, telegraphs, AI debug overlay --------
-const enemyBodies = new Map<number, { hull: Body; turret: Body }>();
+interface EnemyBody {
+  hull: Body;
+  turret: Body;
+  turretMats?: { active: LineMaterial; dim: LineMaterial };
+}
+const enemyBodies = new Map<number, EnemyBody>();
 const missileGroups = new Map<number, LineSegments2>();
 const droneGroups = new Map<number, LineSegments2>();
 const DRONE_GEOMETRY = new Float32Array([
@@ -1132,8 +1139,19 @@ function frame(now: number): void {
     if (t.id === 0) continue;
     let eb = enemyBodies.get(t.id);
     if (!eb) {
-      const bodyMat = world.mode === 'tdm' ? (t.team === 0 ? teamAllyMat : teamEnemyMat) : edgeMat;
-      eb = { hull: makeBody(t.hull, bodyMat), turret: makeBody(t.turret, bodyMat) };
+      if (t.stationary) {
+        const active = makeLineMaterial(t.team === 0 ? 0x39ff6b : 0xff4433, 2.4);
+        const dim = t.team === 0 ? turretAllyDimMat : turretEnemyDimMat;
+        const initial = t.dormant ? dim : active;
+        eb = {
+          hull: makeBody(t.hull, initial),
+          turret: makeBody(t.turret, initial),
+          turretMats: { active, dim },
+        };
+      } else {
+        const bodyMat = world.mode === 'tdm' ? (t.team === 0 ? teamAllyMat : teamEnemyMat) : edgeMat;
+        eb = { hull: makeBody(t.hull, bodyMat), turret: makeBody(t.turret, bodyMat) };
+      }
       eb.turret.group.position.set(t.turretPivot.x, t.turretPivot.y, t.turretPivot.z);
       eb.turret.group.rotation.order = 'YXZ';
       eb.hull.group.add(eb.turret.group);
@@ -1142,6 +1160,15 @@ function frame(now: number): void {
     }
     refreshBody(eb.hull, t.hull, `tank${t.id}-hull`);
     refreshBody(eb.turret, t.turret, `tank${t.id}-turret`);
+    if (eb.turretMats) {
+      const warming = !t.dormant && t.warmupUntil !== undefined && world.tick < t.warmupUntil;
+      const flashOn = Math.floor(world.tick / 5) % 2 === 0;
+      const mat = t.dormant || (warming && !flashOn) ? eb.turretMats.dim : eb.turretMats.active;
+      if (eb.hull.lines.material !== mat) {
+        eb.hull.lines.material = mat;
+        eb.turret.lines.material = mat;
+      }
+    }
     eb.hull.group.visible = t.alive && Math.hypot(t.x - viewX, t.z - viewZ) < tankCull;
     eb.hull.group.position.set(t.x, 0, t.z);
     eb.hull.group.rotation.y = t.heading;

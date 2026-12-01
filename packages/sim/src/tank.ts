@@ -84,6 +84,8 @@ export interface Tank {
   stationary?: boolean;
   /** Base-defense guards stay dormant until their capture stage is reached. */
   dormant?: boolean;
+  /** Warning window after waking; the guard flashes and cannot fire until then. */
+  warmupUntil?: number;
   defenseStage?: number;
   defenseBaseTeam?: number;
   /** Turret mount point in hull-local metres. */

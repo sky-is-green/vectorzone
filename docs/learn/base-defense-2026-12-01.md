@@ -23,6 +23,9 @@ Each base is a T-shaped compound at the map end.
   The mid and final stages each use the same square of four turrets at
   `(±7, ±7)` around the capture point. Base turrets fire only within **50 m**
   of themselves.
+- Offline guards render in a **darker team colour**. When their stage opens
+  they flash between the normal and dark colour for 90 ticks (1.5 s) and cannot
+  rotate or fire during that warning window.
 - Turrets now have a wide 5×3×5 emplacement and a 5×2×9 gun with a long forward
   barrel.
 - Each stem entrance has an energy **gate** spanning `±12` m between two
@@ -77,7 +80,7 @@ Each base is a T-shaped compound at the map end.
 - Browser: T base with 44 large 3.6 m walls, 20 turrets, 12 drones, 46 pines,
   115–170 draw calls, zero console errors. Head-on impact stops cleanly; a
   glancing approach slides along the wall.
-- Full gate: 270 tests; 172.6 KB gzipped.
+- Full gate: 271 tests; 172.8 KB gzipped.
 - Live deployment `8307405` served `index-ZYH5nB-6.js`: two stem gates with
   300-shell budgets and proper defender pass-through, no drone pads, and no
   random interior structures. Zero console errors.
