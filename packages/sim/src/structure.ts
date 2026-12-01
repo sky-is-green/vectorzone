@@ -7,7 +7,7 @@ import { getCell, parseLayout, setCell, type BlockGrid } from './grid';
 import { SOLID_PLACEMENTS, solidGrid, type SolidKind } from './arena';
 import type { V3 } from './raycast';
 
-export type StructureKind = 'wall' | 'wallZ' | 'bunker' | 'tower' | 'depot' | 'rocks' | 'scan' | 'beacon' | 'pylon' | SolidKind;
+export type StructureKind = 'wall' | 'wallZ' | 'wallLong' | 'wallZLong' | 'bunker' | 'tower' | 'depot' | 'rocks' | 'scan' | 'beacon' | 'pylon' | SolidKind;
 
 export interface Structure {
   id: number;
@@ -31,6 +31,18 @@ const WALL_Z: string[][] = [
   ['H', 'H', 'H', 'H', 'H', 'H', 'H', 'H', 'H', 'H'],
   ['H', 'H', 'H', 'H', 'H', 'H', 'H', 'H', 'H', 'H'],
   ['H', 'H', 'H', 'H', 'H', 'H', 'H', 'H', 'H', 'H'],
+];
+
+const WALL_LONG: string[][] = [
+  ['HHHHHHHHHHHHHHHHHHHH'],
+  ['HHHHHHHHHHHHHHHHHHHH'],
+  ['HHHHHHHHHHHHHHHHHHHH'],
+];
+
+const WALL_Z_LONG: string[][] = [
+  Array(20).fill('H'),
+  Array(20).fill('H'),
+  Array(20).fill('H'),
 ];
 
 const BUNKER: string[][] = [
@@ -95,6 +107,8 @@ export function structureGrid(kind: StructureKind): BlockGrid {
   switch (kind) {
     case 'wall': return parseLayout(WALL);
     case 'wallZ': return parseLayout(WALL_Z);
+    case 'wallLong': return parseLayout(WALL_LONG);
+    case 'wallZLong': return parseLayout(WALL_Z_LONG);
     case 'bunker': return parseLayout(BUNKER);
     case 'tower': return parseLayout(TOWER);
     case 'depot': return parseLayout(DEPOT);

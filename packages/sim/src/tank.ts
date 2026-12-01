@@ -77,6 +77,10 @@ export interface Tank {
   systems?: TankEffectiveness;
   /** True for static base defenses (turrets) that are not director team members. */
   stationary?: boolean;
+  /** Base-defense guards stay dormant until their capture stage is reached. */
+  dormant?: boolean;
+  defenseStage?: number;
+  defenseBaseTeam?: number;
   /** Turret mount point in hull-local metres. */
   turretPivot: { x: number; y: number; z: number };
   alive: boolean;

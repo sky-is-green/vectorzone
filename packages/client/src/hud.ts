@@ -40,7 +40,7 @@ export interface HudState {
   teamScores: [number, number];
   allies: { id: number; x: number; z: number; heading: number; turretYaw: number; super: boolean }[];
   bases: { team: number; x: number; z: number; radius: number }[];
-  captures: { baseTeam: number; progress: number; attackers: number; defenders: number }[];
+  captures: { baseTeam: number; stage: number; progress: number; attackers: number; defenders: number }[];
   repairing: boolean;
   cooldownFrac: number;
   secondsLeft: number;
@@ -343,7 +343,7 @@ export function createHud(): {
           ? contested ? 'BASE CONTESTED' : 'BASE UNDER ATTACK'
           : contested ? 'ENEMY BASE CONTESTED' : 'ENEMY BASE';
         ctx.fillStyle = color;
-        ctx.fillText(`${label} ${Math.round(cap.progress * 100)}%`, w / 2, capY);
+        ctx.fillText(`${label} · STAGE ${Math.min(cap.stage + 1, 3)}/3 · ${Math.round(cap.progress * 100)}%`, w / 2, capY);
         ctx.fillStyle = color + '33';
         ctx.fillRect(w / 2 - 120, capY + 5, 240, 5);
         ctx.fillStyle = color;

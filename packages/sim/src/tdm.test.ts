@@ -157,14 +157,17 @@ describe('TDM teams and bases', () => {
     expect(w.teamScores).toEqual([7, 4]);
   });
 
-  it('adds destructible walls and four stationary base turrets', () => {
+  it('adds destructible walls and staged base turrets', () => {
     const w = tdmWorld();
-    expect(w.structures.some((s) => s.kind === 'wall')).toBe(true);
-    expect(w.structures.some((s) => s.kind === 'wallZ')).toBe(true);
+    expect(w.structures.some((s) => s.kind === 'wallLong' || s.kind === 'wallZLong')).toBe(true);
     const turrets = w.tanks.filter((t) => t.stationary);
-    expect(turrets).toHaveLength(4);
+    expect(turrets).toHaveLength(20);
     expect(turrets.every((t) => t.stats.topSpeed === 0)).toBe(true);
-    expect(turrets.map((t) => t.team).sort()).toEqual([0, 0, 1, 1]);
+    expect(turrets.filter((t) => t.team === 0)).toHaveLength(10);
+    expect(turrets.filter((t) => t.team === 1)).toHaveLength(10);
+    expect(turrets.filter((t) => t.dormant).length).toBeGreaterThan(0);
+    expect(w.drones.filter((d) => d.team === 0)).toHaveLength(6);
+    expect(w.drones.filter((d) => d.team === 1)).toHaveLength(6);
   });
 
   it('repairs damaged blocks on the friendly repair pad', () => {
@@ -223,13 +226,15 @@ describe('TDM teams and bases', () => {
     expect(after).toBeLessThan(before);
   });
 
-  it('captures the enemy base when progress completes', () => {
+  it('captures the enemy base when the final stage completes', () => {
     const w = cleanTdmWorld();
     const base = TDM_BASES[0];
-    const a = createEnemyTank(97, 'slow', base.x, base.z, 0, 1);
+    const final = base.stages[base.stages.length - 1];
+    const a = createEnemyTank(97, 'slow', final.x, final.z, 0, 1);
     a.spawnTick = w.tick - 300;
     w.tanks.push(a);
     const state = w.captures.find((c) => c.baseTeam === 0)!;
+    state.stage = base.stages.length - 1;
     state.progress = 0.9999;
     stepWorld(w, [neutralCommand()]);
     expect(w.phase).toBe('over');
@@ -240,7 +245,7 @@ describe('TDM teams and bases', () => {
   it('base turrets shoot enemies in range', () => {
     const w = tdmWorld();
     stepWorld(w, [neutralCommand()]);
-    const turret = w.tanks.find((t) => t.stationary && t.team === 0)!;
+    const turret = w.tanks.find((t) => t.stationary && t.team === 0 && !t.dormant)!;
     w.tanks = w.tanks.filter((t) => t.id === 0 || t.stationary);
     for (const id of [...w.brains.keys()]) {
       if (!w.tanks.some((t) => t.id === id)) w.brains.delete(id);
@@ -254,5 +259,41 @@ describe('TDM teams and bases', () => {
       fired = w.events.some((e) => e.kind === 'fire' && e.owner === turret.id);
     }
     expect(fired).toBe(true);
+  });
+
+  it('launches stage drones when attackers reach their point', () => {
+    const w = cleanTdmWorld();
+    const base = TDM_BASES[0];
+    const stage = base.stages[1];
+    const state = w.captures.find((c) => c.baseTeam === 0)!;
+    state.stage = 1;
+    const a = createEnemyTank(99, 'slow', stage.x, stage.z, 0, 1);
+    a.spawnTick = w.tick - 300;
+    w.tanks.push(a);
+    let launched = false;
+    let fired = false;
+    for (let i = 0; i < 240 && !launched; i++) {
+      stepWorld(w, [neutralCommand()]);
+      launched = w.drones.some((d) => d.team === 0 && d.active);
+      fired ||= w.droneShots.length > 0;
+    }
+    expect(launched).toBe(true);
+    for (let i = 0; i < 120 && !fired; i++) {
+      stepWorld(w, [neutralCommand()]);
+      fired = w.droneShots.length > 0;
+    }
+    expect(w.drones.filter((d) => d.team === 0 && d.active).length).toBeGreaterThanOrEqual(2);
+    expect(fired).toBe(true);
+  });
+
+  it('keeps deeper-stage drones dormant until their stage opens', () => {
+    const w = cleanTdmWorld();
+    const base = TDM_BASES[0];
+    const stage = base.stages[2];
+    const a = createEnemyTank(100, 'slow', stage.x, stage.z, 0, 1);
+    a.spawnTick = w.tick - 300;
+    w.tanks.push(a);
+    for (let i = 0; i < 120; i++) stepWorld(w, [neutralCommand()]);
+    expect(w.drones.some((d) => d.stage === 2 && d.active)).toBe(false);
   });
 });

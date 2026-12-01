@@ -41,7 +41,7 @@ export interface Blast {
   pos: V3;
   radius: number;
   damage: number;
-  source: 'ammo' | 'missile' | 'bomb' | 'volcano' | 'meteor' | 'selfDestruct' | 'mine' | 'caltrops';
+  source: 'ammo' | 'missile' | 'bomb' | 'volcano' | 'meteor' | 'selfDestruct' | 'mine' | 'caltrops' | 'drone';
   by?: number | null;
 }
 
@@ -80,4 +80,7 @@ export type SimEvent =
   | { kind: 'powerupEarned'; powerup: 'missile' | 'supertank' | 'bomber'; streak: number }
   | { kind: 'powerupUsed'; powerup: 'missile' | 'supertank' | 'bomber' }
   | { kind: 'baseCaptured'; team: number; baseTeam: number }
+  | { kind: 'baseStageCaptured'; team: number; baseTeam: number; stage: number; stages: number }
+  | { kind: 'droneLaunched'; id: number; team: number; pos: V3 }
+  | { kind: 'droneKilled'; id: number; team: number; by: number | null; pos: V3 }
   | { kind: 'rubbleChanged' };

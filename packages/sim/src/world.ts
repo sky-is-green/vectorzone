@@ -14,7 +14,7 @@ import {
   type Tank,
   type TankCommand,
 } from './tank';
-import { anchorCells, detachDisconnected, makeStructure, type Structure } from './structure';
+import { anchorCells, detachDisconnected, makeStructure, type Structure, type StructureKind } from './structure';
 import { raycastGrid, type V3 } from './raycast';
 import {
   CHUNK_SETTLE_TICKS,
@@ -96,11 +96,13 @@ export interface Chunk {
 
 export interface BaseZone {
   team: number;
-  /** Capture circle centre. */
+  /** Front-stage capture circle, kept for HUD/base compatibility. */
   x: number;
   z: number;
   radius: number;
-  /** Spawn pad, deliberately outside the capture circle. */
+  /** Front to final capture stages, attacked in order. */
+  stages: CaptureStage[];
+  /** Spawn pad, behind the final stage and outside every capture circle. */
   spawnX: number;
   spawnZ: number;
   repairX: number;
@@ -108,22 +110,70 @@ export interface BaseZone {
   repairRadius: number;
 }
 
+export interface CaptureStage {
+  x: number;
+  z: number;
+  radius: number;
+  turrets: number;
+  drones: number;
+}
+
 export interface CaptureState {
   baseTeam: number;
-  /** Enemy capture progress, 0..1. */
+  /** Index of the next stage that must be captured. */
+  stage: number;
+  /** Enemy capture progress for the current stage, 0..1. */
   progress: number;
   attackers: number;
   defenders: number;
 }
 
+export interface Drone {
+  id: number;
+  team: number;
+  baseTeam: number;
+  stage: number;
+  x: number;
+  y: number;
+  z: number;
+  dirX: number;
+  dirZ: number;
+  hp: number;
+  alive: boolean;
+  active: boolean;
+  cooldown: number;
+  angle: number;
+  orbitDir: number;
+  targetId: number | null;
+}
+
+export interface DroneShot {
+  id: number;
+  droneId: number;
+  team: number;
+  pos: V3;
+  dir: V3;
+  speed: number;
+  life: number;
+}
+
+const WEST_STAGES: CaptureStage[] = [
+  { x: -140, z: 0, radius: 8, turrets: 2, drones: 0 },
+  { x: -160, z: 0, radius: 9, turrets: 4, drones: 2 },
+  { x: -180, z: 0, radius: 9, turrets: 4, drones: 4 },
+];
+const EAST_STAGES: CaptureStage[] = WEST_STAGES.map((s) => ({ ...s, x: -s.x }));
+
 export const TDM_BASES: BaseZone[] = [
   {
-    team: 0, x: -160, z: 0, radius: 10,
-    spawnX: -187, spawnZ: 0, repairX: -181, repairZ: 0, repairRadius: 4.5,
+    team: 0, x: WEST_STAGES[0].x, z: 0, radius: WEST_STAGES[0].radius,
+    stages: WEST_STAGES,
+    spawnX: -195, spawnZ: 0, repairX: -190, repairZ: 0, repairRadius: 3.5,
   },
   {
-    team: 1, x: 160, z: 0, radius: 10,
-    spawnX: 187, spawnZ: 0, repairX: 181, repairZ: 0, repairRadius: 4.5,
+    team: 1, x: EAST_STAGES[0].x, z: 0, radius: EAST_STAGES[0].radius,
+    stages: EAST_STAGES,
+    spawnX: 195, spawnZ: 0, repairX: 190, repairZ: 0, repairRadius: 3.5,
   },
 ];
 
@@ -153,6 +203,8 @@ export interface World {
   defenseShots: DefenseShot[];
   mines: Mine[];
   caltrops: CaltropField[];
+  drones: Drone[];
+  droneShots: DroneShot[];
   abilities: Map<number, AbilityRuntime>;
   bomber: Bomber | null;
   bomberAim: { x: number; z: number } | null;
@@ -190,28 +242,145 @@ export const TICK_DT = 1 / TICK_RATE;
 export const CAPTURE_SECONDS = 30;
 export const REPAIR_BLOCKS = 4;
 
+function structureBlocked(w: World, x: number, z: number, margin = 3): boolean {
+  for (const s of w.structures) {
+    if (!s.grid.cells.some((c) => c)) continue;
+    const hx = (s.grid.size.x * BLOCK_SIZE) / 2 + margin;
+    const hz = (s.grid.size.z * BLOCK_SIZE) / 2 + margin;
+    if (Math.abs(x - s.x) < hx && Math.abs(z - s.z) < hz) return true;
+  }
+  return false;
+}
+
 function setupTdmBases(w: World): void {
+  const kinds: StructureKind[] = ['bunker', 'tower', 'wall', 'wallZ', 'wallLong', 'wallZLong'];
   for (const base of w.bases) {
-    const side = base.team === 0 ? -1 : 1; // outward from the map centre
-    const outerX = base.x + side * 14;
-    const frontDir = -side;
-    // Back wall with a 6 m spawn gap at z = 0.
-    for (const z of [-10.5, -7.5, -4.5, 4.5, 7.5, 10.5]) {
-      w.structures.push(makeStructure(w.nextId++, 'wallZ', outerX, z));
+    const side = base.team === 0 ? -1 : 1;
+    const stages = base.stages;
+    const front = stages[0];
+    const final = stages[stages.length - 1];
+    const backX = final.x - side * 6;
+    const frontX = front.x - side * 10;
+    const dir = -side;
+    const lo = Math.min(backX, frontX);
+    const hi = Math.max(backX, frontX);
+    const sideZ = 22;
+
+    // Back wall with a 6 m spawn gap.
+    for (const z of [-18, -12, -6, 6, 12, 18]) {
+      w.structures.push(makeStructure(w.nextId++, 'wallZLong', backX, z));
     }
-    // Side walls run toward the open front.
-    for (let i = 0; i < 7; i++) {
-      const x = outerX + frontDir * (1.5 + i * 3);
-      for (const z of [-13, 13]) {
-        w.structures.push(makeStructure(w.nextId++, 'wall', x, z));
+    // Long side walls, open at the inner/front edge.
+    for (let i = 0; i < 9; i++) {
+      const x = backX + dir * (3 + i * 6);
+      for (const z of [-sideZ, sideZ]) {
+        w.structures.push(makeStructure(w.nextId++, 'wallLong', x, z));
       }
     }
-    // Two stationary defensive turrets, just inside the front corners.
-    for (const z of [-9, 9]) {
-      const id = w.nextId++;
-      const turret = createBaseTurret(id, base.team, base.x - side * 10, z, frontDir * Math.PI / 2);
-      w.tanks.push(turret);
-      w.brains.set(id, createBrain('turret'));
+
+    // Staged guards: 2 / 4 / 4 turrets. Later stages stay dormant until the
+    // previous stage is captured.
+    for (let si = 0; si < stages.length; si++) {
+      const stage = stages[si];
+      for (let n = 0; n < stage.turrets; n++) {
+        let placed = false;
+        for (let attempt = 0; attempt < 50 && !placed; attempt++) {
+          const a = w.rng.next() * Math.PI * 2;
+          const r = stage.radius + 4 + w.rng.next() * 4;
+          const x = Math.max(lo + 2, Math.min(hi - 2, stage.x + Math.sin(a) * r));
+          const z = Math.max(-sideZ + 3, Math.min(sideZ - 3, stage.z + Math.cos(a) * r));
+          if (stages.some((s) => Math.hypot(x - s.x, z - s.z) < s.radius + 2)) continue;
+          if (Math.hypot(x - base.spawnX, z - base.spawnZ) < 5) continue;
+          if (Math.hypot(x - base.repairX, z - base.repairZ) < 5) continue;
+          if (structureBlocked(w, x, z, 3)) continue;
+          if (w.tanks.some((t) => t.stationary && Math.hypot(t.x - x, t.z - z) < 4)) continue;
+          const id = w.nextId++;
+          const turret = createBaseTurret(id, base.team, x, z, dir * Math.PI / 2);
+          turret.defenseStage = si;
+          turret.defenseBaseTeam = base.team;
+          turret.dormant = si > 0;
+          w.tanks.push(turret);
+          w.brains.set(id, createBrain('turret'));
+          placed = true;
+        }
+        if (!placed) {
+          // Guaranteed side fallback so every stage has its quota.
+          const z = stage.z + (n % 2 === 0 ? -1 : 1) * (stage.radius + 5);
+          const x = Math.max(lo + 2, Math.min(hi - 2, stage.x));
+          const id = w.nextId++;
+          const turret = createBaseTurret(id, base.team, x, z, dir * Math.PI / 2);
+          turret.defenseStage = si;
+          turret.defenseBaseTeam = base.team;
+          turret.dormant = si > 0;
+          w.tanks.push(turret);
+          w.brains.set(id, createBrain('turret'));
+        }
+      }
+    }
+
+    // Tight interior: small buildings scattered outside the stage circles,
+    // the central spawn corridor, and the guards.
+    for (let n = 0; n < 10; n++) {
+      for (let attempt = 0; attempt < 50; attempt++) {
+        const x = lo + 6 + w.rng.next() * (hi - lo - 12);
+        const z = (w.rng.next() * 2 - 1) * 16;
+        if (Math.abs(z) < 5) continue;
+        if (stages.some((s) => Math.hypot(x - s.x, z - s.z) < s.radius + 4)) continue;
+        if (Math.hypot(x - base.spawnX, z - base.spawnZ) < 7) continue;
+        if (Math.hypot(x - base.repairX, z - base.repairZ) < 7) continue;
+        if (structureBlocked(w, x, z, 4)) continue;
+        if (w.tanks.some((t) => t.stationary && Math.hypot(t.x - x, t.z - z) < 5)) continue;
+        const kind = kinds[Math.floor(w.rng.next() * kinds.length)];
+        w.structures.push(makeStructure(w.nextId++, kind, x, z));
+        break;
+      }
+    }
+
+    // Drones for stages 1/2. They stay dormant and hidden until attackers reach
+    // their stage, then launch.
+    for (let si = 0; si < stages.length; si++) {
+      const stage = stages[si];
+      for (let n = 0; n < stage.drones; n++) {
+        const a = w.rng.next() * Math.PI * 2;
+        w.drones.push({
+          id: w.nextId++,
+          team: base.team,
+          baseTeam: base.team,
+          stage: si,
+          x: stage.x + Math.sin(a) * 6,
+          y: 8,
+          z: stage.z + Math.cos(a) * 6,
+          dirX: Math.sin(a),
+          dirZ: Math.cos(a),
+          hp: 3,
+          alive: true,
+          active: false,
+          cooldown: 0,
+          angle: a,
+          orbitDir: w.rng.next() < 0.5 ? -1 : 1,
+          targetId: null,
+        });
+      }
+    }
+  }
+}
+
+function addDenseForest(w: World): void {
+  const bases = w.bases;
+  for (let n = 0; n < 40; n++) {
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const x = (w.rng.next() * 2 - 1) * 185;
+      const z = (w.rng.next() * 2 - 1) * 185;
+      if (Math.abs(x) < 18 && Math.abs(z) < 18) continue;
+      if (bases.some((b) => {
+        const lo = Math.min(b.spawnX, b.stages[b.stages.length - 1].x) - 8;
+        const hi = Math.max(b.spawnX, b.stages[0].x) + 8;
+        return x > lo && x < hi && Math.abs(z) < 30;
+      })) continue;
+      if (w.tanks.some((t) => t.alive && Math.hypot(t.x - x, t.z - z) < 12)) continue;
+      if (structureBlocked(w, x, z, 3)) continue;
+      w.structures.push(makeStructure(w.nextId++, 'pine', x, z));
+      break;
     }
   }
 }
@@ -221,6 +390,7 @@ export function createWorld(
   map: MapId = 'classic',
   playerAbility: AbilityId = 'mines',
   mode: 'ffa' | 'tdm' = 'ffa',
+  options: { denseForest?: boolean } = {},
 ): World {
   const def = MAPS[map];
   const bases = mode === 'tdm' ? TDM_BASES.map((b) => ({ ...b })) : [];
@@ -256,6 +426,8 @@ export function createWorld(
     defenseShots: [],
     mines: [],
     caltrops: [],
+    drones: [],
+    droneShots: [],
     abilities: new Map([[0, createAbilityRuntime(playerAbility)]]),
     bomber: null,
     bomberAim: null,
@@ -273,7 +445,7 @@ export function createWorld(
     teamScores: [0, 0],
     playerStreak: 0,
     powerups: emptyPowerups(),
-    captures: bases.map((b) => ({ baseTeam: b.team, progress: 0, attackers: 0, defenders: 0 })),
+    captures: bases.map((b) => ({ baseTeam: b.team, stage: 0, progress: 0, attackers: 0, defenders: 0 })),
     matchWinner: null,
     phase: 'play',
     nextSpawnTick: mode === 'tdm' ? 1 : 120,
@@ -288,6 +460,7 @@ export function createWorld(
     lastHitSource: new Map(),
   };
   if (mode === 'tdm') setupTdmBases(w);
+  if (options.denseForest && map === 'classic') addDenseForest(w);
   return w;
 }
 
@@ -882,17 +1055,18 @@ function stepTdmObjectives(w: World): void {
     }
   }
   for (const base of w.bases) {
+    const state = w.captures.find((c) => c.baseTeam === base.team);
+    if (!state || state.stage >= base.stages.length) continue;
+    const stage = base.stages[state.stage];
     let attackers = 0;
     let defenders = 0;
     for (const t of w.tanks) {
       if (!t.alive) continue;
       if (t.id === 0 && w.bomber?.playerControlled) continue;
-      if (Math.hypot(t.x - base.x, t.z - base.z) > base.radius) continue;
+      if (Math.hypot(t.x - stage.x, t.z - stage.z) > stage.radius) continue;
       if (t.team === base.team) defenders++;
       else attackers++;
     }
-    const state = w.captures.find((c) => c.baseTeam === base.team);
-    if (!state) continue;
     state.attackers = attackers;
     state.defenders = defenders;
     if (attackers > 0 && defenders === 0) {
@@ -904,13 +1078,151 @@ function stepTdmObjectives(w: World): void {
     if (state.progress >= 1) {
       const winner = attackers > 0 ? (base.team === 0 ? 1 : 0) : null;
       if (winner !== null) {
-        w.matchWinner = winner;
-        w.phase = 'over';
-        w.events.push({ kind: 'baseCaptured', team: winner, baseTeam: base.team });
+        state.stage += 1;
+        state.progress = 0;
+        w.events.push({
+          kind: 'baseStageCaptured',
+          team: winner,
+          baseTeam: base.team,
+          stage: state.stage,
+          stages: base.stages.length,
+        });
+        if (state.stage >= base.stages.length) {
+          w.matchWinner = winner;
+          w.phase = 'over';
+          w.events.push({ kind: 'baseCaptured', team: winner, baseTeam: base.team });
+        }
+      } else {
+        state.progress = 0;
       }
-      state.progress = 0;
     }
   }
+}
+
+function stepDrones(w: World, damaged: Damaged): void {
+  // Drone projectiles.
+  const shots: DroneShot[] = [];
+  for (const shot of w.droneShots) {
+    shot.life -= 1;
+    shot.pos[0] += shot.dir[0] * shot.speed / 60;
+    shot.pos[1] += shot.dir[1] * shot.speed / 60;
+    shot.pos[2] += shot.dir[2] * shot.speed / 60;
+    if (shot.life <= 0) continue;
+    let hit = false;
+    for (const t of w.tanks) {
+      if (!t.alive || t.team === shot.team) continue;
+      if (t.id === 0 && w.bomber?.playerControlled) continue;
+      if (Math.hypot(t.x - shot.pos[0], 1 - shot.pos[1], t.z - shot.pos[2]) > 1.8) continue;
+      const ctx: GridCtx = { g: t.hull, tank: t, part: 'hull' };
+      const cells: V3[] = [];
+      for (let z = 0; z < t.hull.size.z; z++)
+        for (let y = 0; y < t.hull.size.y; y++)
+          for (let x = 0; x < t.hull.size.x; x++)
+            if (getCell(t.hull, x, y, z)) cells.push([x, y, z]);
+      if (cells.length) {
+        const c = cells[Math.floor(w.rng.next() * cells.length)];
+        damageCell(w, ctx, c, 2, damaged, null, 'drone');
+      }
+      w.events.push({ kind: 'explosion', pos: [...shot.pos], radius: 0.5, damage: 0, source: 'airburst' });
+      hit = true;
+      break;
+    }
+    if (!hit) shots.push(shot);
+  }
+  w.droneShots = shots;
+
+  // Shells shoot drones down.
+  for (const d of w.drones) {
+    if (!d.alive) continue;
+    for (const sh of w.shells) {
+      if (!sh.alive) continue;
+      if (Math.hypot(sh.pos[0] - d.x, sh.pos[1] - d.y, sh.pos[2] - d.z) > 2.4) continue;
+      sh.alive = false;
+      d.hp -= 1;
+      if (d.hp <= 0) {
+        d.alive = false;
+        const killer = w.tanks.find((t) => t.id === sh.owner);
+        if (killer && killer.team !== d.team) w.teamScores[killer.team] += 1;
+        if (sh.owner === 0 && d.team !== 0) {
+          w.playerStreak += 1;
+          grantPowerup(w, 'missile');
+          grantPowerup(w, 'supertank');
+          grantPowerup(w, 'bomber');
+        }
+        w.events.push({ kind: 'droneKilled', id: d.id, team: d.team, by: sh.owner, pos: [d.x, d.y, d.z] });
+        w.events.push({ kind: 'explosion', pos: [d.x, d.y, d.z], radius: 2, damage: 0, source: 'airburst' });
+      }
+      break;
+    }
+  }
+
+  for (const d of w.drones) {
+    if (!d.alive) continue;
+    const base = w.bases.find((b) => b.team === d.baseTeam);
+    const cap = w.captures.find((c) => c.baseTeam === d.baseTeam);
+    if (!base || !cap) continue;
+    if (!d.active) {
+      if (cap.stage < d.stage) continue;
+      const stage = base.stages[d.stage];
+      if (!stage) continue;
+      const enemyAtPoint = w.tanks.some(
+        (t) => t.alive && t.team !== d.baseTeam &&
+          !(t.id === 0 && w.bomber?.playerControlled) &&
+          Math.hypot(t.x - stage.x, t.z - stage.z) <= stage.radius + 6,
+      );
+      if (!enemyAtPoint) continue;
+      d.active = true;
+      d.cooldown = w.tick + 30;
+      w.events.push({ kind: 'droneLaunched', id: d.id, team: d.team, pos: [d.x, d.y, d.z] });
+    }
+
+    let target: Tank | null = null;
+    let best = 90;
+    for (const t of w.tanks) {
+      if (!t.alive || t.team === d.baseTeam) continue;
+      if (t.id === 0 && w.bomber?.playerControlled) continue;
+      const dist = Math.hypot(t.x - d.x, t.z - d.z);
+      if (dist < best) {
+        best = dist;
+        target = t;
+      }
+    }
+    d.targetId = target?.id ?? null;
+    d.angle += d.orbitDir * 0.45 / 60;
+    const stage = base.stages[Math.min(d.stage, base.stages.length - 1)];
+    const orbitCenter = target ?? stage;
+    const orbitR = target ? 26 : 16;
+    const wantX = orbitCenter.x + Math.sin(d.angle) * orbitR;
+    const wantZ = orbitCenter.z + Math.cos(d.angle) * orbitR;
+    const dx = wantX - d.x;
+    const dz = wantZ - d.z;
+    const len = Math.hypot(dx, dz);
+    const move = Math.min(len, 14 / 60);
+    if (len > 1e-6) {
+      d.dirX = dx / len;
+      d.dirZ = dz / len;
+      d.x += d.dirX * move;
+      d.z += d.dirZ * move;
+    }
+    d.x = Math.max(-190, Math.min(190, d.x));
+    d.z = Math.max(-190, Math.min(190, d.z));
+    d.y += ((target ? 9 : 8) - d.y) * 0.05;
+
+    if (target && w.tick >= d.cooldown && best < 85) {
+      const l = Math.hypot(target.x - d.x, 1.2 - d.y, target.z - d.z) || 1;
+      w.droneShots.push({
+        id: w.nextId++,
+        droneId: d.id,
+        team: d.team,
+        pos: [d.x, d.y, d.z],
+        dir: [(target.x - d.x) / l, (1.2 - d.y) / l, (target.z - d.z) / l],
+        speed: 60,
+        life: 90,
+      });
+      d.cooldown = w.tick + 90 + Math.floor(w.rng.next() * 60);
+    }
+  }
+  w.drones = w.drones.filter((d) => d.alive);
 }
 
 // --- the tick ---------------------------------------------------------------
@@ -950,6 +1262,13 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     w.respawnTick = 0;
   }
 
+  if (w.mode === 'tdm') {
+    for (const t of w.tanks) {
+      if (!t.stationary || t.defenseBaseTeam === undefined) continue;
+      const cap = w.captures.find((c) => c.baseTeam === t.defenseBaseTeam);
+      t.dormant = cap ? cap.stage < (t.defenseStage ?? 0) : false;
+    }
+  }
   const playerCmd = commands[0] ?? neutralCommand();
   const pilotingBomber = w.bomber?.playerControlled === true && w.bomber.owner === 0;
   if (!pilotingBomber && playerCmd.powerup && w.tanks[0].alive) {
@@ -959,7 +1278,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
 
   for (let i = 0; i < w.tanks.length; i++) {
     const t = w.tanks[i];
-    if (!t.alive) continue;
+    if (!t.alive || t.dormant) continue;
     const brain = w.brains.get(t.id);
     const piloting = w.bomber?.playerControlled === true && w.bomber.owner === 0;
     const cmd = i === 0
@@ -1093,6 +1412,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     w.lavaPools = w.lavaPools.filter((p) => w.tick < p.untilTick);
   }
   stepCaltrops(w, damaged);
+  stepDrones(w, damaged);
   stepIntegrity(w, damaged);
   stepSelfDestruct(w, damaged);
   stepChunks(w);
@@ -1122,7 +1442,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
 
 /** Stable hash of world state — the determinism gate compares these. */
 export function hashWorld(w: World): string {
-  const parts: string[] = [`${w.seed}|${w.mode}|${w.tick}|${w.rng.state()}|${w.score}|${w.lives}|${w.teamScores[0]}:${w.teamScores[1]}|${w.playerStreak}|${w.powerups.missile ? 1 : 0}${w.powerups.supertank ? 1 : 0}${w.powerups.bomber ? 1 : 0}|${w.matchWinner ?? -1}|${w.captures.map((c) => `${c.baseTeam}:${c.progress.toFixed(4)}`).join(',')}|${w.phase}`];
+  const parts: string[] = [`${w.seed}|${w.mode}|${w.tick}|${w.rng.state()}|${w.score}|${w.lives}|${w.teamScores[0]}:${w.teamScores[1]}|${w.playerStreak}|${w.powerups.missile ? 1 : 0}${w.powerups.supertank ? 1 : 0}${w.powerups.bomber ? 1 : 0}|${w.matchWinner ?? -1}|${w.captures.map((c) => `${c.baseTeam}:${c.stage}:${c.progress.toFixed(4)}`).join(',')}|${w.drones.filter((d) => d.active && d.alive).length}|${w.droneShots.length}|${w.phase}`];
   for (const t of w.tanks) {
     parts.push(
       [t.id, t.team, t.x, t.z, t.heading, t.speed, t.turretYaw, t.gunPitch, t.hull.rev, t.turret.rev, t.alive ? 1 : 0, t.selfDestructTick ?? -1]

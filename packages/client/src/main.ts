@@ -86,7 +86,9 @@ const scanEdgeMat = makeLineMaterial(0x35e0ff, 1.8);
 
 // --- sim + tank visuals ----------------------------------------------------
 const settings = loadSettings();
-const world = createWorld(0xb477e2, settings.map, settings.ability, settings.mode);
+const world = createWorld(0xb477e2, settings.map, settings.ability, settings.mode, {
+  denseForest: settings.map === 'classic',
+});
 let tank = world.tanks[0];
 let spectatedId: number | null = null;
 let lastKillerId: number | null = null;
@@ -211,18 +213,21 @@ const repairAllyMat = makeLineMaterial(0x39ff6b, 1.6, { transparent: true, opaci
 const repairEnemyMat = makeLineMaterial(0xff4433, 1.6, { transparent: true, opacity: 0.3, fog: false });
 for (const b of world.bases) {
   const pos: number[] = [];
-  const r = b.radius;
-  for (let i = 0; i < 48; i++) {
-    const a = (i / 48) * Math.PI * 2;
-    const c = ((i + 1) / 48) * Math.PI * 2;
-    pos.push(
-      b.x + Math.sin(a) * r, 0.08, b.z + Math.cos(a) * r,
-      b.x + Math.sin(c) * r, 0.08, b.z + Math.cos(c) * r,
-    );
+  for (const stage of b.stages) {
+    const r = stage.radius;
+    for (let i = 0; i < 48; i++) {
+      const a = (i / 48) * Math.PI * 2;
+      const c = ((i + 1) / 48) * Math.PI * 2;
+      pos.push(
+        stage.x + Math.sin(a) * r, 0.08, stage.z + Math.cos(a) * r,
+        stage.x + Math.sin(c) * r, 0.08, stage.z + Math.cos(c) * r,
+      );
+    }
   }
-  pos.push(b.x, 0.08, b.z, b.x, 12, b.z);
-  pos.push(b.x - 1, 12, b.z, b.x + 1, 12, b.z);
-  pos.push(b.x, 12, b.z - 1, b.x, 12, b.z + 1);
+  const final = b.stages[b.stages.length - 1];
+  pos.push(final.x, 0.08, final.z, final.x, 12, final.z);
+  pos.push(final.x - 1, 12, final.z, final.x + 1, 12, final.z);
+  pos.push(final.x, 12, final.z - 1, final.x, 12, final.z + 1);
   scene.add(makeFatLinesFromPositions(new Float32Array(pos), b.team === 0 ? baseAllyMat : baseEnemyMat));
 
   const repair: number[] = [];
@@ -254,6 +259,14 @@ let meteorAcc = 0;
 // --- M5: enemy tanks, missiles, bomber, telegraphs, AI debug overlay --------
 const enemyBodies = new Map<number, { hull: Body; turret: Body }>();
 const missileGroups = new Map<number, LineSegments2>();
+const droneGroups = new Map<number, LineSegments2>();
+const DRONE_GEOMETRY = new Float32Array([
+  -1.4, 0, 0, 1.4, 0, 0,
+  0, 0, -1.4, 0, 0, 1.4,
+  -1.4, 0, 0.8, 0, 0.5, 1.4,
+  1.4, 0, 0.8, 0, 0.5, 1.4,
+  0, 0, 0, 0, 1, 0,
+]);
 let bomberGroup: LineSegments2 | null = null;
 // Player bomber impact marker: ring + cross at the exact predicted landing point.
 const BOMBSIGHT_GEOMETRY = (() => {
@@ -828,6 +841,13 @@ function frame(now: number): void {
       0.06, tint.tracer[0], tint.tracer[1], tint.tracer[2], 2.5,
     );
   }
+  for (const shot of world.droneShots) {
+    smoke.spawn(
+      shot.pos[0], shot.pos[1], shot.pos[2],
+      shot.dir[0] * 45, shot.dir[1] * 45, shot.dir[2] * 45,
+      0.06, tint.hazard[0], tint.hazard[1], tint.hazard[2], 2,
+    );
+  }
 
   // --- M5 sync: enemies, missiles, bomber, telegraph rings ------------------
   for (const t of world.tanks) {
@@ -918,6 +938,26 @@ function frame(now: number): void {
     bomberSight.rotation.y = Math.atan2(world.bomber.dir[0], world.bomber.dir[2]);
   } else {
     bomberSight.visible = false;
+  }
+
+  // Base-defense drones.
+  for (const d of world.drones) {
+    if (!d.active || !d.alive) continue;
+    let g = droneGroups.get(d.id);
+    if (!g) {
+      g = makeFatLinesFromPositions(DRONE_GEOMETRY, d.team === 0 ? teamAllyMat : teamEnemyMat);
+      scene.add(g);
+      droneGroups.set(d.id, g);
+    }
+    g.position.set(d.x, d.y + Math.sin(now / 180 + d.id) * 0.25, d.z);
+    g.rotation.y = Math.atan2(d.dirX, d.dirZ);
+  }
+  for (const [id, g] of droneGroups) {
+    const d = world.drones.find((x) => x.id === id);
+    if (d && d.active && d.alive) continue;
+    scene.remove(g);
+    g.geometry.dispose();
+    droneGroups.delete(id);
   }
   // telegraph rings pulse while a bomb is inbound (>= 1.5 s warning)
   for (const tg of world.telegraphs) {
@@ -1156,6 +1196,12 @@ function frame(now: number): void {
     }
     else if (ev.kind === 'baseCaptured') {
       hud.alert(`${ev.team === 0 ? 'GREEN' : 'RED'} CAPTURED THE ${ev.baseTeam === 0 ? 'GREEN' : 'RED'} BASE`);
+    }
+    else if (ev.kind === 'baseStageCaptured') {
+      hud.alert(`${ev.team === 0 ? 'GREEN' : 'RED'} TOOK ${ev.baseTeam === 0 ? 'GREEN' : 'RED'} BASE STAGE ${ev.stage}/${ev.stages}`);
+    }
+    else if (ev.kind === 'droneLaunched') {
+      hud.alert(ev.team === 1 ? 'ENEMY BASE DRONES DEPLOYED' : 'DEFENSE DRONES DEPLOYED');
     }
     else if (ev.kind === 'ionStorm') hud.alert('ION STORM — RADAR DOWN');
     else if (ev.kind === 'meteorInbound') hud.alert('METEOR INBOUND');
@@ -1460,7 +1506,9 @@ function frame(now: number): void {
     mode: world.mode,
     teamScores: world.teamScores,
     allies,
-    bases: world.bases,
+    bases: world.bases.flatMap((b) =>
+      b.stages.map((s) => ({ team: b.team, x: s.x, z: s.z, radius: s.radius })),
+    ),
     captures: world.captures,
     repairing,
     cooldownFrac: 1 - Math.min(1, tank.cooldown / SHELL_COOLDOWN),

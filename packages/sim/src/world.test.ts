@@ -45,4 +45,21 @@ describe('world determinism', () => {
     stepWorld(w);
     expect(w.tick).toBe(2);
   });
+
+  it('generates a deterministic dense forest', () => {
+    const a = createWorld(7, 'classic', 'mines', 'ffa', { denseForest: true });
+    const b = createWorld(7, 'classic', 'mines', 'ffa', { denseForest: true });
+    expect(a.structures.filter((s) => s.kind === 'pine').length).toBeGreaterThan(30);
+    expect(hashWorld(a)).toBe(hashWorld(b));
+    expect(a.structures.some((s) => Math.hypot(s.x - a.tanks[0].x, s.z - a.tanks[0].z) < 12)).toBe(false);
+  });
+
+  it('generates deterministic TDM base defenses', () => {
+    const a = createWorld(8, 'classic', 'mines', 'tdm');
+    const b = createWorld(8, 'classic', 'mines', 'tdm');
+    expect(hashWorld(a)).toBe(hashWorld(b));
+    expect(a.tanks.filter((t) => t.stationary)).toHaveLength(20);
+    expect(a.drones).toHaveLength(12);
+    expect(a.structures.filter((s) => s.kind.includes('wall')).length).toBeGreaterThan(40);
+  });
 });
