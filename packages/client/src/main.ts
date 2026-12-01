@@ -1032,6 +1032,15 @@ function frame(now: number): void {
   }
   smoke.update(dt);
 
+  // Cull around what the camera is actually looking from. During a player
+  // bomber run the ground tank stays behind, so using its position hid the
+  // enemy base and tanks the bomber was flying toward.
+  const bomberFocus = world.bomber?.playerControlled ? world.bomber : null;
+  const viewX = bomberFocus ? bomberFocus.pos[0] : tank.x;
+  const viewZ = bomberFocus ? bomberFocus.pos[2] : tank.z;
+  const structureCull = bomberFocus ? 260 : 200;
+  const tankCull = bomberFocus ? 300 : 220;
+
   // --- M3 sync: structures, rubble, chunks, dead tank ------------------------
   hull.group.visible = tank.alive && !world.bomber?.playerControlled;
   let visibleStructs = 0;
@@ -1045,7 +1054,7 @@ function frame(now: number): void {
       structureBodies.set(s.id, b);
     }
     refreshStructureBody(b, s.grid, `${s.kind}#${s.id}`);
-    b.group.visible = Math.hypot(s.x - tank.x, s.z - tank.z) < 200;
+    b.group.visible = Math.hypot(s.x - viewX, s.z - viewZ) < structureCull;
     if (b.group.visible) visibleStructs++;
   }
   if (world.rubbleRev !== rubbleRev) {
@@ -1130,7 +1139,7 @@ function frame(now: number): void {
     }
     refreshBody(eb.hull, t.hull, `tank${t.id}-hull`);
     refreshBody(eb.turret, t.turret, `tank${t.id}-turret`);
-    eb.hull.group.visible = t.alive && Math.hypot(t.x - tank.x, t.z - tank.z) < 220;
+    eb.hull.group.visible = t.alive && Math.hypot(t.x - viewX, t.z - viewZ) < tankCull;
     eb.hull.group.position.set(t.x, 0, t.z);
     eb.hull.group.rotation.y = t.heading;
     eb.turret.group.rotation.y = t.turretYaw;
