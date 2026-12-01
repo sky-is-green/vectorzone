@@ -207,6 +207,26 @@ describe('TDM teams and bases', () => {
     expect(damaged!.hp).toBeGreaterThan(before);
   });
 
+  it('rebuilds destroyed blocks until the tank is complete', () => {
+    const w = cleanTdmWorld();
+    const t = w.tanks[0];
+    t.x = TDM_BASES[0].repairX;
+    t.z = TDM_BASES[0].repairZ;
+    const hullIndex = t.hull.cells.findIndex((c) => c !== null);
+    const turretIndex = t.turret.cells.findIndex((c) => c !== null);
+    expect(hullIndex).toBeGreaterThanOrEqual(0);
+    expect(turretIndex).toBeGreaterThanOrEqual(0);
+    t.hull.cells[hullIndex] = null;
+    t.hull.rev++;
+    t.turret.cells[turretIndex] = null;
+    t.turret.rev++;
+
+    for (let i = 0; i < 180; i++) stepWorld(w, [neutralCommand()]);
+
+    expect(t.hull.cells[hullIndex]).toEqual(t.hullBlueprint.cells[hullIndex]);
+    expect(t.turret.cells[turretIndex]).toEqual(t.turretBlueprint.cells[turretIndex]);
+  });
+
   it('advances capture slowly with one attacker and faster with several', () => {
     const one = cleanTdmWorld();
     const base = TDM_BASES[0];

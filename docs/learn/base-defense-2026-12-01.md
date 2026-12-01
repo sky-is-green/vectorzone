@@ -35,7 +35,10 @@ Each base is a T-shaped compound at the map end.
 
 ## Repair and drones
 
-- The repair pad restores existing damaged blocks at 4 blocks per 0.5 s.
+- The repair pad performs 4 operations per 0.5 s. It first heals surviving
+  damaged blocks, then rebuilds destroyed cells from the tank's undamaged
+  blueprint at full HP. A tank with blown-off treads, gun, or hull therefore
+  reaches 100% in all four subsystem bars, not just CORE.
 - Stage drones stay hidden until attackers reach their active stage, then launch,
   orbit/reposition, and fire. They have 3 HP and can be shot down; player drone
   kills award team score and kill streak.
@@ -53,13 +56,14 @@ Each base is a T-shaped compound at the map end.
 ## Verification
 
 - Sim tests: 10 turrets per base, 6 drones per base, staged dormancy, drone
-  launch/reposition/fire, repair, staged capture, final capture, solid-wall tank
+  launch/reposition/fire, repair of damaged and destroyed blocks, staged
+  capture, final capture, solid-wall tank
   blocking, wall sliding without ejection, shell destruction, dense-forest
   determinism, and base-generation determinism.
 - Browser: T base with 44 large 3.6 m walls, 20 turrets, 12 drones, 46 pines,
   115–170 draw calls, zero console errors. Head-on impact stops cleanly; a
   glancing approach slides along the wall.
-- Full gate: 262 tests; 172.4 KB gzipped.
+- Full gate: 263 tests; 172.5 KB gzipped.
 - Live deployment `c3829c4` served `index-p4dissu5.js`: 12-layer (3.6 m) walls,
   3 stages, 20 turrets, 12 drones, 46 pines, 117 draw calls, 165 FPS. Head-on
   impact stopped at the wall face with a 0.26 m maximum single-tick correction;

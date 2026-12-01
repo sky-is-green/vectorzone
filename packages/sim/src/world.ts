@@ -1051,13 +1051,34 @@ function stepMines(w: World): void {
 
 function repairTank(t: Tank): void {
   let repaired = 0;
+  // First bring every surviving block back to full HP.
   for (const g of [t.hull, t.turret]) {
     for (const b of g.cells) {
-      if (!b || repaired >= REPAIR_BLOCKS) continue;
+      if (repaired >= REPAIR_BLOCKS) break;
+      if (!b) continue;
       const max = BLOCK_HP[b.type];
       if (b.hp >= max) continue;
       b.hp = Math.min(max, b.hp + 1);
       repaired++;
+    }
+  }
+  // Then rebuild destroyed cells from the undamaged blueprint. This is what
+  // lets the pad restore treads/guns/hull that were completely blown away,
+  // instead of stopping once the intact core is at 100%.
+  if (repaired < REPAIR_BLOCKS) {
+    const grids = [
+      [t.hull, t.hullBlueprint],
+      [t.turret, t.turretBlueprint],
+    ] as const;
+    for (const [g, blueprint] of grids) {
+      for (let i = 0; i < g.cells.length && repaired < REPAIR_BLOCKS; i++) {
+        if (g.cells[i]) continue;
+        const src = blueprint.cells[i];
+        if (!src) continue;
+        g.cells[i] = { type: src.type, hp: src.hp };
+        g.rev++;
+        repaired++;
+      }
     }
   }
   if (repaired) t.systems = undefined;

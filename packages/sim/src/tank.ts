@@ -66,6 +66,9 @@ export interface Tank {
   team: number;
   hull: BlockGrid;
   turret: BlockGrid;
+  /** Undamaged copies used by the TDM repair pad to rebuild destroyed cells. */
+  hullBlueprint: BlockGrid;
+  turretBlueprint: BlockGrid;
   x: number;
   z: number;
   heading: number;
@@ -150,6 +153,8 @@ export function createTank(id: number, x: number, z: number, heading: number, te
     team,
     hull,
     turret,
+    hullBlueprint: parseLayout(PLAYER_HULL_LAYERS),
+    turretBlueprint: parseLayout(PLAYER_TURRET_LAYERS),
     x,
     z,
     heading,
@@ -198,8 +203,10 @@ export function createEnemyTank(
   heading: number,
   team = 1,
 ): Tank {
-  const hull = parseLayout(kind === 'slow' ? SLOW_HULL : SUPER_HULL);
-  const turret = parseLayout(kind === 'slow' ? SLOW_TURRET : SUPER_TURRET);
+  const hullLayout = kind === 'slow' ? SLOW_HULL : SUPER_HULL;
+  const turretLayout = kind === 'slow' ? SLOW_TURRET : SUPER_TURRET;
+  const hull = parseLayout(hullLayout);
+  const turret = parseLayout(turretLayout);
   const stats = computeStats(hull, turret);
   const isSuper = kind === 'super';
   const mul = isSuper ? 1.8 : 0.5;
@@ -218,6 +225,8 @@ export function createEnemyTank(
     team,
     hull,
     turret,
+    hullBlueprint: parseLayout(hullLayout),
+    turretBlueprint: parseLayout(turretLayout),
     x,
     z,
     heading,
@@ -333,6 +342,8 @@ export function createBaseTurret(id: number, team: number, x: number, z: number,
     team,
     hull,
     turret,
+    hullBlueprint: parseLayout(BASE_TURRET_HULL),
+    turretBlueprint: parseLayout(BASE_TURRET_GUN),
     x,
     z,
     heading,
