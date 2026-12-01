@@ -25,7 +25,7 @@ const FACE_DIRS: { d: [number, number, number]; corners: [number, number, number
 
 export function buildEntityGeometry(g: BlockGrid): EntityGeometry {
   const facePos: number[] = [];
-  const edgeMap = new Map<string, number[]>();
+  const edgeMap = new Map<number, number[]>();
   const bs = BLOCK_SIZE;
   const mx = (u: number) => (u - g.size.x / 2) * bs;
   const my = (u: number) => u * bs;
@@ -36,6 +36,14 @@ export function buildEntityGeometry(g: BlockGrid): EntityGeometry {
     my(y + c[1]),
     mz(z + c[2]),
   ];
+
+  // Edge endpoints sit on integer grid corners, so pack them into integers.
+  // This avoids the per-edge toFixed/string churn that dominated rebuilds of
+  // large pines and 12-layer base walls.
+  const PACK = 128;
+  const PAIR = PACK * PACK * PACK;
+  const cornerKey = (x: number, y: number, z: number): number =>
+    (x * PACK + y) * PACK + z;
 
   for (let z = 0; z < g.size.z; z++) {
     for (let y = 0; y < g.size.y; y++) {
@@ -48,12 +56,22 @@ export function buildEntityGeometry(g: BlockGrid): EntityGeometry {
           for (const i of [0, 1, 2, 0, 2, 3]) facePos.push(...p[i]);
           // four edges, deduped across adjacent faces
           for (let i = 0; i < 4; i++) {
-            const a = p[i];
-            const b = p[(i + 1) % 4];
-            const ka = a.map((n) => n.toFixed(4)).join(',');
-            const kb = b.map((n) => n.toFixed(4)).join(',');
-            const key = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
-            if (!edgeMap.has(key)) edgeMap.set(key, [...a, ...b]);
+            const ca = corners[i];
+            const cb = corners[(i + 1) % 4];
+            const ax = x + ca[0];
+            const ay = y + ca[1];
+            const az = z + ca[2];
+            const bx = x + cb[0];
+            const by = y + cb[1];
+            const bz = z + cb[2];
+            const ka = cornerKey(ax, ay, az);
+            const kb = cornerKey(bx, by, bz);
+            const key = ka < kb ? ka * PAIR + kb : kb * PAIR + ka;
+            if (edgeMap.has(key)) continue;
+            edgeMap.set(key, [
+              mx(ax), my(ay), mz(az),
+              mx(bx), my(by), mz(bz),
+            ]);
           }
         }
       }

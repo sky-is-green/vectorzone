@@ -62,4 +62,13 @@ describe('world determinism', () => {
     expect(a.drones).toHaveLength(12);
     expect(a.structures.filter((s) => s.kind.toLowerCase().includes('wall')).length).toBeGreaterThan(40);
   });
+
+  it('keeps every structure id unique with dense forest and TDM bases', () => {
+    for (const mode of ['ffa', 'tdm'] as const) {
+      const w = createWorld(9, 'classic', 'mines', mode, { denseForest: true });
+      const ids = w.structures.map((s) => s.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(Math.max(...ids)).toBeLessThan(w.nextId);
+    }
+  });
 });

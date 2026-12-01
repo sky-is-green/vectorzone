@@ -187,24 +187,46 @@ export function detachDisconnected(g: BlockGrid, anchors: V3[]): V3[] {
     for (const c of all) setCell(g, c[0], c[1], c[2], null);
     return all;
   }
-  const seen = new Set<string>();
-  const stack: V3[] = [...anchors];
-  for (const a of anchors) seen.add(a.join(','));
+  // Integer flood fill: large pines are 17x40x17, so string-keyed sets made
+  // this a multi-millisecond hitch whenever a tree took damage.
+  const sx = g.size.x;
+  const sy = g.size.y;
+  const sz = g.size.z;
+  const seen = new Uint8Array(sx * sy * sz);
+  const idx = (x: number, y: number, z: number): number => x + y * sx + z * sx * sy;
+  const stack: number[] = [];
+  for (const a of anchors) {
+    const x = a[0];
+    const y = a[1];
+    const z = a[2];
+    if (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz) continue;
+    const i = idx(x, y, z);
+    if (seen[i]) continue;
+    seen[i] = 1;
+    stack.push(i);
+  }
   while (stack.length) {
-    const c = stack.pop()!;
+    const i = stack.pop()!;
+    const x = i % sx;
+    const y = Math.floor(i / sx) % sy;
+    const z = Math.floor(i / (sx * sy));
     for (const n of NEIGHBOURS) {
-      const nx = c[0] + n[0], ny = c[1] + n[1], nz = c[2] + n[2];
-      const key = `${nx},${ny},${nz}`;
-      if (seen.has(key) || !getCell(g, nx, ny, nz)) continue;
-      seen.add(key);
-      stack.push([nx, ny, nz]);
+      const nx = x + n[0];
+      const ny = y + n[1];
+      const nz = z + n[2];
+      if (nx < 0 || ny < 0 || nz < 0 || nx >= sx || ny >= sy || nz >= sz) continue;
+      const ni = idx(nx, ny, nz);
+      if (seen[ni] || !g.cells[ni]) continue;
+      seen[ni] = 1;
+      stack.push(ni);
     }
   }
   const detached: V3[] = [];
-  for (let z = 0; z < g.size.z; z++) {
-    for (let y = 0; y < g.size.y; y++) {
-      for (let x = 0; x < g.size.x; x++) {
-        if (getCell(g, x, y, z) && !seen.has(`${x},${y},${z}`)) detached.push([x, y, z]);
+  for (let z = 0; z < sz; z++) {
+    for (let y = 0; y < sy; y++) {
+      for (let x = 0; x < sx; x++) {
+        const i = idx(x, y, z);
+        if (g.cells[i] && !seen[i]) detached.push([x, y, z]);
       }
     }
   }

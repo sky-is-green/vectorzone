@@ -57,7 +57,7 @@ export function hasLos(w: World, from: V3, to: V3): boolean {
   for (const s of w.structures) {
     if (s.grid.cells.every((c) => !c)) continue;
     const lo: V3 = [from[0] - s.x, from[1], from[2] - s.z];
-    if (raycastGrid(s.grid, lo, dn, len).length) return false;
+    if (raycastGrid(s.grid, lo, dn, len, true).length) return false;
   }
   return true;
 }
@@ -85,7 +85,7 @@ export function traceShot(
   for (const s of w.structures) {
     if (s.grid.cells.every((c) => !c)) continue;
     const lo: V3 = [from[0] - s.x, from[1], from[2] - s.z];
-    const hits = raycastGrid(s.grid, lo, dir, bestT);
+    const hits = raycastGrid(s.grid, lo, dir, bestT, true);
     if (hits.length && hits[0].t < bestT) {
       bestT = hits[0].t;
       hit = 'grid';
@@ -98,7 +98,7 @@ export function traceShot(
       const to = part === 'hull' ? worldToHull : worldToTurret;
       const lo = to(t, from);
       const ld = sub3(to(t, [from[0] + dir[0], from[1] + dir[1], from[2] + dir[2]]), lo);
-      const hits = raycastGrid(g, lo, ld, bestT);
+      const hits = raycastGrid(g, lo, ld, bestT, true);
       if (hits.length && hits[0].t < bestT) {
         bestT = hits[0].t;
         hit = 'grid';

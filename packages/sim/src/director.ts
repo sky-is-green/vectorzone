@@ -555,7 +555,7 @@ function missileStructureHit(w: World, prev: V3, pos: V3): V3 | null {
   for (const s of w.structures) {
     if (!s.grid.cells.some((c) => c)) continue;
     const lo: V3 = [prev[0] - s.x, prev[1], prev[2] - s.z];
-    const hits = raycastGrid(s.grid, lo, dir, best);
+    const hits = raycastGrid(s.grid, lo, dir, best, true);
     if (hits.length && hits[0].t < best) {
       best = hits[0].t;
       hit = [prev[0] + dir[0] * best, prev[1] + dir[1] * best, prev[2] + dir[2] * best];

@@ -100,6 +100,7 @@ interface Body {
   mesh: THREE.Mesh;
   lines: LineSegments2;
   rev: number;
+  grid: typeof tank.hull;
 }
 
 function makeBody(grid: typeof tank.hull, lineMat: LineMaterial = edgeMat): Body {
@@ -108,18 +109,36 @@ function makeBody(grid: typeof tank.hull, lineMat: LineMaterial = edgeMat): Body
   const lines = makeFatLines(geo.edges, lineMat);
   const group = new THREE.Group();
   group.add(mesh, lines);
-  return { group, mesh, lines, rev: grid.rev };
+  return { group, mesh, lines, rev: grid.rev, grid };
 }
 
-function refreshBody(body: Body, grid: typeof tank.hull): void {
-  if (body.rev === grid.rev) return; // rebuild ONLY on mutation (I10)
+interface RebuildRecord {
+  label: string;
+  size: [number, number, number];
+  ms: number;
+  t: number;
+}
+const rebuildLog: RebuildRecord[] = [];
+function refreshBody(body: Body, grid: typeof tank.hull, label = ''): void {
+  // Rebuild only on mutation. The grid identity check also protects against
+  // an id collision feeding a different structure into the same body.
+  if (body.rev === grid.rev && body.grid === grid) return;
+  const start = performance.now();
   const geo = buildEntityGeometry(grid);
   body.mesh.geometry.dispose();
   body.lines.geometry.dispose();
   body.mesh.geometry = geo.faces;
   updateFatLines(body.lines, geo.edges);
   body.rev = grid.rev;
+  body.grid = grid;
   rebuilds++;
+  rebuildLog.push({
+    label,
+    size: [grid.size.x, grid.size.y, grid.size.z],
+    ms: performance.now() - start,
+    t: start,
+  });
+  if (rebuildLog.length > 300) rebuildLog.shift();
 }
 
 const playerEdgeMat = world.mode === 'tdm' ? teamAllyMat : edgeMat;
@@ -581,10 +600,48 @@ function scorch(x: number, z: number, radius: number): void {
 const debug: { cam: { p: [number, number, number]; l: [number, number, number] } | null } = {
   cam: null,
 };
+
+// --- frame pipeline samples -------------------------------------------------
+// Heap-light ring of the last ~20 s of frames. Used to attribute slowdowns to
+// sim, scene sync, post/render submit, the line-of-fire trace, or the HUD.
+interface FrameSample {
+  t: number;
+  total: number;
+  sim: number;
+  sync: number;
+  render: number;
+  trace: number;
+  hud: number;
+  calls: number;
+  tris: number;
+  structs: number;
+  visibleStructs: number;
+  tanks: number;
+  shells: number;
+  drones: number;
+  x: number;
+  z: number;
+  tick: number;
+}
+const PERF_LIMIT = 4000;
+const perfSamples: FrameSample[] = [];
+function recordSample(s: FrameSample): void {
+  perfSamples.push(s);
+  if (perfSamples.length > PERF_LIMIT) perfSamples.shift();
+}
+const perf = {
+  samples: perfSamples,
+  limit: PERF_LIMIT,
+  reset: () => { perfSamples.length = 0; },
+};
 (window as unknown as Record<string, unknown>).__vz = {
   world,
   renderer,
   debug,
+  perf,
+  get rebuildLog() {
+    return rebuildLog;
+  },
   aa,
   camera,
   turretObj: turret.group,
@@ -679,28 +736,33 @@ document.body.append(startMenu);
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
+  const frameStart = performance.now();
   const dt = Math.min((now - last) / 1000, 0.25);
   last = now;
   accumulator += dt;
   const cmd = readCommand();
   const evQueue: SimEvent[] = [];
+  let simMs = 0;
   if (gameStarted && world.phase !== 'over') {
     while (accumulator >= TICK_DT) {
+      const t = performance.now();
       stepWorld(world, [cmd]);
+      simMs += performance.now() - t;
       evQueue.push(...world.events);
       accumulator -= TICK_DT;
     }
   } else {
     accumulator = 0;
   }
+  const syncStart = performance.now();
   tank = world.tanks[0];
   if (tank.alive) {
     deathCam = null;
     deathLabel = null;
   }
 
-  refreshBody(hull, tank.hull);
-  refreshBody(turret, tank.turret);
+  refreshBody(hull, tank.hull, 'player-hull');
+  refreshBody(turret, tank.turret, 'player-turret');
 
   // volcano steam/ash: subtle when dormant, a column during rumble, a thick
   // eruption plume with embers when active
@@ -771,6 +833,7 @@ function frame(now: number): void {
 
   // --- M3 sync: structures, rubble, chunks, dead tank ------------------------
   hull.group.visible = tank.alive && !world.bomber?.playerControlled;
+  let visibleStructs = 0;
   for (const s of world.structures) {
     let b = structureBodies.get(s.id);
     if (!b) {
@@ -780,8 +843,9 @@ function frame(now: number): void {
       scene.add(b.group);
       structureBodies.set(s.id, b);
     }
-    refreshBody(b, s.grid);
+    refreshBody(b, s.grid, `${s.kind}#${s.id}`);
     b.group.visible = Math.hypot(s.x - tank.x, s.z - tank.z) < 200;
+    if (b.group.visible) visibleStructs++;
   }
   if (world.rubbleRev !== rubbleRev) {
     rubbleRev = world.rubbleRev;
@@ -863,8 +927,8 @@ function frame(now: number): void {
       scene.add(eb.hull.group);
       enemyBodies.set(t.id, eb);
     }
-    refreshBody(eb.hull, t.hull);
-    refreshBody(eb.turret, t.turret);
+    refreshBody(eb.hull, t.hull, `tank${t.id}-hull`);
+    refreshBody(eb.turret, t.turret, `tank${t.id}-turret`);
     eb.hull.group.visible = t.alive && Math.hypot(t.x - tank.x, t.z - tank.z) < 220;
     eb.hull.group.position.set(t.x, 0, t.z);
     eb.hull.group.rotation.y = t.heading;
@@ -1408,10 +1472,16 @@ function frame(now: number): void {
     camera.position.z += (Math.random() - 0.5) * shakeAmp;
   }
 
+  const syncMs = performance.now() - syncStart;
   renderer.info.reset();
+  const renderStart = performance.now();
   post.render(now / 1000);
+  const renderMs = performance.now() - renderStart;
+  const drawCalls = renderer.info.render.calls;
+  const drawTris = renderer.info.render.triangles;
 
   // line-of-fire sight: muzzle → predicted first impact
+  const traceStart = performance.now();
   if (tank.alive) {
     const dir = turretForward(tank);
     const muzzle = turretToWorld(tank, [0, BLOCK_SIZE, (tank.turret.size.z / 2) * BLOCK_SIZE + 0.15]);
@@ -1429,8 +1499,10 @@ function frame(now: number): void {
   } else {
     trajLines.visible = false;
   }
+  const traceMs = performance.now() - traceStart;
 
   // HUD: band + radar + reticle + alerts
+  const hudStart = performance.now();
   const superIds = new Set<number>();
   const tankHeadings = new Map<number, number>();
   const tankTurrets = new Map<number, number>();
@@ -1540,6 +1612,27 @@ function frame(now: number): void {
     powerups: world.powerups,
     bomberRun: world.bomber?.playerControlled === true,
     now,
+  });
+  const hudMs = performance.now() - hudStart;
+
+  recordSample({
+    t: now,
+    total: performance.now() - frameStart,
+    sim: simMs,
+    sync: syncMs,
+    render: renderMs,
+    trace: traceMs,
+    hud: hudMs,
+    calls: drawCalls,
+    tris: drawTris,
+    structs: world.structures.length,
+    visibleStructs,
+    tanks: world.tanks.length,
+    shells: world.shells.length,
+    drones: world.drones.filter((d) => d.alive && d.active).length,
+    x: tank.x,
+    z: tank.z,
+    tick: world.tick,
   });
 
   frames++;

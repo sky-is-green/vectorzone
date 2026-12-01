@@ -428,7 +428,9 @@ export function createWorld(
     arenaHalf: 200,
     tanks: [createTank(0, spawnX, spawnZ, heading, 0)],
     bases,
-    // fresh grids per world: module-level layouts must never be shared/mutated
+    // fresh grids per world: module-level layouts must never be shared/mutated.
+    // Map placements keep their fixed 100+ ids (fences reference pylons by id),
+    // so runtime ids must start above them or dense-forest pines collide.
     structures: def.placements.map((p, i) => makeStructure(100 + i, p.kind, p.x, p.z)),
     shells: [],
     chunks: [],
@@ -436,7 +438,7 @@ export function createWorld(
     rubbleRev: 0,
     events: [],
     pendingExplosions: [],
-    nextId: 1,
+    nextId: 100 + def.placements.length,
     awareness: new Map(),
     brains: new Map(),
     threats: new Map(),
