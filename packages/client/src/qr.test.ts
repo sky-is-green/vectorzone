@@ -19,7 +19,7 @@ function finderOk(modules: Uint8Array, n: number, ox: number, oy: number): boole
 
 describe('join QR', () => {
   it('builds a standard QR with intact finder patterns', () => {
-    const qr = buildJoinQr('http://192.168.1.20:8788/j/LOBBY');
+    const qr = buildJoinQr('https://sky-is-green.github.io/vectorzone/?webrtc=join&code=LOBBY');
     expect(qr.version).toBeGreaterThanOrEqual(3);
     expect(qr.modules.length).toBe(qr.n * qr.n);
     expect(finderOk(qr.modules, qr.n, 0, 0)).toBe(true);
@@ -28,10 +28,10 @@ describe('join QR', () => {
   });
 
   it('is deterministic and grows for a longer link', () => {
-    const short = buildJoinQr('http://192.168.1.20:8788/j/LOBBY');
-    const again = buildJoinQr('http://192.168.1.20:8788/j/LOBBY');
+    const short = buildJoinQr('https://sky-is-green.github.io/vectorzone/?webrtc=join&code=LOBBY');
+    const again = buildJoinQr('https://sky-is-green.github.io/vectorzone/?webrtc=join&code=LOBBY');
     expect(Array.from(again.modules)).toEqual(Array.from(short.modules));
-    const long = buildJoinQr('http://192.168.100.200:8788/j/LONGROOMNAME');
+    const long = buildJoinQr('https://sky-is-green.github.io/vectorzone/?webrtc=join&code=LONGROOMNAME');
     expect(long.version).toBeGreaterThanOrEqual(short.version);
   });
 });

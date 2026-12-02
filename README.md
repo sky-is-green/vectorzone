@@ -23,7 +23,7 @@ asset downloads.
 - **A full kill-streak ladder.** Missile strike, supertank, player-flown
   bomber, and a once-per-match top-down artillery bombard.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
-  and covered by 308 tests.
+  and covered by 309 tests.
 
 ## Play
 
@@ -59,82 +59,31 @@ The host starts the room from the game itself — no server setup, no port
 forwarding:
 
 1. Open the game and click **HOST ONLINE** in the start menu.
-2. The lobby shows a short **JOIN CODE**.
-3. A friend opens the game, enters that code under **JOIN ONLINE**, and joins.
+2. The lobby shows a short **JOIN CODE** and a scannable QR.
+3. A friend opens the game, enters that code under **JOIN ONLINE** (or scans
+   the QR on a phone), and joins.
 
 The host tab runs the authoritative simulation. PeerJS provides the public
 signaling handshake; once connected, commands and snapshots travel directly
-over a WebRTC data channel. The host must keep the tab open.
+over a WebRTC data channel. The host must keep the tab open and active.
 
 This works across different home networks. Some strict/symmetric NATs still
-need a TURN relay, which is not bundled; the LAN/self-host mode is the fallback.
+need a TURN relay, which is not bundled yet.
 
-### LAN / self-host FFA
+### QR join
 
-The host can instead run the authoritative Node server on their own machine:
-
-```bash
-npm run serve   # builds the client, then serves game + WebSocket on :8788
-```
-
-Then open the printed host URL:
-
-```text
-http://192.168.1.2:8788/host
-```
-
-This creates a room and opens the lobby. Share the **JOIN LINK** shown in the
-lobby (or its QR) — for example:
-
-```text
-http://192.168.1.2:8788/j/7KQ2M
-```
-
-Guests can open that link directly, scan the QR with a phone, or paste it into
-the **JOIN LINK / CODE** field in the start menu. A room code alone is not
-enough: it does not contain the host's address.
-
-The 3-second countdown starts when the room fills. The host runs the only
-simulation; guests send commands and render snapshots. The seed comes from the
-room code.
-
-Advanced/manual joins still work with URL parameters:
-
-```text
-http://192.168.1.2:8788/?mp=ws://192.168.1.2:8788&room=LOBBY&players=2&map=battleground&name=ALPHA
-```
-
-### Hot-reload development
-
-```bash
-npm run dev:server   # terminal 1
-npm run dev          # terminal 2
-```
-
-The dev server still defaults to `ws://localhost:8788`; a remote device must
-use the host's LAN link instead.
-
-### QR joins
-
-The lobby shows a **PixelQR** code with a tank drawn inside it. Point a phone
-camera at it; the phone opens the join URL, loads the client from the same
-server, and joins the room. `COPY QR` copies the PNG (or downloads it when the
-clipboard is unavailable), `COPY LINK` copies the join URL, and the join link
-is also shown as selectable text.
-
-The QR is a standard code, so any phone camera or QR reader works. Both devices
-must be on the same network and able to reach port 8788. For internet joins,
-forward the port and set `PUBLIC_URL` to the host's public origin; otherwise
-use the WebRTC online mode above.
+The host lobby renders a standard **PixelQR** code with a tank drawn inside it.
+The QR points at the online join URL, so a phone camera opens the game with the
+code already filled in. `COPY QR` copies the PNG (or downloads it when the
+clipboard is unavailable), `COPY LINK` copies the join URL, and the code is
+also shown for manual entry.
 
 This is an early scaffold: FFA only, with a pre-match lobby and countdown.
 Remote tanks, shells, missiles, and the bomber are interpolated between
 snapshots. The local tank is predicted from input and reconciled against host
 snapshots, so driving and aiming stay responsive. Tank damage and structure
 destruction are synced as grid deltas, and each human has a distinct colour,
-name, radar contact, killfeed entry, and scoreboard row. See
-[`packages/server/README.md`](packages/server/README.md) for the protocol and
-current limits.
+name, radar contact, killfeed entry, and scoreboard row.
 
 ## Modes
 
@@ -224,7 +173,6 @@ Open **http://localhost:5173**.
 packages/
   sim/      Pure TypeScript simulation: world, tanks, damage, AI, modes, net
   client/   three.js renderer, HUD, input, effects, and start menu
-  server/   Host-authoritative WebSocket room server
 docs/       Design and learning documents
 scripts/    Verification gates: sim purity, zero assets, bundle size
 concepts/   Tank concept art (SVG)
@@ -248,8 +196,8 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **308** |
-| Client size | **184.6 KB gzipped + 27.6 KB WebRTC + 22.8 KB QR chunks** (237.2 KB total, budget 300 KB) |
+| Tests | **309** |
+| Client size | **183.4 KB gzipped + 27.6 KB WebRTC + 22.8 KB QR chunks** (235.9 KB total, budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

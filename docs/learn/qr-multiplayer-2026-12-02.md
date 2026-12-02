@@ -1,35 +1,14 @@
-# PixelQR joins — 2026-12-02
+# PixelQR online joins — 2026-12-02
 
 ## What landed
 
-- Vendored PixelQR's standard backend from `pixelqr/`:
-  `core.js`, `reader.js`, and `lib/qrcode.js`.
-- Replaced `lib/jsQR.js` with a tiny stub. The game generates QR images but
-  never decodes them in the browser.
-- `packages/client/src/qr.ts` builds a standard QR with a centred top-down tank
-  silhouette, using square modules and a squircle free surface.
-- The engine is loaded as a **lazy chunk** only when the lobby renders.
-- Lobby QR panel with `COPY QR` (PNG clipboard, download fallback) and
-  `COPY LINK`.
-- Node server now serves the built client, advertises LAN origins, and redirects
-  `/j/:room` to the client with `mp`/room/config parameters.
-- `npm run serve` builds the client and starts the combined HTTP + WebSocket
-  server on `:8788`.
-
-## Join flow
-
-1. Host runs `npm run serve`.
-2. Host opens `http://<LAN-IP>:8788/host` (or the printed host URL).
-3. `/host` picks a room code and redirects into the client. The lobby asks
-   `/health` for LAN origins, then renders a QR and join link for
-   `http://<LAN-IP>:8788/j/<ROOM>`.
-4. Phone camera opens that URL.
-5. Server redirects to
-   `/?mp=ws://<host>:8788&room=<ROOM>&players=...&map=...&ability=...`.
-6. The phone loads the client from the same server and joins the normal lobby.
-
-The room code and config come from the existing session, so the QR does not
-need to encode a seed or the full room parameters.
+- The WebRTC host lobby shows a short join code and a scannable QR.
+- The QR encodes the online join URL:
+  `https://sky-is-green.github.io/vectorzone/?webrtc=join&code=ABCDE`
+- Scanning with a phone opens the game with the code filled in; the guest just
+  confirms the name and joins.
+- `COPY QR`, `COPY LINK`, and the visible code cover manual sharing too.
+- PixelQR is vendored as a lazy chunk; it is not part of the initial load.
 
 ## Why the standard backend
 
@@ -39,28 +18,20 @@ layout. The custom backend stays a profile-picture feature.
 
 ## Capacity
 
-Join URLs are short (`http://192.168.x.x:8788/j/LOBBY`), which fits at QR v5-H
-in practice. Longer hostnames or room names bump the version and shrink the
-drawable surface. The tank preset is centred into whatever surface is
-available.
+The online join URL is short enough for QR v6-ish at level H. The tank preset
+is centred into whatever drawable surface the version provides. No SDP or
+session data is in the QR — only the game URL and the short room code.
 
 ## Verification
 
-- Browser lobby generated a 328×328 PNG data URL with visible tank art.
-- `zbarimg` decoded the rendered screenshot as
-  `QR-Code:http://192.168.1.2:8788/j/QRLOBBY`.
-- Opening that LAN URL redirected, loaded the client, joined the room, and
-  started the match.
+- `zbarimg` decoded a rendered lobby QR as the expected `?webrtc=join&code=...`
+  URL.
+- Opening that URL on the phone-sized viewport joined the same WebRTC room.
 - QR unit tests check finder patterns, determinism, and version growth.
-- Lazy QR chunk: **22.8 KB gzipped**; initial client stays **183.5 KB gzipped**;
-  total **208.3 KB** against the 300 KB budget.
+- Lazy QR chunk: **22.8 KB gzipped**.
 
 ## Limits
 
-- Self-host/LAN only: a GitHub Pages HTTPS client cannot open a plain `ws://`
-  LAN socket.
-- Both devices must reach port 8788; firewalls and guest-network isolation
-  still apply.
-- No in-game camera scanner; the phone's normal camera/reader opens the link.
-- WebRTC browser-host signaling still uses copy-paste codes, not QR (SDP offers
-  do not fit reliably).
+- The QR opens the public game URL, so the host and guest must both be able to
+  load the game (GitHub Pages or the host's copy).
+- WebRTC NAT traversal is still STUN-only; strict networks need TURN.

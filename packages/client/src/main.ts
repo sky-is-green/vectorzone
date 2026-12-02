@@ -35,6 +35,7 @@ import {
   roomSeed,
   SHELL_COOLDOWN,
   type LobbyState,
+  type AbilityId,
   type PlayerSnapshot,
   type Tank,
   type TankSnapshot,
@@ -52,7 +53,7 @@ import { createPost } from './post';
 import { buildChunkGeometry, buildRubbleGeometry, buildScenery } from './scenery';
 import { buildPanel, loadSettings, saveSettings, type Settings } from './settings';
 import { createStartMenu } from './menu';
-import { applySnapshot, MpClient, MpSession, type MpOptions } from './mp';
+import { applySnapshot, MpSession } from './mp';
 import { DEFAULT_RADAR_RANGE, RADAR_RANGES, THREAT_DISPLAY_MS, pulseProgress, radarBearing, radarViewHeading, zoomRadarRange } from './radar';
 import { tankSystems } from './status';
 import { livingSpectators, nextSpectatorId, spectatorLabel } from './spectator';
@@ -100,29 +101,14 @@ const scanEdgeMat = makeLineMaterial(0x35e0ff, 1.8);
 // --- sim + tank visuals ----------------------------------------------------
 const settings = loadSettings();
 const params = new URLSearchParams(window.location.search);
-const mpRaw = params.get('mp');
 const webrtcMode = params.get('webrtc');
 const webrtcCode = (params.get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-const servedByGame = location.port === '8788';
-const sameOriginSocket = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
-const defaultMpServer = servedByGame ? sameOriginSocket : 'ws://localhost:8788';
-const sameOriginJoin = !mpRaw && servedByGame && params.has('room');
-const mpEnabled = (mpRaw !== null && mpRaw !== '')
-  || sameOriginJoin
-  || ((webrtcMode === 'host' || webrtcMode === 'join') && webrtcCode.length >= 4);
-const normalizeServer = (raw: string): string => {
-  if (raw.startsWith('https://')) return raw.replace('https://', 'wss://');
-  if (raw.startsWith('http://')) return raw.replace('http://', 'ws://');
-  return /^wss?:\/\//.test(raw) ? raw : `ws://${raw}`;
-};
-const mpServer = normalizeServer(
-  mpRaw === '1' || mpRaw === 'true' || !mpRaw ? defaultMpServer : mpRaw,
-);
-const mpRoom = webrtcCode || (params.get('room') || 'LOBBY').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'LOBBY';
+const mpEnabled = (webrtcMode === 'host' || webrtcMode === 'join') && webrtcCode.length >= 4;
+const mpRoom = webrtcCode || 'LOBBY';
 const mpPlayers = Math.max(2, Math.min(8, Number(params.get('players') ?? 2) || 2));
 const mpMap: 'classic' | 'battleground' = params.get('map') === 'battleground' ? 'battleground' : 'classic';
 const mpAbilityParam = params.get('ability');
-const mpAbility: MpOptions['ability'] =
+const mpAbility: AbilityId =
   mpAbilityParam === 'scanner' || mpAbilityParam === 'shield' || mpAbilityParam === 'caltrops'
     ? mpAbilityParam
     : 'mines';
@@ -249,29 +235,8 @@ function updateLobbyStatus(): void {
     ? `WAITING FOR ${missing} PLAYER${missing === 1 ? '' : 'S'}`
     : 'READY';
 }
-function httpOrigin(server: string): string {
-  return server
-    .replace(/^ws:/, 'http:')
-    .replace(/^wss:/, 'https:')
-    .replace(/\/$/, '');
-}
-
-async function lobbyOrigins(): Promise<string[]> {
-  const fallback = httpOrigin(mpServer);
-  try {
-    const response = await fetch(`${fallback}/health`);
-    const data = await response.json() as { urls?: unknown };
-    const urls = Array.isArray(data.urls)
-      ? data.urls.filter((u): u is string => typeof u === 'string' && u.length > 0)
-      : [];
-    return urls.length ? urls : [fallback];
-  } catch {
-    return [fallback];
-  }
-}
-
 async function updateLobbyQr(): Promise<void> {
-  const key = `${mpServer}|${mpRoom}`;
+  const key = `webrtc|${webrtcCode}|${mpPlayers}|${mpMap}|${mpAbility}`;
   if (mpQrKey === key && mpQrDataUrl) {
     if (mpQrImg) mpQrImg.src = mpQrDataUrl;
     return;
@@ -283,27 +248,26 @@ async function updateLobbyQr(): Promise<void> {
     mpQrImg.alt = 'BUILDING QR…';
   }
   try {
-    const origins = await lobbyOrigins();
-    const origin = origins[0] ?? httpOrigin(mpServer);
-    const url = `${origin}/j/${encodeURIComponent(mpRoom)}`;
-    mpQrUrl = url;
-    if (mpQrLinkInput) mpQrLinkInput.value = url;
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.searchParams.set('webrtc', 'join');
+    url.searchParams.set('code', webrtcCode);
+    url.searchParams.set('players', String(mpPlayers));
+    url.searchParams.set('map', mpMap);
+    url.searchParams.set('ability', mpAbility);
+    mpQrUrl = url.toString();
+    if (mpQrLinkInput) mpQrLinkInput.value = mpQrUrl;
     const { renderJoinQr } = await import('./qr');
-    const data = renderJoinQr(url);
+    const data = renderJoinQr(mpQrUrl);
     if (mpQrPendingKey !== key) return;
     mpQrKey = key;
     mpQrDataUrl = data;
-    mpQrUrl = url;
     if (mpQrImg) {
       mpQrImg.src = data;
-      mpQrImg.alt = `JOIN ${mpRoom}`;
+      mpQrImg.alt = `JOIN ${webrtcCode}`;
       mpQrImg.classList.remove('mp-qr-loading');
     }
-    if (mpQrNote) {
-      mpQrNote.textContent = origin.includes('localhost') || origin.includes('127.0.0.1')
-        ? 'LAN ADDRESS UNAVAILABLE — USE THE SERVER MACHINE URL'
-        : `SCAN TO JOIN · ${mpRoom}`;
-    }
+    if (mpQrNote) mpQrNote.textContent = `SCAN TO JOIN · ${webrtcCode}`;
   } catch {
     if (mpQrNote) mpQrNote.textContent = 'QR UNAVAILABLE';
     if (mpQrImg) {
@@ -1387,32 +1351,7 @@ if (!mpEnabled) {
     status.textContent = 'CONNECTING…';
     mpLobbyStatus = status;
 
-    if (webrtcMode === 'host') {
-      const codeBox = document.createElement('div');
-      codeBox.className = 'mp-lobby-code';
-      const codeLabel = document.createElement('p');
-      codeLabel.className = 'mp-qr-note';
-      codeLabel.textContent = 'SHARE THIS JOIN CODE';
-      const codeInput = document.createElement('input');
-      codeInput.type = 'text';
-      codeInput.readOnly = true;
-      codeInput.className = 'mp-online-code';
-      codeInput.value = webrtcCode;
-      const codeButton = document.createElement('button');
-      codeButton.type = 'button';
-      codeButton.textContent = 'COPY CODE';
-      codeButton.onclick = () => {
-        void navigator.clipboard.writeText(webrtcCode).then(() => {
-          codeLabel.textContent = 'JOIN CODE COPIED';
-        }).catch(() => {
-          codeInput.select();
-        });
-      };
-      codeBox.append(codeLabel, codeInput, codeButton);
-      panel.append(title, sub, list, codeBox, status);
-    } else if (webrtcMode === 'join') {
-      panel.append(title, sub, list, status);
-    } else if (lobby) {
+    const makeQrBox = (): HTMLDivElement => {
       const qrBox = document.createElement('div');
       qrBox.className = 'mp-lobby-qr';
       const img = document.createElement('img');
@@ -1444,7 +1383,32 @@ if (!mpEnabled) {
       copyLink.onclick = () => { void copyJoinLink(); };
       actions.append(copyImage, copyLink);
       qrBox.append(img, qrNote, linkInput, actions);
-      panel.append(title, sub, list, qrBox, status);
+      return qrBox;
+    };
+
+    if (webrtcMode === 'host') {
+      const codeBox = document.createElement('div');
+      codeBox.className = 'mp-lobby-code';
+      const codeLabel = document.createElement('p');
+      codeLabel.className = 'mp-qr-note';
+      codeLabel.textContent = 'SHARE THIS JOIN CODE';
+      const codeInput = document.createElement('input');
+      codeInput.type = 'text';
+      codeInput.readOnly = true;
+      codeInput.className = 'mp-online-code';
+      codeInput.value = webrtcCode;
+      const codeButton = document.createElement('button');
+      codeButton.type = 'button';
+      codeButton.textContent = 'COPY CODE';
+      codeButton.onclick = () => {
+        void navigator.clipboard.writeText(webrtcCode).then(() => {
+          codeLabel.textContent = 'JOIN CODE COPIED';
+        }).catch(() => {
+          codeInput.select();
+        });
+      };
+      codeBox.append(codeLabel, codeInput, codeButton);
+      panel.append(title, sub, list, codeBox, makeQrBox(), status);
       void updateLobbyQr();
     } else {
       panel.append(title, sub, list, status);
@@ -1491,7 +1455,7 @@ if (!mpEnabled) {
     };
   };
 
-  if (webrtcMode === 'host' || webrtcMode === 'join') {
+  {
     overlay.replaceChildren();
     const wait = document.createElement('div');
     wait.className = 'mp-lobby';
@@ -1514,16 +1478,6 @@ if (!mpEnabled) {
       error.textContent = 'ONLINE MULTIPLAYER UNAVAILABLE';
       overlay.append(error);
     });
-  } else {
-    wireMp(new MpClient({
-      server: mpServer,
-      room: mpRoom,
-      name: mpName,
-      players: mpPlayers,
-      map: mpMap,
-      ability: mpAbility,
-      seed: mpSeed,
-    }));
   }
 }
 

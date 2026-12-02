@@ -245,34 +245,6 @@ canvas {
   margin-bottom: 8px;
 }
 
-#start-menu .mp-link-row {
-  margin-bottom: 8px;
-}
-
-#start-menu .mp-link-row label {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 9px;
-  letter-spacing: 1px;
-  opacity: 0.72;
-}
-
-#start-menu .mp-link-row input {
-  width: 100%;
-  box-sizing: border-box;
-  border: 1px solid currentColor;
-  background: #000;
-  color: inherit;
-  font: 11px/1.4 monospace;
-  padding: 5px 6px;
-  outline: none;
-}
-
-#start-menu .mp-link-row input:focus {
-  box-shadow: 0 0 8px currentColor;
-}
-
 #start-menu .mp-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;

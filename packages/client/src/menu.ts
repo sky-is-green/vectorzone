@@ -104,18 +104,35 @@ export function createStartMenu(
   const onlineHead = document.createElement('div');
   onlineHead.className = 'mp-head';
   onlineHead.textContent = 'ONLINE FFA · WEBRTC · 2 PLAYERS';
-  const onlineCodeRow = document.createElement('div');
-  onlineCodeRow.className = 'mp-link-row';
-  const onlineCodeLabel = document.createElement('label');
-  const onlineCodeSpan = document.createElement('span');
-  onlineCodeSpan.textContent = 'JOIN CODE';
-  const onlineCodeInput = document.createElement('input');
-  onlineCodeInput.type = 'text';
-  onlineCodeInput.placeholder = 'ABCDE';
-  onlineCodeInput.spellcheck = false;
+  const onlineRow = document.createElement('div');
+  onlineRow.className = 'mp-row';
+  onlineRow.style.gridTemplateColumns = '1fr 1fr';
+
+  const field = (labelText: string, value: string, placeholder: string) => {
+    const label = document.createElement('label');
+    const span = document.createElement('span');
+    span.textContent = labelText;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.value = value;
+    input.placeholder = placeholder;
+    input.spellcheck = false;
+    label.append(span, input);
+    onlineRow.append(label);
+    return input;
+  };
+
+  let savedName = 'PILOT';
+  try {
+    savedName = localStorage.getItem('vectorzone-mp-name') || savedName;
+  } catch {
+    /* private mode */
+  }
+
+  const onlineCodeInput = field('JOIN CODE', '', 'ABCDE');
   onlineCodeInput.maxLength = 8;
-  onlineCodeLabel.append(onlineCodeSpan, onlineCodeInput);
-  onlineCodeRow.append(onlineCodeLabel);
+  const nameInput = field('NAME', savedName, 'PILOT');
+
   const onlineActions = document.createElement('div');
   onlineActions.className = 'mp-actions';
   const onlineHost = document.createElement('button');
@@ -128,11 +145,17 @@ export function createStartMenu(
   onlineJoin.textContent = 'JOIN ONLINE';
   const onlineName = () => nameInput.value.trim().slice(0, 24) || 'PILOT';
   const onlineUrl = (mode: 'host' | 'join', code: string): string => {
+    const name = onlineName();
+    try {
+      localStorage.setItem('vectorzone-mp-name', name);
+    } catch {
+      /* private mode */
+    }
     const url = new URL(window.location.href);
     url.search = '';
     url.searchParams.set('webrtc', mode);
     url.searchParams.set('code', code);
-    url.searchParams.set('name', onlineName());
+    url.searchParams.set('name', name);
     url.searchParams.set('players', '2');
     url.searchParams.set('map', 'battleground');
     url.searchParams.set('ability', 'mines');
@@ -156,114 +179,8 @@ export function createStartMenu(
   const onlineNote = document.createElement('p');
   onlineNote.className = 'mp-note';
   onlineNote.textContent = 'Host keeps the tab open. WebRTC connects peers directly; some strict NATs still need a relay.';
-  online.append(onlineHead, onlineCodeRow, onlineActions, onlineNote);
+  online.append(onlineHead, onlineRow, onlineActions, onlineNote);
   panel.append(online);
-
-  const mp = document.createElement('div');
-  mp.className = 'mp-block';
-  const mpHead = document.createElement('div');
-  mpHead.className = 'mp-head';
-  mpHead.textContent = 'LAN / SELF-HOST FFA · 2 PLAYERS';
-  const mpRow = document.createElement('div');
-  mpRow.className = 'mp-row';
-
-  const field = (labelText: string, value: string, placeholder: string) => {
-    const label = document.createElement('label');
-    const span = document.createElement('span');
-    span.textContent = labelText;
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.value = value;
-    input.placeholder = placeholder;
-    input.spellcheck = false;
-    label.append(span, input);
-    mpRow.append(label);
-    return input;
-  };
-
-  const defaultServer = location.port === '8788'
-    ? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`
-    : 'ws://localhost:8788';
-  let savedName = 'PILOT';
-  let savedServer = defaultServer;
-  let savedRoom = 'LOBBY';
-  try {
-    savedName = localStorage.getItem('vectorzone-mp-name') || savedName;
-    savedServer = localStorage.getItem('vectorzone-mp-server') || savedServer;
-    savedRoom = localStorage.getItem('vectorzone-mp-room') || savedRoom;
-  } catch {
-    /* private mode */
-  }
-  // When the game itself served this page, the LAN address is the server.
-  if (location.port === '8788') savedServer = defaultServer;
-
-  const linkRow = document.createElement('div');
-  linkRow.className = 'mp-link-row';
-  const linkLabel = document.createElement('label');
-  const linkSpan = document.createElement('span');
-  linkSpan.textContent = 'JOIN LINK / CODE';
-  const linkInput = document.createElement('input');
-  linkInput.type = 'text';
-  linkInput.placeholder = 'http://192.168.1.2:8788/j/LOBBY';
-  linkInput.spellcheck = false;
-  linkLabel.append(linkSpan, linkInput);
-  linkRow.append(linkLabel);
-
-  const serverInput = field('SERVER', savedServer, 'ws://localhost:8788');
-  const roomInput = field('ROOM', savedRoom, 'LOBBY');
-  const nameInput = field('NAME', savedName, 'PILOT');
-
-  const actions = document.createElement('div');
-  actions.className = 'mp-actions';
-
-  const host = document.createElement('button');
-  host.type = 'button';
-  host.className = 'mp-join';
-  host.textContent = 'HOST FFA';
-  host.onclick = () => {
-    const base = location.port === '8788' ? location.origin : 'http://localhost:8788';
-    window.location.assign(`${base}/host`);
-  };
-
-  const join = document.createElement('button');
-  join.type = 'button';
-  join.className = 'mp-join';
-  join.textContent = 'JOIN FFA';
-  join.onclick = () => {
-    const pasted = linkInput.value.trim();
-    if (/^https?:\/\//i.test(pasted)) {
-      window.location.assign(pasted);
-      return;
-    }
-    let server = (/^wss?:\/\//i.test(pasted) ? pasted : serverInput.value.trim()) || defaultServer;
-    if (server.startsWith('https://')) server = server.replace('https://', 'wss://');
-    else if (server.startsWith('http://')) server = server.replace('http://', 'ws://');
-    else if (!/^wss?:\/\//.test(server)) server = `ws://${server}`;
-    const room = (roomInput.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)) || 'LOBBY';
-    const name = nameInput.value.trim().slice(0, 24) || 'PILOT';
-    try {
-      localStorage.setItem('vectorzone-mp-server', server);
-      localStorage.setItem('vectorzone-mp-room', room);
-      localStorage.setItem('vectorzone-mp-name', name);
-    } catch {
-      /* private mode */
-    }
-    const url = new URL(window.location.href);
-    url.search = '';
-    url.searchParams.set('mp', server);
-    url.searchParams.set('room', room);
-    url.searchParams.set('players', '2');
-    url.searchParams.set('map', 'battleground');
-    url.searchParams.set('name', name);
-    window.location.assign(url.toString());
-  };
-  actions.append(host, join);
-
-  const mpNote = document.createElement('p');
-  mpNote.className = 'mp-note';
-  mpNote.textContent = 'Share the JOIN LINK. The room code alone does not include the host address.';
-  mp.append(mpHead, linkRow, mpRow, actions, mpNote);
-  panel.append(mp);
 
   const hint = document.createElement('p');
   hint.className = 'menu-hint';

@@ -1,8 +1,8 @@
 /**
  * Host-authoritative FFA room scaffold. A room owns one deterministic World,
  * accepts one latest command per human slot, steps the sim, and emits
- * snapshots. It has no transport: the Node server or browser host drives
- * `step()` at 60 Hz and broadcasts the returned snapshot.
+ * snapshots. It has no transport: the browser host drives `step()` at 60 Hz
+ * and broadcasts the returned snapshot.
  */
 import { createWorld, stepWorld, type World } from '../world';
 import type { BlockGrid } from '../grid';

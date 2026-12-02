@@ -2,17 +2,15 @@
 
 All notable changes to VECTORZONE are recorded here.
 
-## [Unreleased] — local multiplayer FFA
+## [Unreleased] — online multiplayer FFA
 
 ### Added
 
-- Host-authoritative Node `ws` room server running the shared simulation.
 - Protocol v5 snapshots for tanks, shells, missiles, mines, caltrops, fences,
   drones, telegraphs, lava pools, storm state, volcano state, and the bomber.
 - Browser multiplayer client with per-player camera/HUD, command upload, and
   snapshot-driven visual world.
 - Start-menu MULTIPLAYER FFA join form with room-derived seeds.
-- Local two-tab FFA play via `?mp=ws://localhost:8788&room=...`.
 - Per-player colours and names in FFA, including radar contacts and killfeed.
 - Grid damage deltas for tank hulls, turrets, and structures, so multiplayer
   holes and destroyed cover match the host.
@@ -25,20 +23,14 @@ All notable changes to VECTORZONE are recorded here.
 - Local artillery aiming camera and player-controlled bomber state in
   multiplayer, including bomber aim and ownership.
 - Powerup ownership tokens on the multiplayer scoreboard.
-- Automatic socket reconnect with in-place room rejoin.
-- Full-grid snapshots for late joins and reconnects, restoring damage and
-  destroyed structures immediately.
+- Full-grid snapshots for late joins, restoring damage and destroyed
+  structures immediately.
 - PixelQR lobby join codes with a tank drawn inside a standard, phone-readable
   QR, plus copy-image/copy-link actions.
-- Combined self-host server: serves the built client, advertises LAN origins,
-  and redirects `/j/:room` into the game. `npm run serve` builds and starts it.
-- `GET /host` room creation and a `HOST FFA` menu action.
-- Shareable join links shown in the lobby, plus paste-a-link joining; remote
-  pages default to the host they were served from instead of localhost.
 - Browser-hosted WebRTC FFA: host starts a room from the menu, guests join with
   a short code, PeerJS handles signaling, and the host tab runs the shared sim.
 - Lazy-loaded WebRTC transport (~27.6 KB gz) and online host/join menu controls.
-- LAN sync fixes: missile pitch in attack mode, shells visible at the muzzle on
+- Network sync fixes: missile pitch in attack mode, shells visible at the muzzle on
   their spawn tick, local projectile/fire effects anchored to the predicted
   muzzle, storm/volcano state in snapshots, 60 Hz command throttle, and static
   mine/caltrop lists sent only when they change.
