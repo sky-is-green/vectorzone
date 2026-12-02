@@ -627,19 +627,31 @@ canvas {
 /* --- touch controls ------------------------------------------------------ */
 #touch-controls {
   position: fixed;
-  inset: auto 0 0 0;
+  inset: 0;
   z-index: 4;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 10px;
-  padding: 0 max(14px, env(safe-area-inset-right)) max(112px, calc(env(safe-area-inset-bottom) + 112px)) max(14px, env(safe-area-inset-left));
+  gap: 12px;
+  padding: 0 max(14px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
   pointer-events: none;
   touch-action: none;
 }
 
 #touch-controls[hidden] {
   display: none;
+}
+
+#touch-controls .touch-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+#touch-controls .touch-cluster > * {
+  pointer-events: auto;
 }
 
 #touch-controls .touch-stick {
@@ -651,7 +663,6 @@ canvas {
   border-radius: 50%;
   background: radial-gradient(circle, rgba(57, 255, 107, 0.08), rgba(0, 0, 0, 0.42));
   box-shadow: inset 0 0 18px rgba(57, 255, 107, 0.1);
-  pointer-events: auto;
   touch-action: none;
 }
 
@@ -670,34 +681,30 @@ canvas {
   will-change: transform;
 }
 
-#touch-controls .touch-aim {
-  margin-left: auto;
-}
-
-#touch-controls .touch-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-  pointer-events: auto;
-}
-
 #touch-controls .touch-powerups {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, 58px);
+  gap: 4px;
+}
+
+#touch-controls .touch-action-row {
+  display: grid;
+  grid-template-columns: repeat(2, 58px);
   gap: 4px;
 }
 
 #touch-controls button {
   border: 1px solid rgba(57, 255, 107, 0.75);
-  background: rgba(0, 0, 0, 0.55);
+  background: rgba(0, 0, 0, 0.58);
   color: #39ff6b;
-  font: bold 18px/1 monospace;
+  font: bold 9px/1 monospace;
   text-shadow: 0 0 6px currentColor;
   box-shadow: 0 0 10px rgba(57, 255, 107, 0.15);
-  border-radius: 8px;
+  border-radius: 7px;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  padding: 2px;
 }
 
 #touch-controls button:active {
@@ -705,33 +712,42 @@ canvas {
 }
 
 #touch-controls .touch-power {
-  width: 30px;
-  height: 28px;
-  font-size: 11px;
-  opacity: 0.8;
+  width: 58px;
+  height: 26px;
+  font-size: 8px;
+  letter-spacing: 0.5px;
+  opacity: 0.65;
 }
 
-#touch-controls .touch-fire,
+#touch-controls .touch-power.ready {
+  border-color: #ffaa33;
+  color: #ffaa33;
+  box-shadow: 0 0 10px rgba(255, 170, 51, 0.35);
+  opacity: 1;
+}
+
 #touch-controls .touch-deploy,
-#touch-controls .touch-view,
-#touch-controls .touch-fullscreen {
-  width: 88px;
-  height: 42px;
-  font-size: 10px;
-  letter-spacing: 1px;
+#touch-controls .touch-view {
+  width: 58px;
+  height: 34px;
+  font-size: 9px;
+  letter-spacing: 0.5px;
 }
 
 #touch-controls .touch-fire {
+  width: 120px;
+  height: 46px;
   border-color: #ffaa33;
   color: #ffaa33;
-  box-shadow: 0 0 12px rgba(255, 170, 51, 0.2);
+  font-size: 12px;
+  letter-spacing: 2px;
+  box-shadow: 0 0 12px rgba(255, 170, 51, 0.25);
 }
 
 #touch-controls .touch-fullscreen {
-  width: 42px;
-  height: 32px;
-  align-self: flex-end;
-  font-size: 16px;
+  width: 120px;
+  height: 26px;
+  font-size: 12px;
 }
 
 #rotate-hint {
@@ -756,7 +772,61 @@ canvas {
 @media (pointer: coarse) {
   #stats { display: none; }
   #options-toggle { top: max(6px, env(safe-area-inset-top)); right: 8px; }
-  #self-destruct { bottom: max(150px, calc(env(safe-area-inset-bottom) + 150px)); }
+  #self-destruct {
+    top: max(112px, calc(env(safe-area-inset-top) + 112px));
+    bottom: auto;
+  }
+}
+
+@media (max-width: 700px) and (orientation: landscape) {
+  #touch-controls {
+    padding-left: max(10px, env(safe-area-inset-left));
+    padding-right: max(10px, env(safe-area-inset-right));
+  }
+  #touch-controls .touch-stick {
+    width: 100px;
+    height: 100px;
+    flex-basis: 100px;
+  }
+  #touch-controls .touch-knob {
+    width: 44px;
+    height: 44px;
+    margin: -22px 0 0 -22px;
+  }
+  #touch-controls .touch-powerups,
+  #touch-controls .touch-action-row {
+    grid-template-columns: repeat(2, 48px);
+  }
+  #touch-controls .touch-power,
+  #touch-controls .touch-deploy,
+  #touch-controls .touch-view {
+    width: 48px;
+  }
+  #touch-controls .touch-fire,
+  #touch-controls .touch-fullscreen {
+    width: 100px;
+  }
+}
+
+@media (max-height: 360px) and (orientation: landscape) {
+  #touch-controls {
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  #touch-controls .touch-stick {
+    width: 88px;
+    height: 88px;
+    flex-basis: 88px;
+  }
+  #touch-controls .touch-power {
+    height: 22px;
+  }
+  #touch-controls .touch-deploy,
+  #touch-controls .touch-view {
+    height: 28px;
+  }
+  #touch-controls .touch-fire {
+    height: 38px;
+  }
 }
 
 #gameover button {
@@ -771,126 +841,6 @@ canvas {
 
 #gameover button:hover {
   background: rgba(57, 255, 107, 0.15);
-}
-
-#touch-controls .touch-actions {
-  align-items: center;
-}
-
-@media (max-width: 430px) {
-  #touch-controls .touch-stick {
-    width: 108px;
-    height: 108px;
-    flex-basis: 108px;
-  }
-  #touch-controls .touch-knob {
-    width: 46px;
-    height: 46px;
-    margin: -23px 0 0 -23px;
-  }
-  #touch-controls .touch-fire,
-  #touch-controls .touch-deploy,
-  #touch-controls .touch-view {
-    width: 78px;
-    height: 38px;
-  }
-  #touch-controls .touch-power {
-    width: 22px;
-    height: 24px;
-    font-size: 9px;
-  }
-}
-
-@media (max-width: 350px) {
-  #touch-controls .touch-stick {
-    width: 92px;
-    height: 92px;
-    flex-basis: 92px;
-  }
-  #touch-controls .touch-fire,
-  #touch-controls .touch-deploy,
-  #touch-controls .touch-view {
-    width: 70px;
-  }
-}
-
-
-/* --- landscape phone controls ------------------------------------------- */
-#touch-controls {
-  inset: 0;
-  display: block;
-  padding: 0;
-}
-
-#touch-controls .touch-drive {
-  position: absolute;
-  left: max(18px, env(safe-area-inset-left));
-  bottom: max(16px, env(safe-area-inset-bottom));
-}
-
-#touch-controls .touch-aim {
-  position: absolute;
-  right: max(18px, env(safe-area-inset-right));
-  bottom: max(16px, env(safe-area-inset-bottom));
-  margin: 0;
-}
-
-#touch-controls .touch-fire {
-  position: absolute;
-  right: max(18px, env(safe-area-inset-right));
-  bottom: max(148px, calc(env(safe-area-inset-bottom) + 148px));
-  width: 96px;
-  height: 54px;
-  font-size: 13px;
-}
-
-#touch-controls .touch-actions {
-  position: absolute;
-  left: 50%;
-  bottom: max(16px, env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  align-items: center;
-}
-
-#touch-controls .touch-power.ready {
-  border-color: #ffaa33;
-  color: #ffaa33;
-  box-shadow: 0 0 10px rgba(255, 170, 51, 0.35);
-}
-
-@media (max-width: 700px) and (orientation: landscape) {
-  #touch-controls .touch-stick {
-    width: 100px;
-    height: 100px;
-    flex-basis: 100px;
-  }
-  #touch-controls .touch-knob {
-    width: 44px;
-    height: 44px;
-    margin: -22px 0 0 -22px;
-  }
-  #touch-controls .touch-fire {
-    width: 84px;
-    height: 48px;
-    bottom: max(128px, calc(env(safe-area-inset-bottom) + 128px));
-  }
-  #touch-controls .touch-fire,
-  #touch-controls .touch-deploy,
-  #touch-controls .touch-view {
-    font-size: 9px;
-  }
-  #touch-controls .touch-deploy,
-  #touch-controls .touch-view {
-    width: 70px;
-    height: 34px;
-  }
-}
-
-@media (pointer: coarse) {
-  #self-destruct {
-    top: max(112px, calc(env(safe-area-inset-top) + 112px));
-    bottom: auto;
-  }
 }
 
 body.touch #stats {

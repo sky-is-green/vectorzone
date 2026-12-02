@@ -76,8 +76,8 @@ PeerJS's public TURN relay as a fallback; a small number of locked-down
 networks still fail.
 
 Phones/tablets use a landscape touch layout: two analog sticks, fire, deploy,
-powerup buttons, a **VIEW** toggle for third-person, and a fullscreen button
-(⛶). The game asks for landscape/fullscreen where the browser supports it;
+kill-streak reward buttons (**MISSILE / SUPER / BOMBER / ARTY**), a **VIEW**
+toggle for third-person, and a fullscreen button (⛶). The game asks for landscape/fullscreen where the browser supports it;
 portrait shows a rotate-to-landscape hint. The host tab must stay active; if
 it is backgrounded, the game warns you on return.
 

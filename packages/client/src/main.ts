@@ -1115,15 +1115,20 @@ if (touchEnabled) {
   document.body.classList.add('touch');
   const drive = makeStick('drive');
   const aim = makeStick('aim');
-  const actions = document.createElement('div');
-  actions.className = 'touch-actions';
+
   const powerups = document.createElement('div');
   powerups.className = 'touch-powerups';
+  const powerLabels = ['MISSILE', 'SUPER', 'BOMBER', 'ARTY'];
   for (let i = 1; i <= 4; i++) {
-    const button = makeKeyButton(String(i), `Digit${i}`, 'touch-power');
+    const button = makeKeyButton(powerLabels[i - 1], `Digit${i}`, 'touch-power');
+    button.title = `${i}: ${powerLabels[i - 1]}`;
     touchPowerButtons.push(button);
     powerups.append(button);
   }
+  const driveCluster = document.createElement('div');
+  driveCluster.className = 'touch-cluster';
+  driveCluster.append(powerups, drive);
+
   const fire = makeTouchButton(
     'FIRE',
     'touch-fire',
@@ -1138,6 +1143,10 @@ if (touchEnabled) {
   );
   touchDeployButton = deploy;
   const view = makeKeyButton('VIEW', 'KeyC', 'touch-view');
+  const actionRow = document.createElement('div');
+  actionRow.className = 'touch-action-row';
+  actionRow.append(deploy, view);
+
   const fullscreen = document.createElement('button');
   fullscreen.type = 'button';
   fullscreen.className = 'touch-fullscreen';
@@ -1159,8 +1168,11 @@ if (touchEnabled) {
       }).catch(() => { /* unsupported */ });
     };
   }
-  actions.append(powerups, deploy, view, fullscreen);
-  touchRoot.append(drive, aim, fire, actions);
+
+  const aimCluster = document.createElement('div');
+  aimCluster.className = 'touch-cluster';
+  aimCluster.append(fullscreen, actionRow, fire, aim);
+  touchRoot.append(driveCluster, aimCluster);
   document.body.append(touchRoot);
   const rotateHint = document.createElement('div');
   rotateHint.id = 'rotate-hint';
