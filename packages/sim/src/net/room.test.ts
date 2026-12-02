@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Room } from './room';
-import { PROTOCOL_VERSION, sanitizeCommand } from './protocol';
+import { PROTOCOL_VERSION, roomSeed, sanitizeCommand } from './protocol';
 import type { TankCommand } from '../tank';
 
 const N: TankCommand = {
@@ -21,6 +21,11 @@ function room(seed = 7) {
 }
 
 describe('FFA room scaffold', () => {
+  it('derives a stable seed from the room code', () => {
+    expect(roomSeed('LOBBY')).toBe(roomSeed('lobby'));
+    expect(roomSeed('LOBBY')).not.toBe(roomSeed('ARENA'));
+  });
+
   it('fills stable human slots and reports the lobby', () => {
     const r = room();
     expect(PROTOCOL_VERSION).toBe(2);

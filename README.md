@@ -56,16 +56,20 @@ npm run dev:server   # terminal 1
 npm run dev          # terminal 2
 ```
 
-Open two tabs in the same room:
+In the start menu, use the **MULTIPLAYER FFA** block: server
+`ws://localhost:8788`, the same room code, and a name. The first player creates
+the room; the second joins the free slot. The seed is derived from the room
+code, so both clients build the same arena without sharing a seed.
+
+Advanced/manual joins still work with URL parameters:
 
 ```text
-http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=battleground&name=ALPHA
-http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=battleground&name=BRAVO
+http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&map=battleground&name=ALPHA
+http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&map=battleground&name=BRAVO
 ```
 
-The first tab creates the room; the second joins a free slot. Both use the same
-seed and config. The server runs the only simulation; clients send commands and
-render snapshots.
+The server runs the only simulation; clients send commands and render
+snapshots.
 
 This is an early scaffold: FFA only, no lobby/countdown, no prediction or
 interpolation, and block-level damage visuals are not yet synced. See
@@ -183,8 +187,8 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **291** |
-| Client size | **179.0 KB gzipped** (budget 300 KB) |
+| Tests | **292** |
+| Client size | **179.8 KB gzipped** (budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

@@ -11,6 +11,7 @@ import {
   ABILITY_IDS,
   PROTOCOL_VERSION,
   Room,
+  roomSeed,
   TICK_DT,
   type AbilityId,
   type ClientMessage,
@@ -109,7 +110,7 @@ function joinRoom(
     const seedRaw = Number(query.get('seed'));
     const seed = Number.isFinite(seedRaw) && seedRaw !== 0
       ? Math.abs(Math.floor(seedRaw)) >>> 0
-      : (Date.now() ^ (Math.random() * 0xffffffff)) >>> 0;
+      : roomSeed(code);
     session = createSession(
       code,
       parsePlayers(query.get('players')),

@@ -59,7 +59,8 @@ values. The first client creates the room; later clients join its free slots.
 ## Current limits
 
 - FFA only; TDM multiplayer is not implemented.
-- No lobby/countdown; the room starts as soon as the first client joins.
+- The start menu has a MULTIPLAYER FFA join form; there is no countdown or
+  ready-up, and the room starts as soon as the first client joins.
 - No prediction or interpolation yet; snapshots arrive at 60 Hz for LAN play.
 - Block-level damage and structure destruction are not yet synced to clients;
   HUD status and tank death/kills are authoritative.

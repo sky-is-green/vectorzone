@@ -31,6 +31,7 @@ import {
   abilityCooldownTicks,
   MATCH_TICKS,
   PLAYABLE_ABILITY_IDS,
+  roomSeed,
   SHELL_COOLDOWN,
   type PlayerSnapshot,
   type SimEvent,
@@ -97,7 +98,15 @@ const settings = loadSettings();
 const params = new URLSearchParams(window.location.search);
 const mpRaw = params.get('mp');
 const mpEnabled = mpRaw !== null && mpRaw !== '';
-const mpServer = mpRaw === '1' || mpRaw === 'true' || !mpRaw ? 'ws://localhost:8788' : mpRaw;
+const normalizeServer = (raw: string): string => {
+  if (raw.startsWith('https://')) return raw.replace('https://', 'wss://');
+  if (raw.startsWith('http://')) return raw.replace('http://', 'ws://');
+  return /^wss?:\/\//.test(raw) ? raw : `ws://${raw}`;
+};
+const mpServer = normalizeServer(
+  mpRaw === '1' || mpRaw === 'true' || !mpRaw ? 'ws://localhost:8788' : mpRaw,
+);
+const mpRoom = (params.get('room') || 'LOBBY').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'LOBBY';
 const mpPlayers = Math.max(2, Math.min(8, Number(params.get('players') ?? 2) || 2));
 const mpMap: 'classic' | 'battleground' = params.get('map') === 'battleground' ? 'battleground' : 'classic';
 const mpAbilityParam = params.get('ability');
@@ -105,8 +114,9 @@ const mpAbility: MpOptions['ability'] =
   mpAbilityParam === 'scanner' || mpAbilityParam === 'shield' || mpAbilityParam === 'caltrops'
     ? mpAbilityParam
     : 'mines';
-const mpSeed = Math.abs(Math.floor(Number(params.get('seed') ?? 42) || 42)) >>> 0;
-const mpRoom = (params.get('room') || 'LOBBY').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'LOBBY';
+const mpSeed = params.get('seed')
+  ? Math.abs(Math.floor(Number(params.get('seed')) || 0)) >>> 0
+  : roomSeed(mpRoom);
 const mpName = (params.get('name') || `PILOT ${Math.floor(Math.random() * 900 + 100)}`).slice(0, 24);
 const world = mpEnabled
   ? createWorld(mpSeed, mpMap, mpAbility, 'ffa', { humanCount: mpPlayers, ffaEdgeSpawns: true })
@@ -1039,9 +1049,8 @@ if (!mpEnabled) {
     'text-shadow:0 0 10px rgba(57,255,107,0.55)',
   ].join(';');
   document.body.append(overlay);
-  const server = /^wss?:\/\//.test(mpServer) ? mpServer : `ws://${mpServer}`;
   mp = new MpClient({
-    server,
+    server: mpServer,
     room: mpRoom,
     name: mpName,
     players: mpPlayers,

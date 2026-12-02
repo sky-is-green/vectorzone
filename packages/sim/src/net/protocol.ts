@@ -11,6 +11,17 @@ import type { PowerupId } from '../powerups';
 
 export const PROTOCOL_VERSION = 2;
 
+/** Stable room seed: everyone who joins the same code gets the same world. */
+export function roomSeed(code: string): number {
+  const text = code.toUpperCase();
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0) || 42;
+}
+
 export interface PlayerInfo {
   id: number;
   name: string;

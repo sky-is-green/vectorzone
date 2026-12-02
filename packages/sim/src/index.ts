@@ -208,6 +208,7 @@ export { STORM_TICKS, METEOR_PERIOD, stepSky } from './sky';
 export { Room, MIN_PLAYERS, MAX_PLAYERS } from './net/room';
 export {
   PROTOCOL_VERSION,
+  roomSeed,
   sanitizeCommand,
   type PlayerInfo,
   type RoomConfig,

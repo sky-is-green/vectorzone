@@ -224,6 +224,67 @@ canvas {
   opacity: 0.55;
 }
 
+#start-menu .mp-block {
+  margin: 2px 0 14px;
+  padding-top: 12px;
+  border-top: 1px solid currentColor;
+}
+
+#start-menu .mp-head {
+  margin-bottom: 8px;
+  text-align: center;
+  font-size: 10px;
+  letter-spacing: 2px;
+  opacity: 0.7;
+}
+
+#start-menu .mp-row {
+  display: grid;
+  grid-template-columns: 1.35fr 0.8fr 0.9fr;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+#start-menu .mp-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  font-size: 9px;
+  letter-spacing: 1px;
+  opacity: 0.72;
+}
+
+#start-menu .mp-row input {
+  min-width: 0;
+  border: 1px solid currentColor;
+  background: #000;
+  color: inherit;
+  font: 11px/1.4 monospace;
+  padding: 4px 6px;
+  outline: none;
+}
+
+#start-menu .mp-row input:focus {
+  box-shadow: 0 0 8px currentColor;
+}
+
+#start-menu .mp-join {
+  width: 100%;
+  padding: 7px 10px;
+  font-weight: bold;
+  letter-spacing: 2px;
+}
+
+#start-menu .mp-note {
+  margin: 6px 0 0;
+  text-align: center;
+  font-size: 9px;
+  letter-spacing: 1px;
+  opacity: 0.48;
+}
+
+
 #start-menu .menu-footer span {
   opacity: 0.7;
   letter-spacing: 1px;

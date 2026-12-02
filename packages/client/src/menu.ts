@@ -99,6 +99,77 @@ export function createStartMenu(
   }
   panel.append(grid);
 
+  const mp = document.createElement('div');
+  mp.className = 'mp-block';
+  const mpHead = document.createElement('div');
+  mpHead.className = 'mp-head';
+  mpHead.textContent = 'MULTIPLAYER FFA · BATTLEGROUND · 2 PLAYERS';
+  const mpRow = document.createElement('div');
+  mpRow.className = 'mp-row';
+
+  const field = (labelText: string, value: string, placeholder: string) => {
+    const label = document.createElement('label');
+    const span = document.createElement('span');
+    span.textContent = labelText;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.value = value;
+    input.placeholder = placeholder;
+    input.spellcheck = false;
+    label.append(span, input);
+    mpRow.append(label);
+    return input;
+  };
+
+  let savedName = 'PILOT';
+  let savedServer = 'ws://localhost:8788';
+  let savedRoom = 'LOBBY';
+  try {
+    savedName = localStorage.getItem('vectorzone-mp-name') || savedName;
+    savedServer = localStorage.getItem('vectorzone-mp-server') || savedServer;
+    savedRoom = localStorage.getItem('vectorzone-mp-room') || savedRoom;
+  } catch {
+    /* private mode */
+  }
+
+  const serverInput = field('SERVER', savedServer, 'ws://localhost:8788');
+  const roomInput = field('ROOM', savedRoom, 'LOBBY');
+  const nameInput = field('NAME', savedName, 'PILOT');
+
+  const join = document.createElement('button');
+  join.type = 'button';
+  join.className = 'mp-join';
+  join.textContent = 'JOIN FFA';
+  join.onclick = () => {
+    let server = serverInput.value.trim() || 'ws://localhost:8788';
+    if (server.startsWith('https://')) server = server.replace('https://', 'wss://');
+    else if (server.startsWith('http://')) server = server.replace('http://', 'ws://');
+    else if (!/^wss?:\/\//.test(server)) server = `ws://${server}`;
+    const room = (roomInput.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)) || 'LOBBY';
+    const name = nameInput.value.trim().slice(0, 24) || 'PILOT';
+    try {
+      localStorage.setItem('vectorzone-mp-server', server);
+      localStorage.setItem('vectorzone-mp-room', room);
+      localStorage.setItem('vectorzone-mp-name', name);
+    } catch {
+      /* private mode */
+    }
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.searchParams.set('mp', server);
+    url.searchParams.set('room', room);
+    url.searchParams.set('players', '2');
+    url.searchParams.set('map', 'battleground');
+    url.searchParams.set('name', name);
+    window.location.assign(url.toString());
+  };
+
+  const mpNote = document.createElement('p');
+  mpNote.className = 'mp-note';
+  mpNote.textContent = 'Both players use the same room code. Seed comes from the room.';
+  mp.append(mpHead, mpRow, join, mpNote);
+  panel.append(mp);
+
   const hint = document.createElement('p');
   hint.className = 'menu-hint';
   hint.textContent = 'WASD DRIVE · ARROWS AIM · SPACE FIRE · E DEPLOY';

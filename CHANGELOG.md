@@ -11,6 +11,7 @@ All notable changes to VECTORZONE are recorded here.
   drones, telegraphs, lava pools, and the bomber.
 - Browser multiplayer client with per-player camera/HUD, command upload, and
   snapshot-driven visual world.
+- Start-menu MULTIPLAYER FFA join form with room-derived seeds.
 - Local two-tab FFA play via `?mp=ws://localhost:8788&room=...`.
 
 ### Changed

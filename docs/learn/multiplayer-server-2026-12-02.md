@@ -58,12 +58,12 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=b
   no console errors.
 - Each tab's camera followed its own tank (`ALPHA` west, `BRAVO` east).
 - Input drove both tanks and fired visible shells on both clients.
-- **291 tests**, full `npm run check` green, **179.0 KB gzipped**.
+- **292 tests**, full `npm run check` green, **179.8 KB gzipped**.
 
 ## Current limits
 
 - FFA only; no multiplayer TDM.
-- No lobby/countdown/ready-up; the room starts on first join.
+- Start-menu multiplayer join form; no countdown/ready-up, and the room starts on first join.
 - No prediction or interpolation yet.
 - Block-level damage and structure destruction are not synced; HUD status and
   death/kill events are authoritative.
@@ -73,7 +73,7 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=b
 
 ## Next
 
-1. Lobby UI and room discovery, then server deployment.
+1. Room discovery and server deployment (join form is in).
 2. Snapshot interpolation and local-tank prediction.
 3. Grid/damage deltas so holes and destroyed structures match.
 4. Per-player colours and names in FFA.
