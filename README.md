@@ -75,8 +75,11 @@ This works across different home networks. STUN handles most NATs, with
 PeerJS's public TURN relay as a fallback; a small number of locked-down
 networks still fail.
 
-Phones/tablets get on-screen drive, aim, fire, and deploy controls. The host
-tab must stay active; if it is backgrounded, the game warns you on return.
+Phones/tablets get a portrait-first touch layout: two analog sticks, fire,
+deploy, powerup buttons, a **VIEW** toggle for third-person, and a fullscreen
+button (⛶). The game asks for portrait/fullscreen where the browser supports
+it. The host tab must stay active; if it is backgrounded, the game warns you
+on return.
 
 ### QR join
 
@@ -205,7 +208,7 @@ and the tests execute it headlessly.
 | Check | Current |
 |---|---|
 | Tests | **309** |
-| Client size | **184.4 KB gzipped + 28.1 KB WebRTC + 22.8 KB QR chunks** (237.7 KB total, budget 300 KB) |
+| Client size | **185.1 KB gzipped + 28.1 KB WebRTC + 22.8 KB QR chunks** (238.8 KB total, budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

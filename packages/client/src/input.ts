@@ -20,6 +20,9 @@ let fireWasDown = false;
 let deployWasDown = false;
 let pendingPowerup: TankCommand['powerup'] | null = null;
 let selfDestructQueued = false;
+const touchAxes = { throttle: 0, turn: 0, turretYaw: 0, gunPitch: 0 };
+let touchFire = false;
+let touchDeploy = false;
 const CAPTURED = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE',
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
@@ -44,6 +47,25 @@ function onUp(e: KeyboardEvent): void {
 }
 function onBlur(): void {
   HELD.clear();
+  touchAxes.throttle = 0;
+  touchAxes.turn = 0;
+  touchAxes.turretYaw = 0;
+  touchAxes.gunPitch = 0;
+  touchFire = false;
+  touchDeploy = false;
+}
+
+export function setTouchAxes(axes: Partial<typeof touchAxes>): void {
+  const clamp = (v: number): number => Math.max(-1, Math.min(1, v));
+  if (axes.throttle !== undefined) touchAxes.throttle = clamp(axes.throttle);
+  if (axes.turn !== undefined) touchAxes.turn = clamp(axes.turn);
+  if (axes.turretYaw !== undefined) touchAxes.turretYaw = clamp(axes.turretYaw);
+  if (axes.gunPitch !== undefined) touchAxes.gunPitch = clamp(axes.gunPitch);
+}
+
+export function setTouchButton(button: 'fire' | 'deploy', down: boolean): void {
+  if (button === 'fire') touchFire = down;
+  else touchDeploy = down;
 }
 
 export function bindInput(): void {
@@ -62,11 +84,17 @@ export function readCommand(): TankCommand {
   c.turn = hullTurnAxisFromKeys(HELD.has('KeyA'), HELD.has('KeyD'));
   c.turretYaw = turretAxisFromKeys(HELD.has('ArrowLeft'), HELD.has('ArrowRight'));
   c.gunPitch = (HELD.has('ArrowUp') ? 1 : 0) - (HELD.has('ArrowDown') ? 1 : 0);
-  const fireDown = HELD.has('Space');
+  if (touchAxes.throttle !== 0 || touchAxes.turn !== 0 || touchAxes.turretYaw !== 0 || touchAxes.gunPitch !== 0) {
+    c.throttle = touchAxes.throttle;
+    c.turn = touchAxes.turn;
+    c.turretYaw = touchAxes.turretYaw;
+    c.gunPitch = touchAxes.gunPitch;
+  }
+  const fireDown = HELD.has('Space') || touchFire;
   c.fire = fireDown;
   c.firePressed = fireDown && !fireWasDown;
   fireWasDown = fireDown;
-  const deployDown = HELD.has('KeyE');
+  const deployDown = HELD.has('KeyE') || touchDeploy;
   c.deploy = deployDown;
   c.deployPressed = deployDown && !deployWasDown;
   deployWasDown = deployDown;

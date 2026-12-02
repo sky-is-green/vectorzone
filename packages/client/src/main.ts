@@ -46,7 +46,7 @@ import {
 import { AmbientAa } from './aa';
 import { buildEntityGeometry, buildEntityGeometryRange, type CellBounds } from './geometry';
 import { createHud } from './hud';
-import { bindInput, readCommand, requestSelfDestruct } from './input';
+import { bindInput, readCommand, requestSelfDestruct, setTouchAxes, setTouchButton } from './input';
 import { PALETTES } from './palette';
 import { ParticlePool } from './particles';
 import { createPost } from './post';
@@ -1014,7 +1014,72 @@ bindInput();
 const touchRoot = document.createElement('div');
 touchRoot.id = 'touch-controls';
 touchRoot.hidden = true;
-const touchButton = (label: string, code: string, className = ''): HTMLButtonElement => {
+const touchEnabled = params.get('touch') === '1'
+  || window.matchMedia('(pointer: coarse)').matches
+  || navigator.maxTouchPoints > 0;
+
+const makeStick = (kind: 'drive' | 'aim'): HTMLDivElement => {
+  const base = document.createElement('div');
+  base.className = `touch-stick touch-${kind}`;
+  const knob = document.createElement('div');
+  knob.className = 'touch-knob';
+  base.append(knob);
+  let active = false;
+  let pointerId = -1;
+  const update = (e: PointerEvent): void => {
+    const rect = base.getBoundingClientRect();
+    const radius = Math.max(1, rect.width / 2);
+    let dx = (e.clientX - (rect.left + radius)) / radius;
+    let dy = (e.clientY - (rect.top + radius)) / radius;
+    const len = Math.hypot(dx, dy);
+    if (len > 1) {
+      dx /= len;
+      dy /= len;
+    }
+    const dead = 0.12;
+    dx = Math.abs(dx) < dead ? 0 : dx;
+    dy = Math.abs(dy) < dead ? 0 : dy;
+    knob.style.transform = `translate(${dx * radius * 0.55}px, ${dy * radius * 0.55}px)`;
+    if (kind === 'drive') setTouchAxes({ throttle: -dy, turn: -dx });
+    else setTouchAxes({ turretYaw: -dx, gunPitch: -dy });
+  };
+  const reset = (): void => {
+    active = false;
+    pointerId = -1;
+    knob.style.transform = 'translate(0, 0)';
+    if (kind === 'drive') setTouchAxes({ throttle: 0, turn: 0 });
+    else setTouchAxes({ turretYaw: 0, gunPitch: 0 });
+  };
+  base.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    active = true;
+    pointerId = e.pointerId;
+    try { base.setPointerCapture(e.pointerId); } catch { /* synthetic/lost pointer */ }
+    update(e);
+  });
+  base.addEventListener('pointermove', (e) => {
+    if (!active || e.pointerId !== pointerId) return;
+    e.preventDefault();
+    update(e);
+  });
+  const release = (e: PointerEvent): void => {
+    if (e.pointerId !== pointerId) return;
+    e.preventDefault();
+    reset();
+  };
+  base.addEventListener('pointerup', release);
+  base.addEventListener('pointercancel', release);
+  base.addEventListener('lostpointercapture', release);
+  return base;
+};
+
+const makeTouchButton = (
+  label: string,
+  className: string,
+  onDown: () => void,
+  onUp: () => void,
+): HTMLButtonElement => {
   const button = document.createElement('button');
   button.type = 'button';
   button.textContent = label;
@@ -1022,44 +1087,76 @@ const touchButton = (label: string, code: string, className = ''): HTMLButtonEle
   button.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     e.stopPropagation();
-    button.setPointerCapture(e.pointerId);
-    window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+    try { button.setPointerCapture(e.pointerId); } catch { /* synthetic/lost pointer */ }
+    onDown();
   });
   const release = (e: PointerEvent): void => {
     e.preventDefault();
     e.stopPropagation();
-    window.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }));
+    onUp();
   };
   button.addEventListener('pointerup', release);
   button.addEventListener('pointercancel', release);
   button.addEventListener('lostpointercapture', release);
   return button;
 };
-if (params.get('touch') === '1' || window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0) {
-  const drive = document.createElement('div');
-  drive.className = 'touch-pad touch-drive';
-  drive.append(
-    touchButton('▲', 'KeyW', 'touch-up'),
-    touchButton('◀', 'KeyA', 'touch-left'),
-    touchButton('▼', 'KeyS', 'touch-down'),
-    touchButton('▶', 'KeyD', 'touch-right'),
+
+const makeKeyButton = (label: string, code: string, className = ''): HTMLButtonElement =>
+  makeTouchButton(
+    label,
+    className,
+    () => window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true })),
+    () => window.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true })),
   );
-  const aim = document.createElement('div');
-  aim.className = 'touch-pad touch-aim';
-  aim.append(
-    touchButton('▲', 'ArrowUp', 'touch-up'),
-    touchButton('◀', 'ArrowLeft', 'touch-left'),
-    touchButton('▼', 'ArrowDown', 'touch-down'),
-    touchButton('▶', 'ArrowRight', 'touch-right'),
-  );
+
+if (touchEnabled) {
+  const drive = makeStick('drive');
+  const aim = makeStick('aim');
   const actions = document.createElement('div');
   actions.className = 'touch-actions';
-  actions.append(
-    touchButton('FIRE', 'Space', 'touch-fire'),
-    touchButton('DEPLOY', 'KeyE', 'touch-deploy'),
+  const powerups = document.createElement('div');
+  powerups.className = 'touch-powerups';
+  powerups.append(
+    makeKeyButton('1', 'Digit1', 'touch-power'),
+    makeKeyButton('2', 'Digit2', 'touch-power'),
+    makeKeyButton('3', 'Digit3', 'touch-power'),
+    makeKeyButton('4', 'Digit4', 'touch-power'),
   );
+  const fire = makeTouchButton(
+    'FIRE',
+    'touch-fire',
+    () => setTouchButton('fire', true),
+    () => setTouchButton('fire', false),
+  );
+  const deploy = makeTouchButton(
+    'DEPLOY',
+    'touch-deploy',
+    () => setTouchButton('deploy', true),
+    () => setTouchButton('deploy', false),
+  );
+  const view = makeKeyButton('VIEW', 'KeyC', 'touch-view');
+  const fullscreen = document.createElement('button');
+  fullscreen.type = 'button';
+  fullscreen.className = 'touch-fullscreen';
+  fullscreen.textContent = '⛶';
+  fullscreen.title = 'Fullscreen';
+  fullscreen.onclick = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen?.();
+      return;
+    }
+    const root = document.documentElement;
+    void root.requestFullscreen?.({ navigationUI: 'hide' }).then(() => {
+      void screen.orientation?.lock?.('portrait').catch(() => { /* unsupported */ });
+    }).catch(() => { /* unsupported */ });
+  };
+  actions.append(powerups, fire, deploy, view, fullscreen);
   touchRoot.append(drive, aim, actions);
   document.body.append(touchRoot);
+  const rotateHint = document.createElement('div');
+  rotateHint.id = 'rotate-hint';
+  rotateHint.textContent = 'ROTATE TO PORTRAIT';
+  document.body.append(rotateHint);
 }
 
 // --- M2: arena scenery, solids, pooled smoke --------------------------------
@@ -1282,6 +1379,9 @@ const perf = {
   },
   get mpAuthTank() {
     return mpAuthTank;
+  },
+  get chase() {
+    return chase;
   },
   get mpSession() {
     return mp;
