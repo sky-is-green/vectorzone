@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import {
+  Room,
+  createWorld,
+  type GridCellSnapshot,
+  type RoomConfig,
+} from '@vectorzone/sim';
+import { applySnapshot } from './mp';
+
+function cellEq(
+  a: { type: string; hp: number } | null,
+  b: GridCellSnapshot | null,
+): boolean {
+  if (!a || !b) return a === b;
+  return a.type === b.type && a.hp === b.hp;
+}
+
+describe('multiplayer snapshot application', () => {
+  it('applies structure damage deltas so client holes match the host', () => {
+    const config: RoomConfig = {
+      seed: 7,
+      map: 'classic',
+      ability: 'mines',
+      playerCount: 2,
+    };
+    const room = new Room(config);
+    room.join('ALPHA');
+    room.join('BRAVO');
+    let snap = room.step();
+    const visual = createWorld(config.seed, config.map, config.ability, 'ffa', {
+      humanCount: 2,
+      ffaEdgeSpawns: true,
+    });
+    applySnapshot(visual, snap);
+
+    const pine = room.world.structures.find((s) => s.kind === 'pine')!;
+    room.world.pendingExplosions.push({
+      pos: [pine.x, 0.5, pine.z],
+      radius: 7,
+      damage: 100,
+      source: 'volcano',
+    });
+    snap = room.step();
+    expect(snap.gridDeltas.some((d) => d.kind === 'structure' && d.id === pine.id)).toBe(true);
+    applySnapshot(visual, snap);
+
+    const hostPine = room.world.structures.find((s) => s.id === pine.id)!;
+    const clientPine = visual.structures.find((s) => s.id === pine.id)!;
+    expect(clientPine.grid.cells.length).toBe(hostPine.grid.cells.length);
+    for (let i = 0; i < hostPine.grid.cells.length; i++) {
+      expect(cellEq(clientPine.grid.cells[i], hostPine.grid.cells[i] ?? null)).toBe(true);
+    }
+  });
+
+  it('applies grid damage deltas so client holes match the host', () => {
+    const config: RoomConfig = {
+      seed: 42,
+      map: 'battleground',
+      ability: 'mines',
+      playerCount: 2,
+    };
+    const room = new Room(config);
+    room.join('ALPHA');
+    room.join('BRAVO');
+    let snap = room.step();
+
+    const visual = createWorld(config.seed, config.map, config.ability, 'ffa', {
+      humanCount: 2,
+      ffaEdgeSpawns: true,
+    });
+    applySnapshot(visual, snap);
+
+    const target = room.world.tanks.find((t) => t.id === 1)!;
+    room.world.pendingExplosions.push({
+      pos: [target.x, 1, target.z],
+      radius: 1,
+      damage: 100,
+      source: 'missile',
+      by: 0,
+    });
+    snap = room.step();
+    expect(snap.gridDeltas.length).toBeGreaterThan(0);
+    applySnapshot(visual, snap);
+
+    const hostTank = room.world.tanks.find((t) => t.id === 1)!;
+    const clientTank = visual.tanks.find((t) => t.id === 1)!;
+    expect(clientTank.hull.cells.length).toBe(hostTank.hull.cells.length);
+    expect(clientTank.turret.cells.length).toBe(hostTank.turret.cells.length);
+    for (let i = 0; i < hostTank.hull.cells.length; i++) {
+      expect(cellEq(clientTank.hull.cells[i], hostTank.hull.cells[i] ?? null)).toBe(true);
+    }
+    for (let i = 0; i < hostTank.turret.cells.length; i++) {
+      expect(cellEq(clientTank.turret.cells[i], hostTank.turret.cells[i] ?? null)).toBe(true);
+    }
+  });
+});

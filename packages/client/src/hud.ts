@@ -26,6 +26,7 @@ export interface HudState {
   z: number;
   radarRange: number;
   known: Map<number, Known> | undefined;
+  contactColors: Map<number, number>;
   tankHeadings: Map<number, number>;
   tankTurrets: Map<number, number>;
   missiles: HudMissile[];
@@ -223,7 +224,10 @@ export function createHud(): {
           const fade = k.source === 'gunfire' || k.source === 'ping' ? Math.max(0, 1 - age / 180) : 1;
           const alpha = Math.floor(fade * 255);
           const isSuper = s.superIds.has(id);
-          const color = enemyColor(id, alpha, isSuper);
+          const custom = s.contactColors.get(id);
+          const color = custom !== undefined
+            ? `#${custom.toString(16).padStart(6, '0')}${alpha.toString(16).padStart(2, '0')}`
+            : enemyColor(id, alpha, isSuper);
           const heading = s.tankHeadings.get(id) ?? k.heading;
           const turretYaw = s.tankTurrets.get(id) ?? k.turretYaw ?? 0;
           triangle(p.x, p.y, radarDirectionYaw(heading, viewHeading), isSuper ? 8.5 : 6, color);

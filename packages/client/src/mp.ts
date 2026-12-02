@@ -11,10 +11,12 @@ import {
   createTank,
   stepAwareness,
   type Bomber,
+  type BlockType,
   type CaltropField,
   type ClientMessage,
   type Drone,
   type Fence,
+  type GridDelta,
   type LavaPool,
   type Mine,
   type Shell,
@@ -55,6 +57,58 @@ function visualTank(s: Snapshot['tanks'][number]): Tank {
   }
   tank.spawnTick = -1000;
   return tank;
+}
+
+function resetGrid(grid: { size: { x: number; y: number; z: number }; cells: ({ type: BlockType; hp: number } | null)[]; rev: number }, d: GridDelta): void {
+  if (!d.reset) return;
+  grid.size.x = d.reset.size[0];
+  grid.size.y = d.reset.size[1];
+  grid.size.z = d.reset.size[2];
+  grid.cells = d.reset.cells.map((c) => (c ? { type: c.type, hp: c.hp } : null));
+  grid.rev++;
+}
+
+function applyGridDelta(world: World, d: GridDelta): void {
+  if (d.kind === 'tank') {
+    const tank = world.tanks.find((t) => t.id === d.id);
+    if (!tank) return;
+    const grid = d.part === 'turret' ? tank.turret : tank.hull;
+    if (d.reset) {
+      resetGrid(grid, d);
+      return;
+    }
+    for (const c of d.changes ?? []) {
+      grid.cells[c.index] = c.remove
+        ? null
+        : c.type
+          ? { type: c.type, hp: c.hp ?? 1 }
+          : grid.cells[c.index];
+    }
+    grid.rev++;
+    return;
+  }
+
+  let structure = world.structures.find((s) => s.id === d.id);
+  if (!structure && d.structure && d.reset) {
+    const grid = { size: { x: 1, y: 1, z: 1 }, cells: [], rev: 0 };
+    resetGrid(grid, d);
+    structure = { id: d.id, kind: d.structure.kind, x: d.structure.x, z: d.structure.z, grid };
+    world.structures.push(structure);
+    return;
+  }
+  if (!structure) return;
+  if (d.reset) {
+    resetGrid(structure.grid, d);
+    return;
+  }
+  for (const c of d.changes ?? []) {
+    structure.grid.cells[c.index] = c.remove
+      ? null
+      : c.type
+        ? { type: c.type, hp: c.hp ?? 1 }
+        : structure.grid.cells[c.index];
+  }
+  structure.grid.rev++;
 }
 
 /** Fold a host snapshot into the local visual world. */
@@ -154,6 +208,8 @@ export function applySnapshot(world: World, snap: Snapshot): Map<number, TankSta
         targetId: 0,
       } satisfies Bomber)
     : null;
+
+  for (const d of snap.gridDeltas) applyGridDelta(world, d);
 
   // Snapshot events drive gunfire reveals, particles, killfeeds, and threats.
   world.events = snap.events;

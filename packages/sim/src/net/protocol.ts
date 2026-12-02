@@ -8,6 +8,8 @@ import type { SimEvent } from '../combat';
 import type { MapId } from '../maps';
 import type { AbilityId } from '../abilities';
 import type { PowerupId } from '../powerups';
+import type { BlockType } from '../grid';
+import type { StructureKind } from '../structure';
 
 export const PROTOCOL_VERSION = 2;
 
@@ -22,9 +24,16 @@ export function roomSeed(code: string): number {
   return (hash >>> 0) || 42;
 }
 
+export const PLAYER_COLORS = [
+  0x39ff6b, 0x35e0ff, 0xffaa33, 0xff6bd6,
+  0x9d7bff, 0xffe36b, 0x6bffb0, 0xff7b6b,
+] as const;
+
 export interface PlayerInfo {
   id: number;
   name: string;
+  /** Per-player edge/radar hue, distinct in FFA. */
+  color: number;
   /** FFA keeps everyone on team 0; hostility is by tank id. */
   team: number;
 }
@@ -66,6 +75,8 @@ export interface TankSnapshot {
 
 export interface PlayerSnapshot {
   id: number;
+  name: string;
+  color: number;
   score: number;
   lives: number;
   streak: number;
@@ -175,6 +186,27 @@ export interface BomberSnapshot {
   alive: boolean;
 }
 
+export interface GridCellSnapshot {
+  type: BlockType;
+  hp: number;
+}
+
+export interface GridCellChange {
+  index: number;
+  remove?: boolean;
+  type?: BlockType;
+  hp?: number;
+}
+
+export interface GridDelta {
+  kind: 'tank' | 'structure';
+  id: number;
+  part?: 'hull' | 'turret';
+  changes?: GridCellChange[];
+  reset?: { size: [number, number, number]; cells: (GridCellSnapshot | null)[] };
+  structure?: { kind: StructureKind; x: number; z: number };
+}
+
 export interface Snapshot {
   tick: number;
   phase: 'play' | 'over';
@@ -189,6 +221,7 @@ export interface Snapshot {
   telegraphs: TelegraphSnapshot[];
   lavaPools: LavaSnapshot[];
   bomber: BomberSnapshot | null;
+  gridDeltas: GridDelta[];
   teamScores: [number, number];
   matchWinner: number | null;
   /** Highest command sequence applied for each player this snapshot. */

@@ -128,6 +128,7 @@ let tank = world.tanks[0];
 let localTankId = 0;
 let mp: MpClient | null = null;
 let mpLocalPlayer: PlayerSnapshot | null = null;
+let mpPlayerMap = new Map<number, PlayerSnapshot>();
 let mpStatus = new Map<number, TankStatus>();
 let spectatedId: number | null = null;
 let lastKillerId: number | null = null;
@@ -321,6 +322,15 @@ function refreshStructureBody(
 const playerEdgeMat = world.mode === 'tdm' ? teamAllyMat : edgeMat;
 const hull = makeBody(tank.hull, playerEdgeMat);
 const turret = makeBody(tank.turret, playerEdgeMat);
+const mpPlayerMats = new Map<number, LineMaterial>();
+function mpPlayerMat(color: number): LineMaterial {
+  let mat = mpPlayerMats.get(color);
+  if (!mat) {
+    mat = makeLineMaterial(color, 2.4);
+    mpPlayerMats.set(color, mat);
+  }
+  return mat;
+}
 turret.group.position.set(tank.turretPivot.x, tank.turretPivot.y, tank.turretPivot.z);
 // real turret order: yaw about the vertical, THEN pitch about the traversed
 // horizontal axis. Default XYZ Euler order couples them wrongly (F1).
@@ -1097,7 +1107,10 @@ function frame(now: number): void {
       const consumed = mp.consume();
       if (consumed) {
         mpStatus = applySnapshot(world, consumed.snapshot);
-        mpLocalPlayer = consumed.snapshot.players.find((p) => p.id === localTankId) ?? null;
+        mpPlayerMap = new Map(consumed.snapshot.players.map((p) => [p.id, p]));
+        mpLocalPlayer = mpPlayerMap.get(localTankId) ?? null;
+        const localColor = mpLocalPlayer?.color;
+        if (localColor !== undefined) playerEdgeMat.color.setHex(localColor);
         evQueue.push(...consumed.events);
         stepped = 1;
       }
@@ -1305,7 +1318,10 @@ function frame(now: number): void {
           turretMats: { active, dim },
         };
       } else {
-        const bodyMat = world.mode === 'tdm' ? (t.team === 0 ? teamAllyMat : teamEnemyMat) : edgeMat;
+        const playerColor = mp && t.human ? mpPlayerMap.get(t.id)?.color : undefined;
+        const bodyMat = mp
+          ? (playerColor !== undefined ? mpPlayerMat(playerColor) : teamEnemyMat)
+          : (world.mode === 'tdm' ? (t.team === 0 ? teamAllyMat : teamEnemyMat) : edgeMat);
         eb = { hull: makeBody(t.hull, bodyMat), turret: makeBody(t.turret, bodyMat) };
       }
       eb.turret.group.position.set(t.turretPivot.x, t.turretPivot.y, t.turretPivot.z);
@@ -1740,16 +1756,23 @@ function frame(now: number): void {
           killerKind: ev.by === null ? undefined : world.brains.get(ev.by)?.kind,
         })}`;
         spectatedId = null;
-        killfeed.push({ text: ev.cause === 'selfDestruct' ? 'YOU SELF-DESTRUCTED' : ev.by === null ? 'THE ZONE KILLED YOU' : 'ENEMY KILLED YOU', born: now });
+        const killerName = ev.by !== null ? mpPlayerMap.get(ev.by)?.name : null;
+        killfeed.push({ text: ev.cause === 'selfDestruct' ? 'YOU SELF-DESTRUCTED' : ev.by === null ? 'THE ZONE KILLED YOU' : killerName ? `${killerName} KILLED YOU` : 'ENEMY KILLED YOU', born: now });
       } else if (ev.cause === 'selfDestruct') {
         killfeed.push({ text: 'ENEMY SELF-DESTRUCTED', born: now });
-      } else if (ev.by === 0) {
-        killfeed.push({ text: `YOU KILLED ${world.brains.get(ev.id)?.kind === 'super' ? 'SUPERTANK' : 'TANK'}`, born: now });
+      } else if (ev.by === localTankId) {
+        const victimName = mpPlayerMap.get(ev.id)?.name;
+        killfeed.push({ text: victimName ? `YOU KILLED ${victimName}` : `YOU KILLED ${world.brains.get(ev.id)?.kind === 'super' ? 'SUPERTANK' : 'TANK'}`, born: now });
+      } else if (mp) {
+        const killerName = ev.by !== null ? mpPlayerMap.get(ev.by)?.name : null;
+        const victimName = mpPlayerMap.get(ev.id)?.name;
+        if (killerName) killfeed.push({ text: `${killerName} KILLED ${victimName ?? 'TANK'}`, born: now });
+        else if (victimName) killfeed.push({ text: `${victimName} DESTROYED`, born: now });
       }
-    } else if (ev.kind === 'kill' && ev.by === 0) {
+    } else if (ev.kind === 'kill' && ev.by === localTankId) {
       killfeed.push({ text: ev.what === 'bomber' ? 'YOU DOWNED BOMBER' : 'YOU DOWNED MISSILE', born: now });
     }
-    if (ev.kind === 'blockDestroyed' && ev.by !== 0 && Math.hypot(ev.pos[0] - tank.x, ev.pos[2] - tank.z) < 4) {
+    if (ev.kind === 'blockDestroyed' && ev.by !== localTankId && Math.hypot(ev.pos[0] - tank.x, ev.pos[2] - tank.z) < 4) {
       shakeAmp = Math.min(0.5, shakeAmp + impactShake(Math.hypot(ev.pos[0] - tank.x, ev.pos[2] - tank.z)));
     }
     if (ev.kind === 'fire') {
@@ -2004,6 +2027,9 @@ function frame(now: number): void {
     z: tank.z,
     radarRange,
     known: world.awareness.get(localTankId),
+    contactColors: mp
+      ? new Map([...mpPlayerMap.values()].filter((p) => p.id !== localTankId).map((p) => [p.id, p.color]))
+      : new Map(),
     tankHeadings,
     tankTurrets,
     missiles: world.missiles.map((m) => ({

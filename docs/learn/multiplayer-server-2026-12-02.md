@@ -51,6 +51,19 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=b
 http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=battleground&name=BRAVO
 ```
 
+## Player identity and damage sync
+
+- Every human gets a stable colour from `PLAYER_COLORS`, carried in
+  `PlayerInfo`/`PlayerSnapshot`.
+- The local hull uses its own colour; remote human hulls use theirs.
+- Radar contacts use the remote player's colour, and the killfeed resolves
+  killer/victim names from the snapshot roster.
+- `Room` keeps a per-grid cache and emits `gridDeltas` for tank hulls, turrets,
+  and structures. New or replaced grids arrive as a full reset; otherwise only
+  changed cells are sent.
+- The client applies deltas directly to the visual world and bumps `grid.rev`
+  so meshes rebuild exactly like single-player.
+
 ## Verification
 
 - Two-tab run: both clients reported the same two human tanks, same positions
@@ -58,15 +71,15 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=b
   no console errors.
 - Each tab's camera followed its own tank (`ALPHA` west, `BRAVO` east).
 - Input drove both tanks and fired visible shells on both clients.
-- **292 tests**, full `npm run check` green, **179.8 KB gzipped**.
+- **294 tests**, full `npm run check` green, **180.4 KB gzipped**.
 
 ## Current limits
 
 - FFA only; no multiplayer TDM.
 - Start-menu multiplayer join form; no countdown/ready-up, and the room starts on first join.
 - No prediction or interpolation yet.
-- Block-level damage and structure destruction are not synced; HUD status and
-  death/kill events are authoritative.
+- Tank/structure grid damage is synced with per-cell deltas (including full
+  resets for spawned or replaced grids).
 - Powerups, abilities, artillery camera, and scanner beacons are only partly
   represented remotely.
 - Local/LAN only; no public server or WebRTC/PixelQR join flow yet.
@@ -75,6 +88,4 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=b
 
 1. Room discovery and server deployment (join form is in).
 2. Snapshot interpolation and local-tank prediction.
-3. Grid/damage deltas so holes and destroyed structures match.
-4. Per-player colours and names in FFA.
-5. TDM multiplayer and reconnect.
+3. TDM multiplayer and reconnect.

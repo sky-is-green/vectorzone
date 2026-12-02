@@ -13,6 +13,9 @@ All notable changes to VECTORZONE are recorded here.
   snapshot-driven visual world.
 - Start-menu MULTIPLAYER FFA join form with room-derived seeds.
 - Local two-tab FFA play via `?mp=ws://localhost:8788&room=...`.
+- Per-player colours and names in FFA, including radar contacts and killfeed.
+- Grid damage deltas for tank hulls, turrets, and structures, so multiplayer
+  holes and destroyed cover match the host.
 
 ### Changed
 

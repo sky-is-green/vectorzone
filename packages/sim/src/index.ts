@@ -208,6 +208,7 @@ export { STORM_TICKS, METEOR_PERIOD, stepSky } from './sky';
 export { Room, MIN_PLAYERS, MAX_PLAYERS } from './net/room';
 export {
   PROTOCOL_VERSION,
+  PLAYER_COLORS,
   roomSeed,
   sanitizeCommand,
   type PlayerInfo,
@@ -218,6 +219,9 @@ export {
   type PlayerSnapshot,
   type MissileSnapshot,
   type Snapshot,
+  type GridCellSnapshot,
+  type GridCellChange,
+  type GridDelta,
   type ShellSnapshot,
   type MineSnapshot,
   type CaltropSnapshot,

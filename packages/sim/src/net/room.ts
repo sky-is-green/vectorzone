@@ -5,14 +5,18 @@
  * `step()` at 60 Hz and broadcasts the returned snapshot.
  */
 import { createWorld, stepWorld, type World } from '../world';
+import type { BlockGrid } from '../grid';
 import { neutralCommand, type TankCommand } from '../tank';
 import { tankEffectiveness, typeHp } from '../systems';
 import { fenceAlive } from '../fence';
 import {
+  PLAYER_COLORS,
   sanitizeCommand,
   type PlayerInfo,
   type PlayerSnapshot,
   type RoomConfig,
+  type GridDelta,
+  type GridCellSnapshot,
   type Snapshot,
 } from './protocol';
 
@@ -25,6 +29,8 @@ export class Room {
   private readonly players = new Map<number, PlayerInfo>();
   private readonly latest = new Map<number, TankCommand>();
   private readonly lastSeq = new Map<number, number>();
+  private readonly gridCache = new Map<string, { grid: BlockGrid; cells: (GridCellSnapshot | null)[] }>();
+  private readonly initialStructures: Set<number>;
 
   constructor(config: RoomConfig) {
     if (config.playerCount < MIN_PLAYERS || config.playerCount > MAX_PLAYERS) {
@@ -34,6 +40,7 @@ export class Room {
     this.world = createWorld(config.seed, config.map, config.ability, 'ffa', {
       humanCount: config.playerCount,
     });
+    this.initialStructures = new Set(this.world.structures.map((s) => s.id));
   }
 
   get playerCount(): number {
@@ -59,7 +66,7 @@ export class Room {
     }
     if (id < 0) return null;
     const clean = name.trim().slice(0, 24) || `PLAYER ${id + 1}`;
-    const info: PlayerInfo = { id, name: clean, team: 0 };
+    const info: PlayerInfo = { id, name: clean, color: PLAYER_COLORS[id % PLAYER_COLORS.length], team: 0 };
     this.players.set(id, info);
     return info;
   }
@@ -102,6 +109,71 @@ export class Room {
     return this.snapshot();
   }
 
+  private gridCells(grid: BlockGrid): (GridCellSnapshot | null)[] {
+    return grid.cells.map((c) => (c ? { type: c.type, hp: c.hp } : null));
+  }
+
+  private gridDelta(
+    key: string,
+    kind: 'tank' | 'structure',
+    id: number,
+    grid: BlockGrid,
+    part?: 'hull' | 'turret',
+    structure?: { kind: import('../structure').StructureKind; x: number; z: number },
+  ): GridDelta | null {
+    const cells = this.gridCells(grid);
+    const cached = this.gridCache.get(key);
+    if (!cached) {
+      this.gridCache.set(key, { grid, cells });
+      if (kind === 'structure' && !this.initialStructures.has(id) && structure) {
+        return {
+          kind, id, structure,
+          reset: { size: [grid.size.x, grid.size.y, grid.size.z], cells },
+        };
+      }
+      return null;
+    }
+    if (cached.grid !== grid) {
+      this.gridCache.set(key, { grid, cells });
+      return {
+        kind, id, part, structure,
+        reset: { size: [grid.size.x, grid.size.y, grid.size.z], cells },
+      };
+    }
+    const changes = [];
+    for (let i = 0; i < cells.length; i++) {
+      const before = cached.cells[i] ?? null;
+      const after = cells[i] ?? null;
+      if (!before && !after) continue;
+      if (before && after && before.type === after.type && before.hp === after.hp) continue;
+      changes.push({
+        index: i,
+        remove: after === null ? true : undefined,
+        type: after?.type,
+        hp: after?.hp,
+      });
+    }
+    this.gridCache.set(key, { grid, cells });
+    return changes.length ? { kind, id, part, changes } : null;
+  }
+
+  private gridDeltas(): GridDelta[] {
+    const out: GridDelta[] = [];
+    for (const t of this.world.tanks) {
+      const hull = this.gridDelta(`t:${t.id}:hull`, 'tank', t.id, t.hull, 'hull');
+      if (hull) out.push(hull);
+      const turret = this.gridDelta(`t:${t.id}:turret`, 'tank', t.id, t.turret, 'turret');
+      if (turret) out.push(turret);
+    }
+    for (const s of this.world.structures) {
+      const delta = this.gridDelta(`s:${s.id}`, 'structure', s.id, s.grid, undefined, {
+        kind: s.kind, x: s.x, z: s.z,
+      });
+      if (delta) out.push(delta);
+    }
+    return out;
+  }
+
   snapshot(): Snapshot {
     const w = this.world;
     // Player 0's legacy solo fields are authoritative for v1 code paths;
@@ -123,6 +195,8 @@ export class Room {
       if (!p) continue;
       players.push({
         id: info.id,
+        name: info.name,
+        color: info.color,
         score: p.score,
         lives: p.lives,
         streak: p.streak,
@@ -209,6 +283,7 @@ export class Room {
       lavaPools: w.lavaPools.map((p) => ({
         x: p.x, z: p.z, radius: p.radius, markerRadius: p.markerRadius, untilTick: p.untilTick,
       })),
+      gridDeltas: this.gridDeltas(),
       bomber: w.bomber
         ? {
             id: w.bomber.id, x: w.bomber.pos[0], y: w.bomber.pos[1], z: w.bomber.pos[2],

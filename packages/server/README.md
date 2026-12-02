@@ -62,8 +62,10 @@ values. The first client creates the room; later clients join its free slots.
 - The start menu has a MULTIPLAYER FFA join form; there is no countdown or
   ready-up, and the room starts as soon as the first client joins.
 - No prediction or interpolation yet; snapshots arrive at 60 Hz for LAN play.
-- Block-level damage and structure destruction are not yet synced to clients;
-  HUD status and tank death/kills are authoritative.
+- Grid damage deltas keep tank holes and destroyed structures in sync; shell
+  impacts that only chip a block still resolve on the host first.
+- FFA players get distinct hull colours, radar contacts, names, and killfeed
+  entries.
 - Powerups, abilities, and the artillery camera are only partially reflected in
   the remote client.
 - Local/LAN first. A public server and WebRTC/PixelQR joins come later.

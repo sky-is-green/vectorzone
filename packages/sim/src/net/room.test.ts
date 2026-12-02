@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Room } from './room';
-import { PROTOCOL_VERSION, roomSeed, sanitizeCommand } from './protocol';
+import { PLAYER_COLORS, PROTOCOL_VERSION, roomSeed, sanitizeCommand } from './protocol';
 import type { TankCommand } from '../tank';
 
 const N: TankCommand = {
@@ -32,8 +32,10 @@ describe('FFA room scaffold', () => {
     expect(r.playerCount).toBe(0);
     const a = r.join('ALPHA');
     const b = r.join('BRAVO');
-    expect(a).toEqual({ id: 0, name: 'ALPHA', team: 0 });
-    expect(b).toEqual({ id: 1, name: 'BRAVO', team: 0 });
+    expect(a).toMatchObject({ id: 0, name: 'ALPHA', team: 0 });
+    expect(b).toMatchObject({ id: 1, name: 'BRAVO', team: 0 });
+    expect(a!.color).toBe(PLAYER_COLORS[0]);
+    expect(b!.color).toBe(PLAYER_COLORS[1]);
     expect(r.listPlayers().map((p) => p.id)).toEqual([0, 1]);
     expect(r.isFull).toBe(true);
     expect(r.join('CHARLIE')).toBeNull();
