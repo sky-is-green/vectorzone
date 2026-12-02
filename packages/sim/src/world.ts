@@ -1921,7 +1921,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     stepTank(t, cmd, TICK_DT, w.arenaHalf);
     t.cooldown = Math.max(0, t.cooldown - TICK_DT);
     if (cmd.fire && t.cooldown === 0 && anchorCells(t.turret, 'turret').length > 0) {
-      const dir = turretForward(t);
+      const dir = cmd.aimDir ?? turretForward(t);
       const muzzle = turretToWorld(t, [0, BLOCK_SIZE, (t.turret.size.z / 2) * BLOCK_SIZE + 0.15]);
       w.shells.push({ id: w.nextId++, owner: t.id, pos: muzzle, dir, budget: SHELL_BUDGET, alive: true, spawnedTick: w.tick });
       const brainK = w.brains.get(t.id)?.kind;

@@ -45,6 +45,8 @@ export interface TankCommand {
   artilleryFire?: boolean;
   /** One-shot cancel that forfeits the called bombardment. */
   artilleryCancel?: boolean;
+  /** Client-predicted turret direction at fire time (host-authoritative use). */
+  aimDir?: V3;
 }
 
 export const neutralCommand = (): TankCommand => ({

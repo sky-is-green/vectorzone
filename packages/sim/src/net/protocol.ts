@@ -289,6 +289,12 @@ export function sanitizeCommand(input: TankCommand): TankCommand {
     Number.isFinite(aim.z)
     ? { x: aim.x, z: aim.z }
     : undefined;
+  const rawDir = input.aimDir;
+  let aimDir: [number, number, number] | undefined;
+  if (rawDir && rawDir.every((v) => Number.isFinite(v))) {
+    const len = Math.hypot(rawDir[0], rawDir[1], rawDir[2]);
+    if (len > 1e-4) aimDir = [rawDir[0] / len, rawDir[1] / len, rawDir[2] / len];
+  }
   return {
     throttle: axis(input.throttle),
     turn: axis(input.turn),
@@ -303,5 +309,6 @@ export function sanitizeCommand(input: TankCommand): TankCommand {
     artilleryAim,
     artilleryFire: flag(input.artilleryFire),
     artilleryCancel: flag(input.artilleryCancel),
+    aimDir,
   };
 }

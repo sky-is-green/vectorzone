@@ -1219,6 +1219,12 @@ const perf = {
   get mpSession() {
     return mp;
   },
+  get mpPlayers() {
+    return mpPlayerMap;
+  },
+  get enemyBodies() {
+    return enemyBodies;
+  },
   get rebuildLog() {
     return rebuildLog;
   },
@@ -1547,7 +1553,6 @@ function frame(now: number): void {
   let simMs = 0;
   let stepped = 0;
   if (mp) {
-    if (gameStarted && mp.connected) mp.sendCommand(cmd);
     if (gameStarted) {
       const consumed = mp.consume();
       if (consumed) {
@@ -1608,6 +1613,12 @@ function frame(now: number): void {
         evQueue.push(...consumed.events);
         stepped = 1;
       }
+    }
+    if (gameStarted && mp.connected) {
+      // The host fires from the server turret; send the predicted muzzle
+      // direction so the shot leaves along the local crosshair.
+      cmd.aimDir = turretForward(tank);
+      mp.sendCommand(cmd);
     }
     accumulator = 0;
   } else if (gameStarted && world.phase !== 'over') {
@@ -1832,6 +1843,18 @@ function frame(now: number): void {
     }
     refreshBody(eb.hull, t.hull, `tank${t.id}-hull`);
     refreshBody(eb.turret, t.turret, `tank${t.id}-turret`);
+    if (!eb.turretMats) {
+      // Bodies may be created before the first snapshot roster arrives, so
+      // recolour them once the per-player colour is known.
+      const playerColor = mp && t.human ? mpPlayerMap.get(t.id)?.color : undefined;
+      const desired = mp
+        ? (playerColor !== undefined ? mpPlayerMat(playerColor) : teamEnemyMat)
+        : (world.mode === 'tdm' ? (t.team === 0 ? teamAllyMat : teamEnemyMat) : edgeMat);
+      if (eb.hull.lines.material !== desired) {
+        eb.hull.lines.material = desired;
+        eb.turret.lines.material = desired;
+      }
+    }
     if (eb.turretMats) {
       const warming = !t.dormant && t.warmupUntil !== undefined && world.tick < t.warmupUntil;
       const flashOn = Math.floor(world.tick / 5) % 2 === 0;

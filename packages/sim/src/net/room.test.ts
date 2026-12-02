@@ -139,6 +139,17 @@ describe('FFA room scaffold', () => {
     expect(tank.kind).toBe('super');
   });
 
+  it('fires along the client-predicted aim direction', () => {
+    const r = room();
+    r.join('A');
+    r.join('B');
+    r.setCommand(0, 1, { ...N, fire: true, aimDir: [0, 0, 1] });
+    const shell = r.step().shells.find((s) => s.owner === 0)!;
+    expect(shell.dirX).toBeCloseTo(0, 5);
+    expect(shell.dirY).toBeCloseTo(0, 5);
+    expect(shell.dirZ).toBeCloseTo(1, 5);
+  });
+
   it('leaves a freshly fired shell at the muzzle for one tick', () => {
     const r = room();
     r.join('A');
