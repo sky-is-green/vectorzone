@@ -12,6 +12,8 @@ asset downloads.
 - **Destructible block tanks.** Shoot a hole clean through a hull, detach
   chunks, collapse walls, and leave persistent rubble cover.
 - **Two modes.** FFA deathmatch and a three-stage TDM base assault.
+- **Online FFA.** Host a WebRTC room from the game tab and share a short join
+  code; peers connect across networks with no port forwarding.
 - **Two maps.** FOREST's dense pines and BATTLEGROUND's open, hazard-heavy
   arena.
 - **A living arena.** Volcano, lava, neutral mines, caltrops, collapsing
@@ -21,13 +23,15 @@ asset downloads.
 - **A full kill-streak ladder.** Missile strike, supertank, player-flown
   bomber, and a once-per-match top-down artillery bombard.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
-  and covered by 291 tests.
+  and covered by 308 tests.
 
 ## Play
 
 **Live:** **https://sky-is-green.github.io/vectorzone/**
 
-No install. Keyboard and mouse in a current desktop browser.
+No install. Keyboard and mouse in a current desktop browser. Choose **HOST
+ONLINE** and share the join code, or enter a friend's code under **JOIN
+ONLINE**.
 
 ## Media
 
