@@ -439,3 +439,75 @@ canvas {
   0%, 100% { opacity: 0.55; }
   50% { opacity: 1; }
 }
+
+
+/* --- multiplayer scoreboard --------------------------------------------- */
+#mp-scoreboard {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 15;
+  width: min(620px, calc(100vw - 48px));
+  transform: translate(-50%, -50%);
+  padding: 16px 18px 14px;
+  border: 1px solid #39ff6b;
+  background: rgba(0, 0, 0, 0.9);
+  color: #39ff6b;
+  font: bold 12px/1.5 monospace;
+  letter-spacing: 1px;
+  text-shadow: 0 0 8px rgba(57, 255, 107, 0.45);
+  box-shadow: 0 0 30px rgba(57, 255, 107, 0.18);
+  pointer-events: none;
+}
+
+#mp-scoreboard h2 {
+  margin: 0 0 2px;
+  text-align: center;
+  font-size: 14px;
+  letter-spacing: 4px;
+}
+
+#mp-scoreboard .mp-score-head {
+  margin-bottom: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid currentColor;
+  text-align: center;
+  font-size: 9px;
+  letter-spacing: 2px;
+  opacity: 0.55;
+}
+
+#mp-scoreboard .mp-score-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+#mp-scoreboard .mp-score-list li {
+  display: grid;
+  grid-template-columns: 12px 1fr 70px 60px 46px;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 2px;
+  border-bottom: 1px solid rgba(57, 255, 107, 0.16);
+}
+
+#mp-scoreboard .mp-score-list li:first-child {
+  color: #fff;
+}
+
+#mp-scoreboard i {
+  width: 8px;
+  height: 8px;
+}
+
+#mp-scoreboard .mp-score-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#mp-scoreboard .mp-score-list li span:nth-child(n + 3) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

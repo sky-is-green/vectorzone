@@ -112,6 +112,7 @@ FFA spawns at the arena perimeter. Hazard fields are kept clear of every spawn.
 | `3` | Player bomber (7-kill streak) |
 | `4` | Artillery bombard (9-kill streak, once per match) |
 | `C` | Periscope / chase camera; bomber chase / under-belly camera |
+| `Tab` (multiplayer) | Hold for the FFA scoreboard |
 | Mouse wheel / `[` `]` | Zoom the minimap |
 | `R` | Restart after the results screen |
 
@@ -191,8 +192,8 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **295** |
-| Client size | **181.5 KB gzipped** (budget 300 KB) |
+| Tests | **297** |
+| Client size | **182.2 KB gzipped** (budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

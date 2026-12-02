@@ -66,6 +66,11 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=b
 - Snapshot application blends `previous` into `latest` with a frame-time alpha.
   Tanks, shells, missiles, and the bomber interpolate; the local tank always
   takes the latest values so aiming and driving stay responsive.
+- Player snapshots carry ability id, charges, and cooldown, so the local ability
+  readout no longer falls back to stale client-only state.
+- Holding `Tab` opens an FFA scoreboard built from the snapshot roster.
+- Player mines now cap on owned mines, not neutral map mines, so the default
+  BATTLEGROUND FFA map can deploy its mine ability.
 
 ## Lobby and countdown
 
@@ -88,7 +93,7 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=b
 - Input drove both tanks and fired visible shells on both clients.
 - Lobby run: one client waited at `WAITING FOR 1 PLAYER`; the second triggered a
   3-second countdown, then both clients entered the match on opposite edges.
-- **295 tests**, full `npm run check` green, **181.5 KB gzipped**.
+- **297 tests**, full `npm run check` green, **182.2 KB gzipped**.
 
 ## Current limits
 
@@ -100,8 +105,9 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=b
   movement prediction yet.
 - Tank/structure grid damage is synced with per-cell deltas (including full
   resets for spawned or replaced grids).
-- Powerups, abilities, artillery camera, and scanner beacons are only partly
-  represented remotely.
+- Ability charges and cooldowns sync for every player; deployed mines,
+  caltrops, shields, scanners, and telegraphs already render from snapshots.
+  Powerup ownership and the remote artillery aiming view are not visualised.
 - Local/LAN only; no public server or WebRTC/PixelQR join flow yet.
 
 ## Next

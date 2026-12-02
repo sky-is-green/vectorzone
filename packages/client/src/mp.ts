@@ -262,6 +262,11 @@ export function applySnapshot(
       } satisfies Bomber)
     : null;
 
+  for (const p of snap.players) {
+    if (p.ability) world.abilities.set(p.id, { ...p.ability });
+    else world.abilities.delete(p.id);
+  }
+
   for (const d of snap.gridDeltas) applyGridDelta(world, d);
 
   // Snapshot events drive gunfire reveals, particles, killfeeds, and threats.

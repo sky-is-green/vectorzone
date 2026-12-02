@@ -131,6 +131,8 @@ let mp: MpClient | null = null;
 let mpLocalPlayer: PlayerSnapshot | null = null;
 let mpLobby: LobbyState | null = null;
 let mpLobbyStatus: HTMLElement | null = null;
+let mpScoreboard: HTMLElement | null = null;
+let mpScoreboardVisible = false;
 let mpPlayerMap = new Map<number, PlayerSnapshot>();
 
 function updateLobbyStatus(): void {
@@ -150,6 +152,37 @@ function updateLobbyStatus(): void {
   mpLobbyStatus.textContent = missing > 0
     ? `WAITING FOR ${missing} PLAYER${missing === 1 ? '' : 'S'}`
     : 'READY';
+}
+
+function renderScoreboard(): void {
+  if (!mpScoreboard) return;
+  const players = [...mpPlayerMap.values()]
+    .sort((a, b) => b.score - a.score || b.kills - a.kills || a.id - b.id);
+  mpScoreboard.replaceChildren();
+  const title = document.createElement('h2');
+  title.textContent = `FFA ROOM ${mpRoom}`;
+  const head = document.createElement('div');
+  head.className = 'mp-score-head';
+  head.textContent = 'PLAYER · SCORE · K / D · STREAK';
+  const list = document.createElement('ol');
+  list.className = 'mp-score-list';
+  for (const p of players) {
+    const row = document.createElement('li');
+    const swatch = document.createElement('i');
+    swatch.style.background = `#${p.color.toString(16).padStart(6, '0')}`;
+    const name = document.createElement('span');
+    name.className = 'mp-score-name';
+    name.textContent = p.id === localTankId ? `${p.name} (YOU)` : p.name;
+    const score = document.createElement('span');
+    score.textContent = String(p.score).padStart(6, '0');
+    const kd = document.createElement('span');
+    kd.textContent = `${p.kills} / ${p.deaths}`;
+    const streak = document.createElement('span');
+    streak.textContent = p.streak > 0 ? `x${p.streak}` : '—';
+    row.append(swatch, name, score, kd, streak);
+    list.append(row);
+  }
+  mpScoreboard.append(title, head, list);
 }
 let mpStatus = new Map<number, TankStatus>();
 let spectatedId: number | null = null;
@@ -1081,6 +1114,30 @@ if (!mpEnabled) {
   ].join(';');
   document.body.append(overlay);
 
+  mpScoreboard = document.createElement('div');
+  mpScoreboard.id = 'mp-scoreboard';
+  mpScoreboard.hidden = true;
+  document.body.append(mpScoreboard);
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Tab') {
+      e.preventDefault();
+      mpScoreboardVisible = true;
+      if (mpScoreboard) mpScoreboard.hidden = !gameStarted;
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Tab') {
+      e.preventDefault();
+      mpScoreboardVisible = false;
+      if (mpScoreboard) mpScoreboard.hidden = true;
+    }
+  });
+  window.addEventListener('blur', () => {
+    mpScoreboardVisible = false;
+    if (mpScoreboard) mpScoreboard.hidden = true;
+  });
+
   const renderLobby = (lobby: LobbyState | null, note = ''): void => {
     mpLobby = lobby;
     overlay.replaceChildren();
@@ -1158,6 +1215,10 @@ function frame(now: number): void {
   accumulator += dt;
   const cmd = readCommand();
   if (mp && !gameStarted) updateLobbyStatus();
+  if (mp && mpScoreboard && mpScoreboardVisible && gameStarted) {
+    mpScoreboard.hidden = false;
+    renderScoreboard();
+  }
   // The tactical view owns the cursor; project it onto the ground plane.
   if (gameStarted && world.artilleryAim && artilleryCamActive) {
     artilleryNdc.set(pointer.x, pointer.y);
@@ -2155,7 +2216,7 @@ function frame(now: number): void {
     respawnReady: mp
       ? !tank.alive && mpLocalPlayer !== null && mpLocalPlayer.respawnTick > 0 && world.tick >= mpLocalPlayer.respawnTick
       : canSpectate && !tank.alive && world.respawnTick > 0 && world.tick >= world.respawnTick,
-    ability: mp ? null : ability,
+    ability,
     mineBlips: world.mines.filter((m) => m.owner === localTankId).map((m) => ({ x: m.x, z: m.z, armed: m.armed })),
     caltropBlips: world.caltrops.filter((c) => c.owner === localTankId).map((c) => ({ x: c.x, z: c.z })),
     shieldLines: world.fences

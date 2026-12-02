@@ -91,6 +91,7 @@ export interface PlayerSnapshot {
   deaths: number;
   respawnTick: number;
   powerups: { missile: boolean; supertank: boolean; bomber: boolean; artillery: boolean };
+  ability: { id: AbilityId; charges: number; cooldownUntil: number } | null;
 }
 
 export interface MissileSnapshot {

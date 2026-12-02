@@ -121,5 +121,7 @@ describe('FFA room scaffold', () => {
     expect(Array.isArray(snap.drones)).toBe(true);
     expect(Array.isArray(snap.telegraphs)).toBe(true);
     expect(Array.isArray(snap.lavaPools)).toBe(true);
+    const p0 = snap.players.find((p) => p.id === 0)!;
+    expect(p0.ability).toMatchObject({ id: 'mines', charges: 3, cooldownUntil: 0 });
   });
 });

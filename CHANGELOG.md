@@ -19,7 +19,13 @@ All notable changes to VECTORZONE are recorded here.
 - Snapshot interpolation for remote tanks, shells, missiles, and the bomber,
   while the local tank stays on the newest snapshot.
 - Pre-match lobby roster and a 3-second countdown once the room fills.
-- Distinct per-player colours and names across hulls, radar, and the killfeed.
+- Multiplayer scoreboard (hold `Tab`) with score, kills/deaths, and streak.
+- Ability charges and cooldowns synced from the host into the local HUD.
+
+### Fixed
+
+- Player mine deployment is capped by owned mines, so neutral BATTLEGROUND mine
+  fields no longer block the mine ability.
 
 ### Changed
 

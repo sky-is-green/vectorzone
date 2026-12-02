@@ -69,6 +69,7 @@ values. The first client creates the room; later clients join its free slots.
   impacts that only chip a block still resolve on the host first.
 - FFA players get distinct hull colours, radar contacts, names, and killfeed
   entries.
-- Powerups, abilities, and the artillery camera are only partially reflected in
-  the remote client.
+- Ability charges/cooldowns, deployed hazards, grid damage, and player identity
+  are synced. Powerup ownership and the remote artillery aiming view are not
+  visualised.
 - Local/LAN first. A public server and WebRTC/PixelQR joins come later.

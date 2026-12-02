@@ -42,6 +42,17 @@ describe('mine layer', () => {
     expect(w.abilities.get(0)!.charges).toBe(MINE_CHARGES - 1);
   });
 
+  it('lays a mine on battleground despite the neutral mine fields', () => {
+    const w = createWorld(7, 'battleground');
+    w.nextSpawnTick = 1e9;
+    w.nextSuperTick = 1e9;
+    w.nextMissileTick = 1e9;
+    w.nextBomberTick = 1e9;
+    expect(w.mines.filter((m) => m.owner === -1).length).toBeGreaterThan(12);
+    deploy(w);
+    expect(w.mines.filter((m) => m.owner === 0)).toHaveLength(1);
+  });
+
   it('cannot lay two mines on consecutive ticks (cooldown)', () => {
     const w = quietWorld();
     deploy(w);

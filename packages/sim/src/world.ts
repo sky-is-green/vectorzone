@@ -1207,7 +1207,8 @@ function deployMine(w: World, t: Tank): void {
   const ability = w.abilities.get(t.id);
   if (!ability || ability.id !== 'mines') return;
   if (ability.charges <= 0 || w.tick < ability.cooldownUntil) return;
-  if (w.mines.length >= 12) return;
+  // Neutral map mines are scenery hazards; they must not consume player slots.
+  if (w.mines.filter((m) => m.owner >= 0).length >= 12) return;
   ability.charges--;
   ability.cooldownUntil = w.tick + MINE_COOLDOWN_TICKS;
   const back = 2.6;

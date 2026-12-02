@@ -204,6 +204,12 @@ export class Room {
         deaths: p.deaths,
         respawnTick: p.respawnTick,
         powerups: { ...p.powerups },
+        ability: (() => {
+          const ability = w.abilities.get(info.id);
+          return ability
+            ? { id: ability.id, charges: ability.charges, cooldownUntil: ability.cooldownUntil }
+            : null;
+        })(),
       });
     }
 
