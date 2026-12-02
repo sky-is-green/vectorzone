@@ -613,3 +613,99 @@ canvas {
   font-size: 9px;
   letter-spacing: 1px;
 }
+
+#start-menu .mp-row select {
+  min-width: 0;
+  border: 1px solid currentColor;
+  background: #000;
+  color: inherit;
+  font: 11px/1.4 monospace;
+  padding: 4px 6px;
+  outline: none;
+}
+
+/* --- touch controls ------------------------------------------------------ */
+#touch-controls {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 4;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 18px 18px;
+  pointer-events: none;
+  touch-action: none;
+}
+
+#touch-controls[hidden] {
+  display: none;
+}
+
+#touch-controls .touch-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 52px);
+  grid-template-rows: repeat(3, 52px);
+  gap: 4px;
+  pointer-events: auto;
+}
+
+#touch-controls button {
+  border: 1px solid rgba(57, 255, 107, 0.75);
+  background: rgba(0, 0, 0, 0.55);
+  color: #39ff6b;
+  font: bold 18px/1 monospace;
+  text-shadow: 0 0 6px currentColor;
+  box-shadow: 0 0 10px rgba(57, 255, 107, 0.15);
+  border-radius: 8px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#touch-controls button:active {
+  background: rgba(57, 255, 107, 0.2);
+}
+
+#touch-controls .touch-up { grid-area: 1 / 2; }
+#touch-controls .touch-left { grid-area: 2 / 1; }
+#touch-controls .touch-down { grid-area: 2 / 2; }
+#touch-controls .touch-right { grid-area: 2 / 3; }
+
+#touch-controls .touch-aim {
+  margin-left: auto;
+  margin-right: 8px;
+}
+
+#touch-controls .touch-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+#touch-controls .touch-actions button {
+  width: 88px;
+  height: 48px;
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+
+#touch-controls .touch-fire {
+  border-color: #ffaa33;
+  color: #ffaa33;
+  box-shadow: 0 0 12px rgba(255, 170, 51, 0.2);
+}
+
+#gameover button {
+  padding: 8px 22px;
+  border: 1px solid currentColor;
+  background: rgba(0, 0, 0, 0.6);
+  color: inherit;
+  font: bold 13px/1 monospace;
+  letter-spacing: 3px;
+  cursor: pointer;
+}
+
+#gameover button:hover {
+  background: rgba(57, 255, 107, 0.15);
+}

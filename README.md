@@ -12,8 +12,9 @@ asset downloads.
 - **Destructible block tanks.** Shoot a hole clean through a hull, detach
   chunks, collapse walls, and leave persistent rubble cover.
 - **Two modes.** FFA deathmatch and a three-stage TDM base assault.
-- **Online FFA.** Host a WebRTC room from the game tab and share a short join
-  code; peers connect across networks with no port forwarding.
+- **Online FFA.** Host a WebRTC room for 2–8 players from the game tab and
+  share a short join code; peers connect across networks with no port
+  forwarding.
 - **Two maps.** FOREST's dense pines and BATTLEGROUND's open, hazard-heavy
   arena.
 - **A living arena.** Volcano, lava, neutral mines, caltrops, collapsing
@@ -62,6 +63,9 @@ forwarding:
 2. The lobby shows a short **JOIN CODE** and a scannable QR.
 3. A friend opens the game, enters that code under **JOIN ONLINE** (or scans
    the QR on a phone), and joins.
+4. The lobby shows the live `DIRECT`/`RELAY` path and RTT once connected.
+5. When the match ends, the host can **REMATCH**; guests reload back into the
+   same room automatically.
 
 The host tab runs the authoritative simulation. PeerJS provides the public
 signaling handshake; once connected, commands and snapshots travel directly
@@ -70,6 +74,9 @@ over a WebRTC data channel. The host must keep the tab open and active.
 This works across different home networks. STUN handles most NATs, with
 PeerJS's public TURN relay as a fallback; a small number of locked-down
 networks still fail.
+
+Phones/tablets get on-screen drive, aim, fire, and deploy controls. The host
+tab must stay active; if it is backgrounded, the game warns you on return.
 
 ### QR join
 
@@ -198,7 +205,7 @@ and the tests execute it headlessly.
 | Check | Current |
 |---|---|
 | Tests | **309** |
-| Client size | **183.4 KB gzipped + 27.6 KB WebRTC + 22.8 KB QR chunks** (235.9 KB total, budget 300 KB) |
+| Client size | **184.4 KB gzipped + 28.1 KB WebRTC + 22.8 KB QR chunks** (237.7 KB total, budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

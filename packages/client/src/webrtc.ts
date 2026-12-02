@@ -13,7 +13,7 @@ import {
   type ServerMessage,
   type AbilityId,
 } from '@vectorzone/sim';
-import { MpSession } from './mp';
+import { MpSession, type MpNetInfo } from './mp';
 
 export interface WebRtcOptions {
   code: string;
@@ -51,6 +51,38 @@ function decodeData(data: unknown): string | null {
   return null;
 }
 
+async function iceInfo(pc: RTCPeerConnection | null): Promise<MpNetInfo | null> {
+  if (!pc) return null;
+  try {
+    const stats = await pc.getStats();
+    let pair: any = null;
+    let pairId = '';
+    stats.forEach((r) => {
+      if (r.type === 'transport' && typeof r.selectedCandidatePairId === 'string') {
+        pairId = r.selectedCandidatePairId;
+      }
+    });
+    stats.forEach((r) => {
+      if (r.type !== 'candidate-pair') return;
+      if (r.id === pairId || r.nominated === true || r.state === 'succeeded') {
+        pair = r;
+      }
+    });
+    if (!pair) return null;
+    const localId = typeof pair.localCandidateId === 'string' ? pair.localCandidateId : '';
+    const remoteId = typeof pair.remoteCandidateId === 'string' ? pair.remoteCandidateId : '';
+    const local = localId ? stats.get(localId) : null;
+    const remote = remoteId ? stats.get(remoteId) : null;
+    const relay = local?.candidateType === 'relay' || remote?.candidateType === 'relay';
+    const rtt = typeof pair.currentRoundTripTime === 'number'
+      ? Math.round(pair.currentRoundTripTime * 1000)
+      : null;
+    return { rttMs: rtt, relay };
+  } catch {
+    return null;
+  }
+}
+
 function peerError(err: unknown): string {
   const e = err as { type?: string; message?: string };
   if (e?.type === 'peer-unavailable') return 'HOST NOT FOUND';
@@ -68,8 +100,10 @@ interface Guest {
 export class HostSession extends MpSession {
   readonly options: WebRtcOptions;
   private readonly room: Room;
-  private readonly peer: Peer;
+  private peer: Peer | null = null;
   private readonly guests = new Map<string, Guest>();
+  private hostRetries = 0;
+  private rematchSent = false;
   private timer: ReturnType<typeof setInterval> | null = null;
   private countdownEndsAt: number | null = null;
   private acc = 0;
@@ -94,15 +128,36 @@ export class HostSession extends MpSession {
       if (this.lobby) this.onLobby?.(this.lobby);
     });
 
-    this.peer = new Peer(hostId(options.code), { config: ICE });
-    this.peer.on('connection', (conn) => this.accept(conn));
-    this.peer.on('error', (err) => this.onError?.(peerError(err)));
-    this.peer.on('disconnected', () => {
-      // Signaling can drop while data channels stay alive; reconnect quietly.
-      try { this.peer.reconnect(); } catch { /* ignore */ }
-    });
-
+    this.createPeer();
     this.timer = setInterval(() => this.tick(), 1000 / 60);
+  }
+
+  private createPeer(): void {
+    const peer = new Peer(hostId(this.options.code), { config: ICE });
+    this.peer = peer;
+    peer.on('open', () => { this.hostRetries = 0; });
+    peer.on('connection', (conn) => this.accept(conn));
+    peer.on('error', (err) => {
+      const type = (err as { type?: string })?.type;
+      if (type === 'unavailable-id' && this.hostRetries < 10) {
+        this.hostRetries++;
+        peer.destroy();
+        setTimeout(() => this.createPeer(), 1000);
+        return;
+      }
+      this.onError?.(peerError(err));
+    });
+    peer.on('disconnected', () => {
+      // Signaling can drop while data channels stay alive; reconnect quietly.
+      try { peer.reconnect(); } catch { /* ignore */ }
+    });
+  }
+
+  rematch(): void {
+    if (this.rematchSent) return;
+    this.rematchSent = true;
+    this.broadcast({ type: 'rematch' });
+    setTimeout(() => window.location.reload(), 300);
   }
 
   private lobbyState(): LobbyState {
@@ -244,6 +299,11 @@ export class HostSession extends MpSession {
     }
   }
 
+  connectionInfo(): Promise<MpNetInfo | null> {
+    const guest = [...this.guests.values()].find((g) => g.conn.peerConnection);
+    return iceInfo(guest?.conn.peerConnection ?? null);
+  }
+
   protected sendRaw(data: string): void {
     let msg: ClientMessage;
     try {
@@ -260,7 +320,7 @@ export class HostSession extends MpSession {
     if (this.timer !== null) clearInterval(this.timer);
     this.timer = null;
     this.connected = false;
-    this.peer.destroy();
+    this.peer?.destroy();
   }
 }
 
@@ -272,6 +332,7 @@ export class PeerClient extends MpSession {
   private watchdog: ReturnType<typeof setInterval> | null = null;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private dead = false;
+  private retries = 0;
 
   constructor(options: WebRtcOptions) {
     super();
@@ -294,6 +355,7 @@ export class PeerClient extends MpSession {
 
   protected handleMessage(msg: ServerMessage): void {
     if (msg.type === 'snapshot') this.lastSnapshotAt = performance.now();
+    if (msg.type === 'welcome') this.retries = 0;
     super.handleMessage(msg);
   }
 
@@ -330,7 +392,22 @@ export class PeerClient extends MpSession {
       });
       conn.on('error', (err) => this.onError?.(peerError(err)));
     });
-    peer.on('error', (err) => this.onError?.(peerError(err)));
+    peer.on('error', (err) => {
+      if (this.peer !== peer) return;
+      const type = (err as { type?: string })?.type;
+      if (type === 'peer-unavailable' && !this.connected && this.retries < 12) {
+        this.retries++;
+        this.onError?.(`WAITING FOR HOST… (${this.retries})`);
+        peer.destroy();
+        setTimeout(() => this.connect(), 1000);
+        return;
+      }
+      this.onError?.(peerError(err));
+    });
+  }
+
+  connectionInfo(): Promise<MpNetInfo | null> {
+    return iceInfo(this.conn?.peerConnection ?? null);
   }
 
   protected sendRaw(data: string): void {

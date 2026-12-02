@@ -53,7 +53,7 @@ import { createPost } from './post';
 import { buildChunkGeometry, buildRubbleGeometry, buildScenery } from './scenery';
 import { buildPanel, loadSettings, saveSettings, type Settings } from './settings';
 import { createStartMenu } from './menu';
-import { applySnapshot, MpSession } from './mp';
+import { applySnapshot, MpSession, type MpNetInfo } from './mp';
 import { DEFAULT_RADAR_RANGE, RADAR_RANGES, THREAT_DISPLAY_MS, pulseProgress, radarBearing, radarViewHeading, zoomRadarRange } from './radar';
 import { tankSystems } from './status';
 import { livingSpectators, nextSpectatorId, spectatorLabel } from './spectator';
@@ -169,6 +169,9 @@ let mpQrPendingKey = '';
 let mpQrImg: HTMLImageElement | null = null;
 let mpQrNote: HTMLElement | null = null;
 let mpQrLinkInput: HTMLInputElement | null = null;
+let mpNetInfo: MpNetInfo | null = null;
+let mpNetAt = 0;
+let hostWasHidden = false;
 
 function resetMpPrediction(t: TankSnapshot): void {
   mpPrediction = {
@@ -837,6 +840,49 @@ function showGameOver(): void {
   const P = PALETTES[settings.palette % PALETTES.length];
   const el = document.createElement('div');
   el.id = 'gameover';
+  if (mp) {
+    const rows = [...mpPlayerMap.values()].sort((a, b) => b.score - a.score || b.kills - a.kills || a.id - b.id);
+    const title = document.createElement('h1');
+    title.textContent = 'MATCH COMPLETE';
+    el.append(title);
+    const table = document.createElement('table');
+    const head = document.createElement('tr');
+    for (const label of ['PLAYER', 'SCORE', 'K / D', 'STREAK']) {
+      const th = document.createElement('th');
+      th.textContent = label;
+      head.append(th);
+    }
+    table.append(head);
+    for (const row of rows) {
+      const tr = document.createElement('tr');
+      if (row.id === localTankId) tr.className = 'me';
+      const name = document.createElement('td');
+      name.textContent = row.id === localTankId ? `${row.name} (YOU)` : row.name;
+      const score = document.createElement('td');
+      score.textContent = String(row.score).padStart(6, '0');
+      const kd = document.createElement('td');
+      kd.textContent = `${row.kills} / ${row.deaths}`;
+      const streak = document.createElement('td');
+      streak.textContent = row.streak > 0 ? `x${row.streak}` : '—';
+      tr.append(name, score, kd, streak);
+      table.append(tr);
+    }
+    el.append(table);
+    if (webrtcMode === 'host') {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = 'REMATCH';
+      button.onclick = () => mp?.rematch();
+      el.append(button);
+    } else {
+      const wait = document.createElement('p');
+      wait.className = 'hint';
+      wait.textContent = 'WAITING FOR HOST TO REMATCH';
+      el.append(wait);
+    }
+    document.body.append(el);
+    return;
+  }
   if (world.mode === 'tdm') {
     const g = world.teamScores[0];
     const r = world.teamScores[1];
@@ -872,7 +918,12 @@ function showGameOver(): void {
   document.body.append(el);
 }
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyR' && world.phase === 'over') location.reload();
+  if (e.code !== 'KeyR' || world.phase !== 'over') return;
+  if (mp) {
+    if (webrtcMode === 'host') mp.rematch();
+  } else {
+    location.reload();
+  }
 });
 
 function missileGeometry(): THREE.BufferGeometry {
@@ -958,6 +1009,58 @@ const GUN_EYE = new THREE.Vector3(0, tank.turret.size.y * BLOCK_SIZE + 0.25, -0.
 const Q_HALF_TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
 
 bindInput();
+
+// --- touch controls (phones/tablets) -------------------------------------
+const touchRoot = document.createElement('div');
+touchRoot.id = 'touch-controls';
+touchRoot.hidden = true;
+const touchButton = (label: string, code: string, className = ''): HTMLButtonElement => {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  button.className = className;
+  button.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    button.setPointerCapture(e.pointerId);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+  });
+  const release = (e: PointerEvent): void => {
+    e.preventDefault();
+    e.stopPropagation();
+    window.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }));
+  };
+  button.addEventListener('pointerup', release);
+  button.addEventListener('pointercancel', release);
+  button.addEventListener('lostpointercapture', release);
+  return button;
+};
+if (params.get('touch') === '1' || window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0) {
+  const drive = document.createElement('div');
+  drive.className = 'touch-pad touch-drive';
+  drive.append(
+    touchButton('▲', 'KeyW', 'touch-up'),
+    touchButton('◀', 'KeyA', 'touch-left'),
+    touchButton('▼', 'KeyS', 'touch-down'),
+    touchButton('▶', 'KeyD', 'touch-right'),
+  );
+  const aim = document.createElement('div');
+  aim.className = 'touch-pad touch-aim';
+  aim.append(
+    touchButton('▲', 'ArrowUp', 'touch-up'),
+    touchButton('◀', 'ArrowLeft', 'touch-left'),
+    touchButton('▼', 'ArrowDown', 'touch-down'),
+    touchButton('▶', 'ArrowRight', 'touch-right'),
+  );
+  const actions = document.createElement('div');
+  actions.className = 'touch-actions';
+  actions.append(
+    touchButton('FIRE', 'Space', 'touch-fire'),
+    touchButton('DEPLOY', 'KeyE', 'touch-deploy'),
+  );
+  touchRoot.append(drive, aim, actions);
+  document.body.append(touchRoot);
+}
 
 // --- M2: arena scenery, solids, pooled smoke --------------------------------
 const scen = buildScenery(scene);
@@ -1391,7 +1494,7 @@ if (!mpEnabled) {
       codeBox.className = 'mp-lobby-code';
       const codeLabel = document.createElement('p');
       codeLabel.className = 'mp-qr-note';
-      codeLabel.textContent = 'SHARE THIS JOIN CODE';
+      codeLabel.textContent = 'SHARE THIS CODE · KEEP THIS TAB ACTIVE';
       const codeInput = document.createElement('input');
       codeInput.type = 'text';
       codeInput.readOnly = true;
@@ -1435,6 +1538,9 @@ if (!mpEnabled) {
       accumulator = 0;
       last = performance.now();
       overlay.remove();
+    };
+    session.onRematch = () => {
+      setTimeout(() => window.location.reload(), 300);
     };
     session.onError = (message) => {
       if (!overlay.isConnected) document.body.append(overlay);
@@ -1488,6 +1594,14 @@ function frame(now: number): void {
   last = now;
   accumulator += dt;
   const cmd = readCommand();
+  if (webrtcMode === 'host' && gameStarted) {
+    if (document.hidden) hostWasHidden = true;
+    else if (hostWasHidden) {
+      hostWasHidden = false;
+      hud.alert('HOST TAB WAS BACKGROUNDED — GUESTS MAY HAVE LAGGED');
+    }
+  }
+  if (touchRoot) touchRoot.hidden = !gameStarted || world.phase === 'over';
   if (mp && !gameStarted) updateLobbyStatus();
   if (mp && mpScoreboard && mpScoreboardVisible && gameStarted) {
     mpScoreboard.hidden = false;
@@ -1573,6 +1687,10 @@ function frame(now: number): void {
       // direction so the shot leaves along the local crosshair.
       cmd.aimDir = turretForward(tank);
       mp.sendCommand(cmd);
+    }
+    if (gameStarted && performance.now() - mpNetAt > 2000) {
+      mpNetAt = performance.now();
+      void mp.connectionInfo().then((info) => { mpNetInfo = info; });
     }
     accumulator = 0;
   } else if (gameStarted && world.phase !== 'over') {
@@ -2607,7 +2725,10 @@ function frame(now: number): void {
     frames = 0;
     fpsWindow = 0;
   }
-  stats.textContent = `FPS ${fps} · calls ${renderer.info.render.calls} · tick ${world.tick} · v ${tank.speed.toFixed(1)} m/s · aa ${aa.activeCount} · ${settings.mode}/${settings.ability} · ${chase ? 'chase' : 'scope'} [C]`;
+  const net = mpNetInfo
+    ? ` · ${mpNetInfo.relay ? 'RELAY' : 'DIRECT'}${mpNetInfo.rttMs !== null ? ` ${mpNetInfo.rttMs}ms` : ''}`
+    : '';
+  stats.textContent = `FPS ${fps} · calls ${renderer.info.render.calls} · tick ${world.tick} · v ${tank.speed.toFixed(1)} m/s · aa ${aa.activeCount} · ${settings.mode}/${settings.ability} · ${chase ? 'chase' : 'scope'} [C]${net}`;
 }
 requestAnimationFrame(frame);
 

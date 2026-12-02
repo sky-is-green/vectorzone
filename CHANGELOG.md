@@ -30,6 +30,9 @@ All notable changes to VECTORZONE are recorded here.
 - Browser-hosted WebRTC FFA: host starts a room from the menu, guests join with
   a short code, PeerJS handles signaling, and the host tab runs the shared sim.
 - Lazy-loaded WebRTC transport (~27.6 KB gz) and online host/join menu controls.
+- Host capacity selector (2–8 players), touch controls for phones/tablets,
+  `DIRECT`/`RELAY` + RTT diagnostics, host-tab background warning, multiplayer
+  results table, and host rematch/rejoin flow.
 - Network sync fixes: missile pitch in attack mode, shells visible at the muzzle on
   their spawn tick, local projectile/fire effects anchored to the predicted
   muzzle, storm/volcano state in snapshots, 60 Hz command throttle, and static

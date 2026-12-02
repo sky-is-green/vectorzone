@@ -103,10 +103,10 @@ export function createStartMenu(
   online.className = 'mp-block';
   const onlineHead = document.createElement('div');
   onlineHead.className = 'mp-head';
-  onlineHead.textContent = 'ONLINE FFA · WEBRTC · 2 PLAYERS';
+  onlineHead.textContent = 'ONLINE FFA · WEBRTC';
   const onlineRow = document.createElement('div');
   onlineRow.className = 'mp-row';
-  onlineRow.style.gridTemplateColumns = '1fr 1fr';
+  onlineRow.style.gridTemplateColumns = '1fr 1fr 0.7fr';
 
   const field = (labelText: string, value: string, placeholder: string) => {
     const label = document.createElement('label');
@@ -132,6 +132,19 @@ export function createStartMenu(
   const onlineCodeInput = field('JOIN CODE', '', 'ABCDE');
   onlineCodeInput.maxLength = 8;
   const nameInput = field('NAME', savedName, 'PILOT');
+  const playersLabel = document.createElement('label');
+  const playersSpan = document.createElement('span');
+  playersSpan.textContent = 'PLAYERS';
+  const playersSelect = document.createElement('select');
+  for (let n = 2; n <= 8; n++) {
+    const option = document.createElement('option');
+    option.value = String(n);
+    option.textContent = String(n);
+    playersSelect.append(option);
+  }
+  playersSelect.value = '2';
+  playersLabel.append(playersSpan, playersSelect);
+  onlineRow.append(playersLabel);
 
   const onlineActions = document.createElement('div');
   onlineActions.className = 'mp-actions';
@@ -156,7 +169,7 @@ export function createStartMenu(
     url.searchParams.set('webrtc', mode);
     url.searchParams.set('code', code);
     url.searchParams.set('name', name);
-    url.searchParams.set('players', '2');
+    url.searchParams.set('players', playersSelect.value);
     url.searchParams.set('map', 'battleground');
     url.searchParams.set('ability', 'mines');
     return url.toString();

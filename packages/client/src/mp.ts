@@ -30,6 +30,11 @@ import {
   type World,
 } from '@vectorzone/sim';
 
+export interface MpNetInfo {
+  rttMs: number | null;
+  relay: boolean;
+}
+
 export interface MpConsumed {
   snapshot: Snapshot;
   previous: Snapshot | null;
@@ -302,11 +307,20 @@ export abstract class MpSession {
   onWelcome: ((playerId: number) => void) | null = null;
   onLobby: ((lobby: LobbyState) => void) | null = null;
   onStarted: (() => void) | null = null;
+  onRematch: (() => void) | null = null;
   onClose: ((willRetry: boolean) => void) | null = null;
   onError: ((message: string) => void) | null = null;
 
   protected abstract sendRaw(data: string): void;
   protected abstract closeRaw(): void;
+
+  /** Best-effort selected ICE path; transports without stats return null. */
+  connectionInfo(): Promise<MpNetInfo | null> {
+    return Promise.resolve(null);
+  }
+
+  /** Hosts override this; guests react to the broadcast rematch message. */
+  rematch(): void {}
 
   protected resetSession(): void {
     this.connected = false;
@@ -351,6 +365,8 @@ export abstract class MpSession {
     } else if (msg.type === 'started') {
       this.started = true;
       this.onStarted?.();
+    } else if (msg.type === 'rematch') {
+      this.onRematch?.();
     } else if (msg.type === 'snapshot') {
       this.receiveSnapshot(msg.snapshot);
     } else if (msg.type === 'error') {

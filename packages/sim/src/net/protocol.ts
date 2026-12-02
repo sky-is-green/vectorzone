@@ -263,6 +263,7 @@ export type ServerMessage =
   | { type: 'playerLeft'; playerId: number }
   | { type: 'lobby'; lobby: LobbyState }
   | { type: 'started'; tick: number }
+  | { type: 'rematch' }
   | { type: 'snapshot'; snapshot: Snapshot }
   | { type: 'matchEnd'; winner: number | null }
   | { type: 'error'; message: string };
