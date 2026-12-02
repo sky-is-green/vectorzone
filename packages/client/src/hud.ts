@@ -70,6 +70,7 @@ export interface HudState {
   bomberRun: boolean;
   bomberSecondsLeft: number | null;
   now: number;
+  mobile: boolean;
 }
 
 const RADAR_R = 58;
@@ -557,9 +558,10 @@ export function createHud(): {
     ];
     const barX = 50;
     const barW = 78;
+    const barTop = s.mobile ? 62 : h - 78;
     ctx.font = '10px monospace';
     rows.forEach(([label, frac], i) => {
-      const y = h - 78 + i * 14;
+      const y = barTop + i * 14;
       ctx.fillStyle = hud + 'cc';
       ctx.fillText(label, 12, y + 4);
       ctx.fillStyle = hud + '22';
@@ -572,35 +574,37 @@ export function createHud(): {
       ctx.fillText(`${Math.round(frac * 100)}%`, barX + barW + 7, y + 4);
     });
 
-    // kill-streak rewards, bottom-right above the ability readout
-    ctx.font = 'bold 11px monospace';
-    ctx.textAlign = 'right';
-    ctx.fillStyle = hud + 'cc';
-    ctx.fillText(`STREAK ${s.streak}`, w - 12, h - 108);
-    const tokens: string[] = [];
-    if (s.powerups.missile) tokens.push('1 MISSILE');
-    if (s.powerups.supertank) tokens.push('2 SUPERTANK');
-    if (s.powerups.bomber) tokens.push('3 BOMBER');
-    if (s.powerups.artillery) tokens.push('4 ARTILLERY');
-    if (tokens.length) {
-      ctx.fillStyle = '#ffaa33';
-      ctx.fillText(tokens.join(' · '), w - 12, h - 94);
-    }
-    ctx.textAlign = 'left';
-
-    // grounded ability charges, bottom-right above the killfeed
-    if (s.ability) {
-      const ready = s.ability.charges > 0 && s.ability.cooldownFrac >= 1;
+    if (!s.mobile) {
+      // kill-streak rewards, bottom-right above the ability readout
       ctx.font = 'bold 11px monospace';
       ctx.textAlign = 'right';
-      ctx.fillStyle = ready ? hud : hud + '77';
-      const suffix = s.ability.charges <= 0
-        ? ' · EMPTY'
-        : s.ability.cooldownFrac < 1
-          ? ' · RECHARGING'
-          : ' · [E]';
-      ctx.fillText(`${s.ability.code} ×${s.ability.charges}${suffix}`, w - 12, h - 80);
+      ctx.fillStyle = hud + 'cc';
+      ctx.fillText(`STREAK ${s.streak}`, w - 12, h - 108);
+      const tokens: string[] = [];
+      if (s.powerups.missile) tokens.push('1 MISSILE');
+      if (s.powerups.supertank) tokens.push('2 SUPERTANK');
+      if (s.powerups.bomber) tokens.push('3 BOMBER');
+      if (s.powerups.artillery) tokens.push('4 ARTILLERY');
+      if (tokens.length) {
+        ctx.fillStyle = '#ffaa33';
+        ctx.fillText(tokens.join(' · '), w - 12, h - 94);
+      }
       ctx.textAlign = 'left';
+
+      // grounded ability charges, bottom-right above the killfeed
+      if (s.ability) {
+        const ready = s.ability.charges > 0 && s.ability.cooldownFrac >= 1;
+        ctx.font = 'bold 11px monospace';
+        ctx.textAlign = 'right';
+        ctx.fillStyle = ready ? hud : hud + '77';
+        const suffix = s.ability.charges <= 0
+          ? ' · EMPTY'
+          : s.ability.cooldownFrac < 1
+            ? ' · RECHARGING'
+            : ' · [E]';
+        ctx.fillText(`${s.ability.code} ×${s.ability.charges}${suffix}`, w - 12, h - 80);
+        ctx.textAlign = 'left';
+      }
     }
 
     // repair pad indicator

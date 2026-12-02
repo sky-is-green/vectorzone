@@ -1017,6 +1017,8 @@ touchRoot.hidden = true;
 const touchEnabled = params.get('touch') === '1'
   || window.matchMedia('(pointer: coarse)').matches
   || navigator.maxTouchPoints > 0;
+const touchPowerButtons: HTMLButtonElement[] = [];
+let touchDeployButton: HTMLButtonElement | null = null;
 
 const makeStick = (kind: 'drive' | 'aim'): HTMLDivElement => {
   const base = document.createElement('div');
@@ -1110,18 +1112,18 @@ const makeKeyButton = (label: string, code: string, className = ''): HTMLButtonE
   );
 
 if (touchEnabled) {
+  document.body.classList.add('touch');
   const drive = makeStick('drive');
   const aim = makeStick('aim');
   const actions = document.createElement('div');
   actions.className = 'touch-actions';
   const powerups = document.createElement('div');
   powerups.className = 'touch-powerups';
-  powerups.append(
-    makeKeyButton('1', 'Digit1', 'touch-power'),
-    makeKeyButton('2', 'Digit2', 'touch-power'),
-    makeKeyButton('3', 'Digit3', 'touch-power'),
-    makeKeyButton('4', 'Digit4', 'touch-power'),
-  );
+  for (let i = 1; i <= 4; i++) {
+    const button = makeKeyButton(String(i), `Digit${i}`, 'touch-power');
+    touchPowerButtons.push(button);
+    powerups.append(button);
+  }
   const fire = makeTouchButton(
     'FIRE',
     'touch-fire',
@@ -1134,6 +1136,7 @@ if (touchEnabled) {
     () => setTouchButton('deploy', true),
     () => setTouchButton('deploy', false),
   );
+  touchDeployButton = deploy;
   const view = makeKeyButton('VIEW', 'KeyC', 'touch-view');
   const fullscreen = document.createElement('button');
   fullscreen.type = 'button';
@@ -1152,16 +1155,16 @@ if (touchEnabled) {
       }
       const root = document.documentElement;
       void root.requestFullscreen?.({ navigationUI: 'hide' }).then(() => {
-        void screen.orientation?.lock?.('portrait').catch(() => { /* unsupported */ });
+        void screen.orientation?.lock?.('landscape').catch(() => { /* unsupported */ });
       }).catch(() => { /* unsupported */ });
     };
   }
-  actions.append(powerups, fire, deploy, view, fullscreen);
-  touchRoot.append(drive, aim, actions);
+  actions.append(powerups, deploy, view, fullscreen);
+  touchRoot.append(drive, aim, fire, actions);
   document.body.append(touchRoot);
   const rotateHint = document.createElement('div');
   rotateHint.id = 'rotate-hint';
-  rotateHint.textContent = 'ROTATE TO PORTRAIT';
+  rotateHint.textContent = 'ROTATE TO LANDSCAPE';
   document.body.append(rotateHint);
 }
 
@@ -1708,6 +1711,17 @@ function frame(now: number): void {
     }
   }
   if (touchRoot) touchRoot.hidden = !gameStarted || world.phase === 'over';
+  if (touchEnabled) {
+    const pu = mp ? mpLocalPlayer?.powerups : world.powerups;
+    if (pu) {
+      const ready = [pu.missile, pu.supertank, pu.bomber, pu.artillery];
+      touchPowerButtons.forEach((button, i) => button.classList.toggle('ready', ready[i]));
+    }
+    const runtime = world.abilities.get(localTankId);
+    if (touchDeployButton) {
+      touchDeployButton.textContent = runtime ? `DEPLOY ${runtime.charges}` : 'DEPLOY';
+    }
+  }
   if (mp && !gameStarted) updateLobbyStatus();
   if (mp && mpScoreboard && mpScoreboardVisible && gameStarted) {
     mpScoreboard.hidden = false;
@@ -2801,6 +2815,7 @@ function frame(now: number): void {
       ? Math.max(0, ((world.bomber.runUntilTick ?? world.tick) - world.tick) / 60)
       : null,
     now,
+    mobile: touchEnabled,
   });
   const hudMs = performance.now() - hudStart;
 
