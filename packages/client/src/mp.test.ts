@@ -46,6 +46,34 @@ describe('multiplayer snapshot application', () => {
     expect(remoteTank.x).toBeCloseTo(remoteFrom.x + 5, 5);
   });
 
+  it('applies player-controlled bomber ownership and aim', () => {
+    const config: RoomConfig = {
+      seed: 42,
+      map: 'battleground',
+      ability: 'mines',
+      playerCount: 2,
+    };
+    const room = new Room(config);
+    room.join('ALPHA');
+    room.join('BRAVO');
+    const snap = room.step();
+    snap.bomber = {
+      id: 9, x: 1, y: 24, z: 2, dirX: 0, dirZ: 1, alive: true,
+      owner: 0, playerControlled: true, runUntilTick: 555, aimX: 4, aimZ: 6,
+    };
+    const visual = createWorld(config.seed, config.map, config.ability, 'ffa', {
+      humanCount: 2,
+      ffaEdgeSpawns: true,
+    });
+    applySnapshot(visual, snap);
+    expect(visual.bomber).toMatchObject({
+      owner: 0,
+      playerControlled: true,
+      runUntilTick: 555,
+    });
+    expect(visual.bomberAim).toEqual({ x: 4, z: 6 });
+  });
+
   it('applies the authoritative ability state for each player', () => {
     const config: RoomConfig = {
       seed: 42,

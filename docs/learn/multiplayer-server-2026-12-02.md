@@ -84,6 +84,20 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=b
 - A leave during the countdown cancels it and the lobby returns to waiting.
 - Clients joining an already-running room receive `started` immediately.
 
+## Local prediction
+
+- Each render frame advances a predicted local tank with `stepTank` at the fixed
+  60 Hz step, using the same command the client sends to the host.
+- On a new snapshot, the predicted hull/turret is compared with the host state.
+  Small RTT-sized differences are ignored; larger differences are blended back
+  over several ticks, and only a major disagreement snaps.
+- Prediction is disabled while the local tank is dead, aiming artillery, or
+  piloting a bomber, so those authored camera/movement states stay
+  authoritative.
+- The local player's artillery aim/watch state and player-controlled bomber
+  ownership/aim now travel in the snapshot, enabling the correct camera and
+  input mode in multiplayer.
+
 ## Verification
 
 - Two-tab run: both clients reported the same two human tanks, same positions
@@ -93,7 +107,7 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=b
 - Input drove both tanks and fired visible shells on both clients.
 - Lobby run: one client waited at `WAITING FOR 1 PLAYER`; the second triggered a
   3-second countdown, then both clients entered the match on opposite edges.
-- **297 tests**, full `npm run check` green, **182.2 KB gzipped**.
+- **299 tests**, full `npm run check` green, **182.8 KB gzipped**.
 
 ## Current limits
 
@@ -101,17 +115,20 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=b
 - Start-menu multiplayer join form. The room waits in a lobby and starts a
   3-second countdown when every slot is filled. No ready-up or manual start.
 - Remote interpolation smooths tanks, shells, missiles, and the bomber between
-  snapshot arrivals; the local tank uses the newest snapshot. No local
-  movement prediction yet.
+  snapshot arrivals. The local tank is predicted from the current command each
+  fixed tick and reconciled against host snapshots when the error exceeds a
+  normal RTT-sized gap.
 - Tank/structure grid damage is synced with per-cell deltas (including full
   resets for spawned or replaced grids).
 - Ability charges and cooldowns sync for every player; deployed mines,
   caltrops, shields, scanners, and telegraphs already render from snapshots.
-  Powerup ownership and the remote artillery aiming view are not visualised.
+  Scoreboard tokens show powerup ownership. Local artillery aiming and
+  player-controlled bomber state are synced, but another player's artillery
+  aiming overlay is not rendered.
 - Local/LAN only; no public server or WebRTC/PixelQR join flow yet.
 
 ## Next
 
-1. Room discovery and server deployment (join form is in).
-2. Local-tank prediction for higher-latency links.
-3. TDM multiplayer and reconnect.
+1. Room discovery and public server deployment (join form is in).
+2. TDM multiplayer and reconnect.
+3. Tune prediction for higher-latency links and collision cases.

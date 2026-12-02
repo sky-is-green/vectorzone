@@ -22,6 +22,7 @@ import {
   BLOCK_SIZE,
   createAbilityRuntime,
   createWorld,
+  stepTank,
   stepWorld,
   TICK_DT,
   traceShot,
@@ -35,6 +36,7 @@ import {
   SHELL_COOLDOWN,
   type LobbyState,
   type PlayerSnapshot,
+  type TankSnapshot,
   type SimEvent,
   type TankCommand,
   type TankStatus,
@@ -135,6 +137,61 @@ let mpScoreboard: HTMLElement | null = null;
 let mpScoreboardVisible = false;
 let mpPlayerMap = new Map<number, PlayerSnapshot>();
 
+interface MpPrediction {
+  x: number;
+  z: number;
+  heading: number;
+  speed: number;
+  turretYaw: number;
+  gunPitch: number;
+}
+let mpPrediction: MpPrediction | null = null;
+let mpPredictionAcc = 0;
+let mpPredictionTick = -1;
+
+function resetMpPrediction(t: TankSnapshot): void {
+  mpPrediction = {
+    x: t.x,
+    z: t.z,
+    heading: t.heading,
+    speed: t.speed,
+    turretYaw: t.turretYaw,
+    gunPitch: t.gunPitch,
+  };
+  mpPredictionAcc = 0;
+}
+
+function angleDelta(a: number, b: number): number {
+  return Math.atan2(Math.sin(a - b), Math.cos(a - b));
+}
+
+function reconcileMpPrediction(pred: MpPrediction, auth: TankSnapshot): void {
+  if (!auth.alive) {
+    resetMpPrediction(auth);
+    return;
+  }
+  const dx = auth.x - pred.x;
+  const dz = auth.z - pred.z;
+  const dist = Math.hypot(dx, dz);
+  const dh = angleDelta(auth.heading, pred.heading);
+  const dturret = angleDelta(auth.turretYaw, pred.turretYaw);
+  const dgun = auth.gunPitch - pred.gunPitch;
+  if (dist > 5 || Math.abs(dh) > 1.2) {
+    resetMpPrediction(auth);
+    return;
+  }
+  // Normal prediction error is roughly speed × RTT. Only pull back when the
+  // host disagrees by more than a tick's worth, which keeps LAN driving smooth.
+  if (dist > 0.6 || Math.abs(dh) > 0.3) {
+    pred.x += dx * 0.35;
+    pred.z += dz * 0.35;
+    pred.heading += dh * 0.35;
+    pred.speed += (auth.speed - pred.speed) * 0.35;
+  }
+  if (Math.abs(dturret) > 0.25) pred.turretYaw += dturret * 0.35;
+  if (Math.abs(dgun) > 0.15) pred.gunPitch += dgun * 0.35;
+}
+
 function updateLobbyStatus(): void {
   if (!mpLobbyStatus) return;
   if (!mpLobby) {
@@ -163,7 +220,7 @@ function renderScoreboard(): void {
   title.textContent = `FFA ROOM ${mpRoom}`;
   const head = document.createElement('div');
   head.className = 'mp-score-head';
-  head.textContent = 'PLAYER · SCORE · K / D · STREAK';
+  head.textContent = 'PLAYER · SCORE · K / D · STREAK · PWR';
   const list = document.createElement('ol');
   list.className = 'mp-score-list';
   for (const p of players) {
@@ -179,7 +236,16 @@ function renderScoreboard(): void {
     kd.textContent = `${p.kills} / ${p.deaths}`;
     const streak = document.createElement('span');
     streak.textContent = p.streak > 0 ? `x${p.streak}` : '—';
-    row.append(swatch, name, score, kd, streak);
+    const tokens = document.createElement('span');
+    tokens.className = 'mp-score-tokens';
+    const marks = [
+      p.powerups.missile && 'M',
+      p.powerups.supertank && 'S',
+      p.powerups.bomber && 'B',
+      p.powerups.artillery && 'A',
+    ].filter(Boolean).join('');
+    tokens.textContent = marks || '—';
+    row.append(swatch, name, score, kd, streak, tokens);
     list.append(row);
   }
   mpScoreboard.append(title, head, list);
@@ -1246,6 +1312,39 @@ function frame(now: number): void {
         mpLocalPlayer = mpPlayerMap.get(localTankId) ?? null;
         const localColor = mpLocalPlayer?.color;
         if (localColor !== undefined) playerEdgeMat.color.setHex(localColor);
+        world.artilleryAim = mpLocalPlayer?.artilleryAim ?? null;
+        world.artilleryWatchUntil = mpLocalPlayer?.artilleryWatchUntil ?? 0;
+
+        const auth = consumed.snapshot.tanks.find((t) => t.id === localTankId);
+        const busy = world.artilleryAim !== null || world.tick < world.artilleryWatchUntil;
+        if (!auth || !auth.alive || busy || world.bomber?.playerControlled === true) {
+          mpPrediction = null;
+        } else {
+          if (!mpPrediction) resetMpPrediction(auth);
+          else if (consumed.snapshot.tick !== mpPredictionTick) reconcileMpPrediction(mpPrediction, auth);
+          mpPredictionTick = consumed.snapshot.tick;
+
+          if (mpPrediction) {
+            mpPredictionAcc = Math.min(mpPredictionAcc + dt, TICK_DT * 4);
+            while (mpPredictionAcc >= TICK_DT) {
+              const predicted = { ...tank, ...mpPrediction } as typeof tank;
+              stepTank(predicted, cmd, TICK_DT, world.arenaHalf);
+              mpPrediction.x = predicted.x;
+              mpPrediction.z = predicted.z;
+              mpPrediction.heading = predicted.heading;
+              mpPrediction.speed = predicted.speed;
+              mpPrediction.turretYaw = predicted.turretYaw;
+              mpPrediction.gunPitch = predicted.gunPitch;
+              mpPredictionAcc -= TICK_DT;
+            }
+            tank.x = mpPrediction.x;
+            tank.z = mpPrediction.z;
+            tank.heading = mpPrediction.heading;
+            tank.speed = mpPrediction.speed;
+            tank.turretYaw = mpPrediction.turretYaw;
+            tank.gunPitch = mpPrediction.gunPitch;
+          }
+        }
         evQueue.push(...consumed.events);
         stepped = 1;
       }

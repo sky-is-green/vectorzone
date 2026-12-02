@@ -92,6 +92,9 @@ export interface PlayerSnapshot {
   respawnTick: number;
   powerups: { missile: boolean; supertank: boolean; bomber: boolean; artillery: boolean };
   ability: { id: AbilityId; charges: number; cooldownUntil: number } | null;
+  /** Local artillery aiming state; only the owning player uses it. */
+  artilleryAim: { x: number; z: number } | null;
+  artilleryWatchUntil: number;
 }
 
 export interface MissileSnapshot {
@@ -192,6 +195,11 @@ export interface BomberSnapshot {
   dirX: number;
   dirZ: number;
   alive: boolean;
+  owner: number | null;
+  playerControlled: boolean;
+  runUntilTick: number;
+  aimX: number | null;
+  aimZ: number | null;
 }
 
 export interface GridCellSnapshot {

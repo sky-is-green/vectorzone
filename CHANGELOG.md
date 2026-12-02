@@ -21,6 +21,10 @@ All notable changes to VECTORZONE are recorded here.
 - Pre-match lobby roster and a 3-second countdown once the room fills.
 - Multiplayer scoreboard (hold `Tab`) with score, kills/deaths, and streak.
 - Ability charges and cooldowns synced from the host into the local HUD.
+- Local-tank input prediction with snapshot reconciliation.
+- Local artillery aiming camera and player-controlled bomber state in
+  multiplayer, including bomber aim and ownership.
+- Powerup ownership tokens on the multiplayer scoreboard.
 
 ### Fixed
 

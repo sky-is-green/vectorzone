@@ -63,13 +63,14 @@ values. The first client creates the room; later clients join its free slots.
   starts a 3-second countdown once every slot is filled; there is no ready-up
   or host kick/start control.
 - Remote tanks, shells, missiles, and the bomber are interpolated between
-  snapshots; the local tank renders from the newest snapshot. There is no
-  client-side movement prediction yet.
+  snapshots. The local tank is predicted from input and reconciled when host
+  snapshots disagree.
 - Grid damage deltas keep tank holes and destroyed structures in sync; shell
   impacts that only chip a block still resolve on the host first.
 - FFA players get distinct hull colours, radar contacts, names, and killfeed
   entries.
-- Ability charges/cooldowns, deployed hazards, grid damage, and player identity
-  are synced. Powerup ownership and the remote artillery aiming view are not
-  visualised.
+- Ability charges/cooldowns, deployed hazards, grid damage, player identity,
+  the local artillery aiming camera, and player-controlled bomber state are
+  synced. Powerup ownership appears on the scoreboard; another player's
+  artillery aiming overlay is not rendered.
 - Local/LAN first. A public server and WebRTC/PixelQR joins come later.

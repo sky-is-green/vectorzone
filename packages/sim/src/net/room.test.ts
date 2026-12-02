@@ -123,5 +123,42 @@ describe('FFA room scaffold', () => {
     expect(Array.isArray(snap.lavaPools)).toBe(true);
     const p0 = snap.players.find((p) => p.id === 0)!;
     expect(p0.ability).toMatchObject({ id: 'mines', charges: 3, cooldownUntil: 0 });
+    expect(p0.artilleryAim).toBeNull();
+    expect(p0.artilleryWatchUntil).toBe(0);
+  });
+
+  it('serialises local artillery aim and player-controlled bomber state', () => {
+    const r = room();
+    r.join('A');
+    r.join('B');
+    const player = r.world.players.get(1)!;
+    player.artilleryAim = { x: 12, z: -8 };
+    player.artilleryWatchUntil = 300;
+    r.world.bomber = {
+      id: 99,
+      pos: [1, 24, 2],
+      dir: [0, 0, 1],
+      speed: 20,
+      hp: 1,
+      alive: true,
+      nextBomb: 0,
+      targetId: 0,
+      owner: 0,
+      playerControlled: true,
+      runUntilTick: 555,
+    };
+    r.world.bomberAim = { x: 4, z: 6 };
+    const snap = r.snapshot();
+    expect(snap.players.find((p) => p.id === 1)).toMatchObject({
+      artilleryAim: { x: 12, z: -8 },
+      artilleryWatchUntil: 300,
+    });
+    expect(snap.bomber).toMatchObject({
+      owner: 0,
+      playerControlled: true,
+      runUntilTick: 555,
+      aimX: 4,
+      aimZ: 6,
+    });
   });
 });

@@ -210,6 +210,8 @@ export class Room {
             ? { id: ability.id, charges: ability.charges, cooldownUntil: ability.cooldownUntil }
             : null;
         })(),
+        artilleryAim: p.artilleryAim ? { x: p.artilleryAim.x, z: p.artilleryAim.z } : null,
+        artilleryWatchUntil: p.artilleryWatchUntil,
       });
     }
 
@@ -294,6 +296,11 @@ export class Room {
         ? {
             id: w.bomber.id, x: w.bomber.pos[0], y: w.bomber.pos[1], z: w.bomber.pos[2],
             dirX: w.bomber.dir[0], dirZ: w.bomber.dir[2], alive: w.bomber.alive,
+            owner: w.bomber.owner ?? null,
+            playerControlled: w.bomber.playerControlled === true,
+            runUntilTick: w.bomber.runUntilTick ?? 0,
+            aimX: w.bomberAim?.x ?? null,
+            aimZ: w.bomberAim?.z ?? null,
           }
         : null,
       teamScores: [w.teamScores[0], w.teamScores[1]],

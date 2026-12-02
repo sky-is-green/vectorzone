@@ -259,7 +259,13 @@ export function applySnapshot(
         alive: snap.bomber.alive,
         nextBomb: 1e9,
         targetId: 0,
+        owner: snap.bomber.owner ?? undefined,
+        playerControlled: snap.bomber.playerControlled,
+        runUntilTick: snap.bomber.runUntilTick,
       } satisfies Bomber)
+    : null;
+  world.bomberAim = snap.bomber && snap.bomber.aimX !== null && snap.bomber.aimZ !== null
+    ? { x: snap.bomber.aimX, z: snap.bomber.aimZ }
     : null;
 
   for (const p of snap.players) {
