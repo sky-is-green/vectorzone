@@ -32,8 +32,10 @@ import {
   MATCH_TICKS,
   PLAYABLE_ABILITY_IDS,
   SHELL_COOLDOWN,
+  type PlayerSnapshot,
   type SimEvent,
   type TankCommand,
+  type TankStatus,
 } from '@vectorzone/sim';
 import { AmbientAa } from './aa';
 import { buildEntityGeometry, buildEntityGeometryRange, type CellBounds } from './geometry';
@@ -45,6 +47,7 @@ import { createPost } from './post';
 import { buildChunkGeometry, buildRubbleGeometry, buildScenery } from './scenery';
 import { buildPanel, loadSettings, saveSettings, type Settings } from './settings';
 import { createStartMenu } from './menu';
+import { applySnapshot, MpClient, type MpOptions } from './mp';
 import { DEFAULT_RADAR_RANGE, RADAR_RANGES, THREAT_DISPLAY_MS, pulseProgress, radarBearing, radarViewHeading, zoomRadarRange } from './radar';
 import { tankSystems } from './status';
 import { livingSpectators, nextSpectatorId, spectatorLabel } from './spectator';
@@ -91,11 +94,31 @@ const scanEdgeMat = makeLineMaterial(0x35e0ff, 1.8);
 
 // --- sim + tank visuals ----------------------------------------------------
 const settings = loadSettings();
-const world = createWorld(0xb477e2, settings.map, settings.ability, settings.mode, {
-  denseForest: settings.map === 'classic',
-  ffaEdgeSpawns: true,
-});
+const params = new URLSearchParams(window.location.search);
+const mpRaw = params.get('mp');
+const mpEnabled = mpRaw !== null && mpRaw !== '';
+const mpServer = mpRaw === '1' || mpRaw === 'true' || !mpRaw ? 'ws://localhost:8788' : mpRaw;
+const mpPlayers = Math.max(2, Math.min(8, Number(params.get('players') ?? 2) || 2));
+const mpMap: 'classic' | 'battleground' = params.get('map') === 'battleground' ? 'battleground' : 'classic';
+const mpAbilityParam = params.get('ability');
+const mpAbility: MpOptions['ability'] =
+  mpAbilityParam === 'scanner' || mpAbilityParam === 'shield' || mpAbilityParam === 'caltrops'
+    ? mpAbilityParam
+    : 'mines';
+const mpSeed = Math.abs(Math.floor(Number(params.get('seed') ?? 42) || 42)) >>> 0;
+const mpRoom = (params.get('room') || 'LOBBY').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'LOBBY';
+const mpName = (params.get('name') || `PILOT ${Math.floor(Math.random() * 900 + 100)}`).slice(0, 24);
+const world = mpEnabled
+  ? createWorld(mpSeed, mpMap, mpAbility, 'ffa', { humanCount: mpPlayers, ffaEdgeSpawns: true })
+  : createWorld(0xb477e2, settings.map, settings.ability, settings.mode, {
+      denseForest: settings.map === 'classic',
+      ffaEdgeSpawns: true,
+    });
 let tank = world.tanks[0];
+let localTankId = 0;
+let mp: MpClient | null = null;
+let mpLocalPlayer: PlayerSnapshot | null = null;
+let mpStatus = new Map<number, TankStatus>();
 let spectatedId: number | null = null;
 let lastKillerId: number | null = null;
 let deathCam: DeathCamState | null = null;
@@ -545,14 +568,14 @@ const THREAT_TICKS = Math.ceil((THREAT_DISPLAY_MS / 1000) * 60);
  * attacker record. Impact position is deliberately not used. */
 function playerThreatBearing(): { angle: number; progress: number } | null {
   if (!tank.alive) return null;
-  const threat = world.threats.get(0);
+  const threat = world.threats.get(localTankId);
   if (!threat || threat.from === 0) return null;
   const age = world.tick - threat.tick;
   if (age < 0 || age > THREAT_TICKS) return null;
-  const source = world.lastHitSource.get(0);
+  const source = world.lastHitSource.get(localTankId);
   if (source !== 'shell' && source !== 'missile' && source !== 'bomb') return null;
   const attacker = world.tanks.find((t) => t.id === threat.from);
-  const known = world.awareness.get(0)?.get(threat.from);
+  const known = world.awareness.get(localTankId)?.get(threat.from);
   const ax = attacker?.x ?? known?.x;
   const az = attacker?.z ?? known?.z;
   if (ax === undefined || az === undefined) return null;
@@ -836,7 +859,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (!tank.alive && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
     spectatedId = nextSpectatorId(
-      livingSpectators(world.tanks, 0),
+      livingSpectators(world.tanks, localTankId),
       spectatedId,
       e.code === 'ArrowRight' ? 1 : -1,
     );
@@ -1003,7 +1026,41 @@ const startMenu = createStartMenu(settings, applySettings, () => {
   last = performance.now();
   startMenu.remove();
 });
-document.body.append(startMenu);
+if (!mpEnabled) {
+  document.body.append(startMenu);
+} else {
+  const overlay = document.createElement('div');
+  overlay.id = 'mp-connect';
+  overlay.textContent = `CONNECTING TO ${mpRoom}…`;
+  overlay.style.cssText = [
+    'position:fixed', 'inset:0', 'z-index:20', 'display:flex', 'align-items:center',
+    'justify-content:center', 'background:rgba(0,0,0,0.82)', 'color:#39ff6b',
+    'font:bold 15px monospace', 'letter-spacing:2px', 'text-align:center', 'padding:24px',
+    'text-shadow:0 0 10px rgba(57,255,107,0.55)',
+  ].join(';');
+  document.body.append(overlay);
+  const server = /^wss?:\/\//.test(mpServer) ? mpServer : `ws://${mpServer}`;
+  mp = new MpClient({
+    server,
+    room: mpRoom,
+    name: mpName,
+    players: mpPlayers,
+    map: mpMap,
+    ability: mpAbility,
+    seed: mpSeed,
+  });
+  mp.onWelcome = (id) => {
+    localTankId = id;
+    tank = world.tanks.find((t) => t.id === id) ?? world.tanks[0];
+    gameStarted = true;
+    accumulator = 0;
+    last = performance.now();
+    overlay.remove();
+  };
+  mp.onError = (message) => {
+    overlay.textContent = `MULTIPLAYER ERROR: ${message}`;
+  };
+}
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
@@ -1025,7 +1082,19 @@ function frame(now: number): void {
   const evQueue: SimEvent[] = [];
   let simMs = 0;
   let stepped = 0;
-  if (gameStarted && world.phase !== 'over') {
+  if (mp) {
+    if (gameStarted && mp.connected) mp.sendCommand(cmd);
+    if (gameStarted) {
+      const consumed = mp.consume();
+      if (consumed) {
+        mpStatus = applySnapshot(world, consumed.snapshot);
+        mpLocalPlayer = consumed.snapshot.players.find((p) => p.id === localTankId) ?? null;
+        evQueue.push(...consumed.events);
+        stepped = 1;
+      }
+    }
+    accumulator = 0;
+  } else if (gameStarted && world.phase !== 'over') {
     while (accumulator >= TICK_DT) {
       const t = performance.now();
       stepWorld(world, [cmd]);
@@ -1044,7 +1113,7 @@ function frame(now: number): void {
     pointer.cancel = false;
   }
   const syncStart = performance.now();
-  tank = world.tanks[0];
+  tank = world.tanks.find((t) => t.id === localTankId) ?? world.tanks[0];
   if (tank.alive) {
     deathCam = null;
     deathLabel = null;
@@ -1214,7 +1283,7 @@ function frame(now: number): void {
 
   // --- M5 sync: enemies, missiles, bomber, telegraph rings ------------------
   for (const t of world.tanks) {
-    if (t.id === 0) continue;
+    if (t.id === localTankId) continue;
     let eb = enemyBodies.get(t.id);
     if (!eb) {
       if (t.stationary) {
@@ -1613,7 +1682,7 @@ function frame(now: number): void {
       if (ev.owner === undefined) {
         hud.alert('SCAN PING');
         if (ev.pos) scanPulses.push({ x: ev.pos[0], z: ev.pos[2], born: now });
-      } else if (ev.owner === 0 && ev.pos) {
+      } else if (ev.owner === localTankId && ev.pos) {
         scanPulses.push({ x: ev.pos[0], z: ev.pos[2], born: now });
       }
     }
@@ -1641,18 +1710,18 @@ function frame(now: number): void {
     else if (ev.kind === 'ionStorm') hud.alert('ION STORM — RADAR DOWN');
     else if (ev.kind === 'meteorInbound') hud.alert('METEOR INBOUND');
     else if (ev.kind === 'missileLock') { /* persistent HUD lock is state-driven */ }
-    else if (ev.kind === 'selfDestructArmed' && ev.id === 0) hud.alert('SELF-DESTRUCT ARMED — 10s');
+    else if (ev.kind === 'selfDestructArmed' && ev.id === localTankId) hud.alert('SELF-DESTRUCT ARMED — 10s');
     else if (ev.kind === 'bombTelegraph') lastBombBlip = now;
     else if (ev.kind === 'artilleryCalled') hud.alert('ARTILLERY INBOUND — 4 SHELLS');
-    if (ev.kind === 'fire' && ev.owner === 0) shakeAmp = Math.min(0.35, shakeAmp + 0.035);
+    if (ev.kind === 'fire' && ev.owner === localTankId) shakeAmp = Math.min(0.35, shakeAmp + 0.035);
     if (ev.kind === 'explosion') {
       const d = Math.hypot(ev.pos[0] - tank.x, ev.pos[2] - tank.z);
       shakeAmp = Math.min(1, shakeAmp + explosionShake(d, ev.radius, ev.source));
     }
-    if (ev.kind === 'tankKilled' && ev.id === 0) shakeAmp = Math.min(0.8, shakeAmp + 0.3);
+    if (ev.kind === 'tankKilled' && ev.id === localTankId) shakeAmp = Math.min(0.8, shakeAmp + 0.3);
     // killfeed
     if (ev.kind === 'tankKilled') {
-      if (ev.id === 0) {
+      if (ev.id === localTankId) {
         lastKillerId = ev.by;
         deathCam = beginDeathCam(now, ev.pos, ev.by, world.bomber?.id ?? null);
         deathLabel = `KILLED BY: ${killedByLabel({
@@ -1726,7 +1795,7 @@ function frame(now: number): void {
     }
   }
 
-  const spectators = tank.alive ? [] : livingSpectators(world.tanks, 0);
+  const spectators = tank.alive || mp ? [] : livingSpectators(world.tanks, localTankId);
   if (!tank.alive && deathCam) {
     const previousStage = deathCam.stage;
     const killerId = deathCam.killerId;
@@ -1781,7 +1850,7 @@ function frame(now: number): void {
     artilleryCamActive = true;
     camera.position.set(0, ARTILLERY_CAM_HEIGHT, 0.01);
     camera.lookAt(0, 0, 0);
-  } else if (deathCam?.stage === 'explosion') {
+  } else if (!mp && deathCam?.stage === 'explosion') {
     const age = (now - deathCam.startedAt) / 1000;
     const a = age * 0.25;
     camera.position.set(
@@ -1790,7 +1859,7 @@ function frame(now: number): void {
       deathCam.pos[2] + Math.cos(a) * 7,
     );
     camera.lookAt(deathCam.pos[0], deathCam.pos[1], deathCam.pos[2]);
-  } else if (deathCam?.stage === 'killer') {
+  } else if (!mp && deathCam?.stage === 'killer') {
     if (deathCam.focusPos) camera.position.set(...deathCam.focusPos);
     const killerId = deathCam.killerId;
     const killerBomber = world.bomber?.alive && world.bomber.id === killerId ? world.bomber : null;
@@ -1886,19 +1955,19 @@ function frame(now: number): void {
     if (b?.kind === 'super') superIds.add(t.id);
   }
   const scanners = world.structures
-    .filter((s) => (s.kind === 'scan' || (s.kind === 'beacon' && s.owner === 0)) && s.grid.cells.some((c) => c))
+    .filter((s) => (s.kind === 'scan' || (s.kind === 'beacon' && s.owner === localTankId)) && s.grid.cells.some((c) => c))
     .map((s) => ({ x: s.x, z: s.z }));
   while (scanPulses.length && now - scanPulses[0].born >= 1200) scanPulses.shift();
   const scanRings = scanPulses
     .map((p) => ({ x: p.x, z: p.z, progress: pulseProgress(now, p.born) }))
     .filter((p): p is { x: number; z: number; progress: number } => p.progress !== null);
-  const runtime = world.abilities.get(0);
+  const runtime = world.abilities.get(localTankId);
   const ownBase = world.bases.find((b) => b.team === 0);
   const repairing = world.mode === 'tdm' && tank.alive && ownBase !== undefined &&
     Math.hypot(tank.x - ownBase.repairX, tank.z - ownBase.repairZ) <= ownBase.repairRadius;
   const allies = world.mode === 'tdm'
     ? world.tanks
-        .filter((t) => t.id !== 0 && t.alive && t.team === 0)
+        .filter((t) => t.id !== localTankId && t.alive && t.team === 0)
         .map((t) => ({
           id: t.id,
           x: t.x,
@@ -1925,7 +1994,7 @@ function frame(now: number): void {
     x: tank.x,
     z: tank.z,
     radarRange,
-    known: world.awareness.get(0),
+    known: world.awareness.get(localTankId),
     tankHeadings,
     tankTurrets,
     missiles: world.missiles.map((m) => ({
@@ -1933,12 +2002,12 @@ function frame(now: number): void {
       x: m.pos[0],
       z: m.pos[2],
       heading: Math.atan2(m.dir[0], m.dir[2]),
-      targeted: m.targetId === 0,
+      targeted: m.targetId === localTankId,
       scale: m.scale,
       mode: m.mode,
       owner: m.owner,
     })),
-    missileLocks: world.missiles.filter((m) => m.alive && m.targetId === 0).length,
+    missileLocks: world.missiles.filter((m) => m.alive && m.targetId === localTankId).length,
     pointDefense: tank.pointDefense === true,
     scanners,
     scanPulses: scanRings,
@@ -1950,8 +2019,8 @@ function frame(now: number): void {
     bomberBlip: world.bomber?.playerControlled === true || now - lastBombBlip < 3000,
     superIds,
     storm: world.stormUntil > world.tick,
-    score: world.score,
-    lives: world.lives,
+    score: mp ? (mpLocalPlayer?.score ?? 0) : world.score,
+    lives: mp ? (mpLocalPlayer?.lives ?? 0) : world.lives,
     mode: world.mode,
     teamScores: world.teamScores,
     allies,
@@ -1964,25 +2033,27 @@ function frame(now: number): void {
     secondsLeft: Math.max(0, (MATCH_TICKS - world.tick) / 60),
     palette: PALETTES[settings.palette % PALETTES.length],
     alive: tank.alive,
-    status: tankSystems(tank),
+    status: mpStatus.get(localTankId) ?? tankSystems(tank),
     killfeed,
     threatBearing: playerThreatBearing(),
     elevation: tank.gunPitch,
-    selfDestructSeconds: tank.selfDestructTick === null ? null : Math.max(0, (tank.selfDestructTick - world.tick) / 60),
-    spectator: spectatedTank ? {
+    selfDestructSeconds: mp ? null : (tank.selfDestructTick === null ? null : Math.max(0, (tank.selfDestructTick - world.tick) / 60)),
+    spectator: !mp && spectatedTank ? {
       label: spectatorLabel(spectatedTank, world.brains.get(spectatedTank.id)?.kind),
       secondsLeft: Math.max(0, (world.respawnTick - world.tick) / 60),
     } : null,
-    deathcam: deathCam && deathCam.stage !== 'spectator' ? deathLabel : null,
-    respawnReady: canSpectate && !tank.alive && world.respawnTick > 0 && world.tick >= world.respawnTick,
-    ability,
-    mineBlips: world.mines.filter((m) => m.owner === 0).map((m) => ({ x: m.x, z: m.z, armed: m.armed })),
-    caltropBlips: world.caltrops.filter((c) => c.owner === 0).map((c) => ({ x: c.x, z: c.z })),
+    deathcam: !mp && deathCam && deathCam.stage !== 'spectator' ? deathLabel : null,
+    respawnReady: mp
+      ? !tank.alive && mpLocalPlayer !== null && mpLocalPlayer.respawnTick > 0 && world.tick >= mpLocalPlayer.respawnTick
+      : canSpectate && !tank.alive && world.respawnTick > 0 && world.tick >= world.respawnTick,
+    ability: mp ? null : ability,
+    mineBlips: world.mines.filter((m) => m.owner === localTankId).map((m) => ({ x: m.x, z: m.z, armed: m.armed })),
+    caltropBlips: world.caltrops.filter((c) => c.owner === localTankId).map((c) => ({ x: c.x, z: c.z })),
     shieldLines: world.fences
-      .filter((f) => f.owner === 0 && fenceAlive(world, f))
+      .filter((f) => f.owner === localTankId && fenceAlive(world, f))
       .map((f) => ({ ax: f.ax, az: f.az, bx: f.bx, bz: f.bz })),
-    streak: world.playerStreak,
-    powerups: world.powerups,
+    streak: mp ? (mpLocalPlayer?.streak ?? 0) : world.playerStreak,
+    powerups: mp ? (mpLocalPlayer?.powerups ?? { missile: false, supertank: false, bomber: false, artillery: false }) : world.powerups,
     artilleryAim: world.artilleryAim !== null,
     bomberRun: world.bomber?.playerControlled === true,
     bomberSecondsLeft: world.bomber?.playerControlled === true

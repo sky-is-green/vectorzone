@@ -23,7 +23,7 @@ function room(seed = 7) {
 describe('FFA room scaffold', () => {
   it('fills stable human slots and reports the lobby', () => {
     const r = room();
-    expect(PROTOCOL_VERSION).toBe(1);
+    expect(PROTOCOL_VERSION).toBe(2);
     expect(r.playerCount).toBe(0);
     const a = r.join('ALPHA');
     const b = r.join('BRAVO');
@@ -105,5 +105,14 @@ describe('FFA room scaffold', () => {
     expect(snap.players.map((p) => p.id)).toEqual([0, 1]);
     expect(snap.acked).toEqual({ 0: 1, 1: 1 });
     expect(Array.isArray(snap.events)).toBe(true);
+    expect(snap.tanks.find((t) => t.id === 0)!.kind).toBe('player');
+    expect(snap.tanks.find((t) => t.id === 0)!.status.hull).toBe(1);
+    expect(Array.isArray(snap.shells)).toBe(true);
+    expect(Array.isArray(snap.mines)).toBe(true);
+    expect(Array.isArray(snap.caltrops)).toBe(true);
+    expect(Array.isArray(snap.fences)).toBe(true);
+    expect(Array.isArray(snap.drones)).toBe(true);
+    expect(Array.isArray(snap.telegraphs)).toBe(true);
+    expect(Array.isArray(snap.lavaPools)).toBe(true);
   });
 });

@@ -9,7 +9,7 @@ import type { MapId } from '../maps';
 import type { AbilityId } from '../abilities';
 import type { PowerupId } from '../powerups';
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 export interface PlayerInfo {
   id: number;
@@ -26,9 +26,19 @@ export interface RoomConfig {
   playerCount: number;
 }
 
+export type TankKind = 'player' | 'slow' | 'super' | 'turret';
+
+export interface TankStatus {
+  hull: number;
+  core: number;
+  drive: number;
+  weapon: number;
+}
+
 export interface TankSnapshot {
   id: number;
   human: boolean;
+  kind: TankKind;
   team: number;
   x: number;
   z: number;
@@ -40,6 +50,7 @@ export interface TankSnapshot {
   /** Grid revisions let a client know when its block visuals need a resync. */
   hullRev: number;
   turretRev: number;
+  status: TankStatus;
 }
 
 export interface PlayerSnapshot {
@@ -67,12 +78,106 @@ export interface MissileSnapshot {
   mode: 'cruise' | 'attack';
 }
 
+export interface ShellSnapshot {
+  id: number;
+  owner: number;
+  x: number;
+  y: number;
+  z: number;
+  dirX: number;
+  dirY: number;
+  dirZ: number;
+}
+
+export interface MineSnapshot {
+  id: number;
+  owner: number;
+  x: number;
+  z: number;
+  armed: boolean;
+  untilTick: number;
+}
+
+export interface CaltropSnapshot {
+  id: number;
+  owner: number;
+  x: number;
+  z: number;
+  radius: number;
+  untilTick: number;
+}
+
+export interface FenceSnapshot {
+  id: number;
+  owner?: number;
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+  height: number;
+  kind?: 'shield' | 'gate';
+  charges?: number;
+  untilTick?: number;
+  passTeam?: number;
+}
+
+export interface DroneSnapshot {
+  id: number;
+  team: number;
+  x: number;
+  y: number;
+  z: number;
+  dirX: number;
+  dirZ: number;
+  active: boolean;
+  alive: boolean;
+}
+
+export interface TelegraphSnapshot {
+  x: number;
+  z: number;
+  impactTick: number;
+  radius: number;
+  kind: 'bomb' | 'volcano' | 'meteor' | 'artillery';
+  ownerId?: number;
+  sx?: number;
+  sy?: number;
+  sz?: number;
+  startTick?: number;
+}
+
+export interface LavaSnapshot {
+  x: number;
+  z: number;
+  radius: number;
+  markerRadius: number;
+  untilTick: number;
+}
+
+export interface BomberSnapshot {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  dirX: number;
+  dirZ: number;
+  alive: boolean;
+}
+
 export interface Snapshot {
   tick: number;
   phase: 'play' | 'over';
   players: PlayerSnapshot[];
   tanks: TankSnapshot[];
   missiles: MissileSnapshot[];
+  shells: ShellSnapshot[];
+  mines: MineSnapshot[];
+  caltrops: CaltropSnapshot[];
+  fences: FenceSnapshot[];
+  drones: DroneSnapshot[];
+  telegraphs: TelegraphSnapshot[];
+  lavaPools: LavaSnapshot[];
+  bomber: BomberSnapshot | null;
   teamScores: [number, number];
   matchWinner: number | null;
   /** Highest command sequence applied for each player this snapshot. */
@@ -90,7 +195,8 @@ export type ServerMessage =
   | { type: 'playerJoined'; player: PlayerInfo }
   | { type: 'playerLeft'; playerId: number }
   | { type: 'snapshot'; snapshot: Snapshot }
-  | { type: 'matchEnd'; winner: number | null };
+  | { type: 'matchEnd'; winner: number | null }
+  | { type: 'error'; message: string };
 
 const POWERUPS: readonly PowerupId[] = ['missile', 'supertank', 'bomber', 'artillery'];
 

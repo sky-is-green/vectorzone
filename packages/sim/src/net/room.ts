@@ -6,6 +6,8 @@
  */
 import { createWorld, stepWorld, type World } from '../world';
 import { neutralCommand, type TankCommand } from '../tank';
+import { tankEffectiveness, typeHp } from '../systems';
+import { fenceAlive } from '../fence';
 import {
   sanitizeCommand,
   type PlayerInfo,
@@ -138,9 +140,18 @@ export class Room {
       tick: w.tick,
       phase: w.phase,
       players,
-      tanks: w.tanks.map((t) => ({
+      tanks: w.tanks.map((t) => {
+        const eff = tankEffectiveness(t);
+        const frac = (v: number, max: number) => (max <= 0 ? 0 : Math.max(0, Math.min(1, v / max)));
+        const kind = t.human
+          ? 'player'
+          : t.stationary
+            ? 'turret'
+            : (w.brains.get(t.id)?.kind ?? 'slow');
+        return {
         id: t.id,
         human: t.human === true,
+        kind: kind as 'player' | 'slow' | 'super' | 'turret',
         team: t.team,
         x: t.x,
         z: t.z,
@@ -151,7 +162,14 @@ export class Room {
         alive: t.alive,
         hullRev: t.hull.rev,
         turretRev: t.turret.rev,
-      })),
+        status: {
+          hull: frac(typeHp(t.hull, 'hull') + typeHp(t.turret, 'hull'), t.maxHp.hull),
+          core: frac(typeHp(t.hull, 'core'), t.maxHp.core),
+          drive: eff.drive,
+          weapon: eff.weapon,
+        },
+        };
+      }),
       missiles: w.missiles.map((m) => ({
         id: m.id,
         x: m.pos[0],
@@ -165,6 +183,38 @@ export class Room {
         scale: m.scale,
         mode: m.mode,
       })),
+      shells: w.shells.map((sh) => ({
+        id: sh.id, owner: sh.owner, x: sh.pos[0], y: sh.pos[1], z: sh.pos[2],
+        dirX: sh.dir[0], dirY: sh.dir[1], dirZ: sh.dir[2],
+      })),
+      mines: w.mines.map((m) => ({
+        id: m.id, owner: m.owner, x: m.x, z: m.z, armed: m.armed, untilTick: m.untilTick,
+      })),
+      caltrops: w.caltrops.map((c) => ({
+        id: c.id, owner: c.owner, x: c.x, z: c.z, radius: c.radius, untilTick: c.untilTick,
+      })),
+      fences: w.fences.filter((f) => fenceAlive(w, f)).map((f) => ({
+        id: f.id, owner: f.owner, ax: f.ax, az: f.az, bx: f.bx, bz: f.bz,
+        height: f.height, kind: f.kind, charges: f.charges, untilTick: f.untilTick,
+        passTeam: f.passTeam,
+      })),
+      drones: w.drones.map((d) => ({
+        id: d.id, team: d.team, x: d.x, y: d.y, z: d.z, dirX: d.dirX, dirZ: d.dirZ,
+        active: d.active, alive: d.alive,
+      })),
+      telegraphs: w.telegraphs.map((t) => ({
+        x: t.x, z: t.z, impactTick: t.impactTick, radius: t.radius, kind: t.kind,
+        ownerId: t.ownerId, sx: t.sx, sy: t.sy, sz: t.sz, startTick: t.startTick,
+      })),
+      lavaPools: w.lavaPools.map((p) => ({
+        x: p.x, z: p.z, radius: p.radius, markerRadius: p.markerRadius, untilTick: p.untilTick,
+      })),
+      bomber: w.bomber
+        ? {
+            id: w.bomber.id, x: w.bomber.pos[0], y: w.bomber.pos[1], z: w.bomber.pos[2],
+            dirX: w.bomber.dir[0], dirZ: w.bomber.dir[2], alive: w.bomber.alive,
+          }
+        : null,
       teamScores: [w.teamScores[0], w.teamScores[1]],
       matchWinner: w.matchWinner,
       acked,

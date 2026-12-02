@@ -47,6 +47,31 @@ https://github.com/user-attachments/assets/ea008cba-17b1-40ef-938e-6905887079c5
 
 The original H.264 files are also in [`docs/media/`](docs/media/).
 
+## Multiplayer (local FFA)
+
+A host-authoritative FFA server is now playable on localhost/LAN:
+
+```bash
+npm run dev:server   # terminal 1
+npm run dev          # terminal 2
+```
+
+Open two tabs in the same room:
+
+```text
+http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=battleground&name=ALPHA
+http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=battleground&name=BRAVO
+```
+
+The first tab creates the room; the second joins a free slot. Both use the same
+seed and config. The server runs the only simulation; clients send commands and
+render snapshots.
+
+This is an early scaffold: FFA only, no lobby/countdown, no prediction or
+interpolation, and block-level damage visuals are not yet synced. See
+[`packages/server/README.md`](packages/server/README.md) for the protocol and
+current limits.
+
 ## Modes
 
 | Mode | Rules |
@@ -132,8 +157,9 @@ Open **http://localhost:5173**.
 
 ```
 packages/
-  sim/      Pure TypeScript simulation: world, tanks, damage, AI, and modes
+  sim/      Pure TypeScript simulation: world, tanks, damage, AI, modes, net
   client/   three.js renderer, HUD, input, effects, and start menu
+  server/   Host-authoritative WebSocket room server
 docs/       Design and learning documents
 scripts/    Verification gates: sim purity, zero assets, bundle size
 concepts/   Tank concept art (SVG)
@@ -158,7 +184,7 @@ and the tests execute it headlessly.
 | Check | Current |
 |---|---|
 | Tests | **291** |
-| Client size | **176.7 KB gzipped** (budget 300 KB) |
+| Client size | **179.0 KB gzipped** (budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

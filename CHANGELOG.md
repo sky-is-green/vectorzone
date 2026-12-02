@@ -2,6 +2,23 @@
 
 All notable changes to VECTORZONE are recorded here.
 
+## [Unreleased] — local multiplayer FFA
+
+### Added
+
+- Host-authoritative Node `ws` room server running the shared simulation.
+- Protocol v2 snapshots for tanks, shells, missiles, mines, caltrops, fences,
+  drones, telegraphs, lava pools, and the bomber.
+- Browser multiplayer client with per-player camera/HUD, command upload, and
+  snapshot-driven visual world.
+- Local two-tab FFA play via `?mp=ws://localhost:8788&room=...`.
+
+### Changed
+
+- Visible falling bomber bombs with a drop origin and trail.
+- README gameplay captures now play inline through GitHub user attachments.
+
+
 ## [1.0.0] — 2026-12-01
 
 The single-player release, human-accepted end-to-end.

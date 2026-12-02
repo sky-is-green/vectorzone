@@ -35,13 +35,15 @@
     "preview": "npm run preview -w packages/client",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "npm run typecheck:sim && npm run typecheck:client",
+    "typecheck": "npm run typecheck:sim && npm run typecheck:client && npm run typecheck:server",
     "typecheck:sim": "tsc --noEmit -p packages/sim/tsconfig.json",
     "typecheck:client": "tsc --noEmit -p packages/client/tsconfig.json",
     "check:sim": "node scripts/check-sim.mjs && npm run typecheck:sim",
     "check:assets": "node scripts/check-assets.mjs",
     "size": "node scripts/size.mjs",
-    "check": "npm run check:sim && npm run check:assets && npm test && npm run build && npm run size"
+    "check": "npm run check:sim && npm run typecheck:server && npm run check:assets && npm test && npm run build && npm run size",
+    "typecheck:server": "tsc --noEmit -p packages/server/tsconfig.json",
+    "dev:server": "npm run dev -w packages/server"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

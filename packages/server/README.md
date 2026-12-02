@@ -1,21 +1,68 @@
 # @vectorzone/server
 
-Authoritative multiplayer room server for VECTORZONE (in progress).
+Authoritative FFA room server. It runs the shared `@vectorzone/sim` at 60 Hz,
+accepts command packets over WebSocket, and broadcasts snapshots.
 
-The shared simulation and room scaffold already live in `@vectorzone/sim`:
+## Run
 
-- `packages/sim/src/net/protocol.ts` — versioned room config, snapshots, client
-  and server messages, command sanitisation.
-- `packages/sim/src/net/room.ts` — host-authoritative FFA room: 2–8 human
-  slots, one latest command per player, stale-sequence rejection, held input,
-  and a 60 Hz `step()` that returns a snapshot.
+```bash
+npm run dev:server
+# or, from this package:
+PORT=8788 npm run dev
+```
 
-Planned server work:
+The default port is **8788**; set `PORT` if it is already in use.
 
-1. Node `ws` transport with room create/join and short room codes.
-2. Lobby, player names/colours, start/leave handling.
-3. Snapshot broadcast at 15–20 Hz; command intake at 20–30 Hz.
-4. Later: interpolation, local-tank prediction, TDM, reconnect, and
-   WebRTC/PixelQR joins.
+## Play locally
 
-See [`docs/learn/multiplayer-2026-12-01.md`](../../docs/learn/multiplayer-2026-12-01.md).
+Start the client dev server in another terminal:
+
+```bash
+npm run dev
+```
+
+Open the same room in two tabs:
+
+```text
+http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=battleground&name=ALPHA
+http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=battleground&name=BRAVO
+```
+
+Both tabs must use the same `room`, `players`, `seed`, `map`, and `ability`
+values. The first client creates the room; later clients join its free slots.
+
+### Query parameters
+
+| Param | Default | Meaning |
+|---|---|---|
+| `mp` | — | WebSocket server URL; `1` means `ws://localhost:8788` |
+| `room` | `LOBBY` | Room code |
+| `players` | `2` | Human slots, 2–8 |
+| `seed` | `42` | Shared world seed |
+| `map` | `classic` | `classic` (FOREST) or `battleground` |
+| `ability` | `mines` | `mines`, `scanner`, `shield`, or `caltrops` |
+| `name` | random | Player name, up to 24 characters |
+
+## Protocol
+
+- WebSocket, JSON, protocol version **2**.
+- Client → server: `join`, `input` (`seq` + `TankCommand`), `leave`.
+- Server → client: `welcome`, `playerJoined`, `playerLeft`, `snapshot`,
+  `matchEnd`, `error`.
+- The server owns the only simulation. Clients never send positions or damage.
+- Snapshots include tanks, shells, missiles, mines, caltrops, fences, drones,
+  telegraphs, lava pools, the bomber, scores, and sim events.
+- Commands are clamped and one-shot edges are consumed server-side.
+
+`GET /health` lists active rooms.
+
+## Current limits
+
+- FFA only; TDM multiplayer is not implemented.
+- No lobby/countdown; the room starts as soon as the first client joins.
+- No prediction or interpolation yet; snapshots arrive at 60 Hz for LAN play.
+- Block-level damage and structure destruction are not yet synced to clients;
+  HUD status and tank death/kills are authoritative.
+- Powerups, abilities, and the artillery camera are only partially reflected in
+  the remote client.
+- Local/LAN first. A public server and WebRTC/PixelQR joins come later.
