@@ -22,21 +22,53 @@ export interface WebRtcOptions {
   map: MapId;
   ability: AbilityId;
   seed: number;
+  /** Force TURN relay; useful for VPN/NAT diagnostics. */
+  relayOnly?: boolean;
 }
 
-const ICE: RTCConfiguration = {
-  iceServers: [
-    { urls: 'stun:stun.l.google.com:19302' },
-    // PeerJS's public TURN fallback for networks where STUN alone cannot
-    // establish a direct path. The relay sees encrypted DTLS metadata, not
-    // application payloads.
-    {
-      urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'],
-      username: 'peerjs',
-      credential: 'peerjsp',
-    },
-  ],
-};
+const STUN: RTCIceServer = { urls: 'stun:stun.l.google.com:19302' };
+let turnCache: { servers: RTCIceServer[]; until: number } | null = null;
+
+/**
+ * STUN for direct paths, plus a short-lived public TURN credential for
+ * restrictive/VPN networks. The relay sees DTLS metadata, not game payloads.
+ * This public TURN service is a development fallback, not an SLA.
+ */
+async function iceServers(): Promise<RTCIceServer[]> {
+  const now = Date.now();
+  if (turnCache && now < turnCache.until) return [STUN, ...turnCache.servers];
+  try {
+    const user = `vz${Math.floor(Math.random() * 1e9).toString(36)}`;
+    const response = await fetch(`https://turn.elixir-webrtc.org/?service=turn&username=${user}`, {
+      method: 'POST',
+    });
+    if (!response.ok) return [STUN];
+    const data = await response.json() as {
+      uris?: string[];
+      username?: string;
+      password?: string;
+      ttl?: number;
+    };
+    if (!Array.isArray(data.uris) || !data.username || !data.password) return [STUN];
+    const servers: RTCIceServer[] = [{
+      urls: data.uris,
+      username: data.username,
+      credential: data.password,
+    }];
+    const ttl = Math.max(60, Number(data.ttl) || 600);
+    turnCache = { servers, until: now + (ttl - 60) * 1000 };
+    return [STUN, ...servers];
+  } catch {
+    return [STUN];
+  }
+}
+
+async function peerConfig(relayOnly: boolean): Promise<RTCConfiguration> {
+  return {
+    iceServers: await iceServers(),
+    ...(relayOnly ? { iceTransportPolicy: 'relay' } : {}),
+  };
+}
 
 function hostId(code: string): string {
   return `vz${code.toUpperCase()}`;
@@ -88,6 +120,8 @@ function peerError(err: unknown): string {
   if (e?.type === 'peer-unavailable') return 'HOST NOT FOUND';
   if (e?.type === 'unavailable-id') return 'JOIN CODE IN USE';
   if (e?.type === 'network') return 'SIGNALING SERVER UNREACHABLE';
+  if (e?.type === 'negotiation-failed') return 'WEBRTC FAILED — VPN/NAT MAY BLOCK THE CONNECTION';
+  if (e?.type === 'connection-closed') return 'HOST DISCONNECTED';
   return e?.message ?? e?.type ?? 'WEBRTC ERROR';
 }
 
@@ -128,12 +162,13 @@ export class HostSession extends MpSession {
       if (this.lobby) this.onLobby?.(this.lobby);
     });
 
-    this.createPeer();
+    void this.createPeer();
     this.timer = setInterval(() => this.tick(), 1000 / 60);
   }
 
-  private createPeer(): void {
-    const peer = new Peer(hostId(this.options.code), { config: ICE });
+  private async createPeer(): Promise<void> {
+    const config = await peerConfig(this.options.relayOnly === true);
+    const peer = new Peer(hostId(this.options.code), { config });
     this.peer = peer;
     peer.on('open', () => { this.hostRetries = 0; });
     peer.on('connection', (conn) => this.accept(conn));
@@ -142,7 +177,7 @@ export class HostSession extends MpSession {
       if (type === 'unavailable-id' && this.hostRetries < 10) {
         this.hostRetries++;
         peer.destroy();
-        setTimeout(() => this.createPeer(), 1000);
+        setTimeout(() => { void this.createPeer(); }, 1000);
         return;
       }
       this.onError?.(peerError(err));
@@ -333,11 +368,12 @@ export class PeerClient extends MpSession {
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private dead = false;
   private retries = 0;
+  private connectTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: WebRtcOptions) {
     super();
     this.options = options;
-    this.connect();
+    void this.connect();
     this.heartbeat = setInterval(() => {
       if (this.connected) this.sendRaw(JSON.stringify({ type: 'ping' }));
     }, 2000);
@@ -355,13 +391,25 @@ export class PeerClient extends MpSession {
 
   protected handleMessage(msg: ServerMessage): void {
     if (msg.type === 'snapshot') this.lastSnapshotAt = performance.now();
-    if (msg.type === 'welcome') this.retries = 0;
+    if (msg.type === 'welcome') {
+      this.retries = 0;
+      if (this.connectTimer !== null) clearTimeout(this.connectTimer);
+      this.connectTimer = null;
+    }
     super.handleMessage(msg);
   }
 
-  private connect(): void {
+  private async connect(): Promise<void> {
     this.resetSession();
-    const peer = new Peer({ config: ICE });
+    if (this.connectTimer !== null) clearTimeout(this.connectTimer);
+    const config = await peerConfig(this.options.relayOnly === true);
+    this.connectTimer = setTimeout(() => {
+      if (this.connected) return;
+      this.onError?.('CONNECTION TIMED OUT — VPN/NAT MAY BLOCK WEBRTC');
+      this.conn?.close();
+      this.peer?.destroy();
+    }, 15000);
+    const peer = new Peer({ config });
     this.peer = peer;
     peer.on('open', () => {
       const conn = peer.connect(hostId(this.options.code), { reliable: true });
@@ -399,7 +447,7 @@ export class PeerClient extends MpSession {
         this.retries++;
         this.onError?.(`WAITING FOR HOST… (${this.retries})`);
         peer.destroy();
-        setTimeout(() => this.connect(), 1000);
+        setTimeout(() => { void this.connect(); }, 1000);
         return;
       }
       this.onError?.(peerError(err));
@@ -417,8 +465,10 @@ export class PeerClient extends MpSession {
   protected closeRaw(): void {
     if (this.watchdog !== null) clearInterval(this.watchdog);
     if (this.heartbeat !== null) clearInterval(this.heartbeat);
+    if (this.connectTimer !== null) clearTimeout(this.connectTimer);
     this.watchdog = null;
     this.heartbeat = null;
+    this.connectTimer = null;
     this.conn?.close();
     this.peer?.destroy();
     this.connected = false;

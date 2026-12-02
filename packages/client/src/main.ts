@@ -1696,6 +1696,7 @@ if (!mpEnabled) {
         map: mpMap,
         ability: mpAbility,
         seed: mpSeed,
+        relayOnly: params.get('relay') === '1',
       };
       wireMp(webrtcMode === 'host' ? new HostSession(options) : new PeerClient(options));
     }).catch(() => {

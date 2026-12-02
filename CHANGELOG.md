@@ -29,7 +29,8 @@ All notable changes to VECTORZONE are recorded here.
   QR, plus copy-image/copy-link actions.
 - Browser-hosted WebRTC FFA: host starts a room from the menu, guests join with
   a short code, PeerJS handles signaling, and the host tab runs the shared sim.
-- Lazy-loaded WebRTC transport (~27.6 KB gz) and online host/join menu controls.
+- Lazy-loaded WebRTC transport (~28 KB gz) and online host/join menu controls.
+- Public TURN fallback via short-lived Elixir WebRTC credentials, plus `relay=1` diagnostics.
 - Landscape mobile pass: fullscreen, dual analog sticks, fire/deploy/powerup
   buttons that stay disabled until the reward is earned,
   buttons, third-person `VIEW`, safe-area layout, and rotate-to-landscape hint.
