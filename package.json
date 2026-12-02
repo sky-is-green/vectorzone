@@ -43,7 +43,8 @@
     "size": "node scripts/size.mjs",
     "check": "npm run check:sim && npm run typecheck:server && npm run check:assets && npm test && npm run build && npm run size",
     "typecheck:server": "tsc --noEmit -p packages/server/tsconfig.json",
-    "dev:server": "npm run dev -w packages/server"
+    "dev:server": "npm run dev -w packages/server",
+    "serve": "npm run build && npm run start -w packages/server"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

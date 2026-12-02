@@ -58,7 +58,19 @@ values. The first client creates the room; later clients join its free slots.
 - The browser client retries a dropped socket every 1.8 s and rejoins the same
   room/name; the lobby returns if the room has to be recreated.
 
-`GET /health` lists active rooms.
+`GET /health` lists active rooms and the LAN origins the server can advertise
+for QR joins. `GET /j/:room` redirects a phone to the client with the matching
+`mp`/room/config parameters. With a built client present (`npm run build`), `GET
+/` and `/assets/*` serve the game itself, so one URL covers load + join.
+
+Environment:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `8788` | WebSocket + HTTP port |
+| `HOST` | `0.0.0.0` | Bind address |
+| `PUBLIC_URL` | detected LAN IPv4 | Origin advertised by `/health` and QR joins |
+| `CLIENT_DIR` | `packages/client/dist` | Static build to serve |
 
 ## Current limits
 
@@ -77,4 +89,5 @@ values. The first client creates the room; later clients join its free slots.
   the local artillery aiming camera, and player-controlled bomber state are
   synced. Powerup ownership appears on the scoreboard; another player's
   artillery aiming overlay is not rendered.
-- Local/LAN first. A public server and WebRTC/PixelQR joins come later.
+- Local/LAN first. QR joins work for the self-host server on the same LAN;
+  browser-host WebRTC join codes and public hosting come later.

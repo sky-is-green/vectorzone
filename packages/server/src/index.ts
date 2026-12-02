@@ -6,6 +6,10 @@
  * Client: http://localhost:5173/?mp=ws://localhost:8788&players=2&name=ALPHA
  */
 import { createServer } from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import { networkInterfaces } from 'node:os';
+import { extname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
 import {
   ABILITY_IDS,
@@ -26,6 +30,33 @@ const PORT = Number(process.env.PORT ?? 8788);
 const HOST = process.env.HOST ?? '0.0.0.0';
 const SNAPSHOT_EVERY = 1; // 60 Hz snapshots for the first playable; interpolate later
 const MAX_MESSAGE = 16 * 1024;
+const CLIENT_DIR = resolve(
+  process.env.CLIENT_DIR
+    ?? fileURLToPath(new URL('../../../packages/client/dist/', import.meta.url)),
+);
+const PUBLIC_URL = (process.env.PUBLIC_URL ?? '').replace(/\/$/, '');
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.json': 'application/json; charset=utf-8',
+};
+
+function lanOrigins(): string[] {
+  if (PUBLIC_URL) return [PUBLIC_URL];
+  const out: string[] = [];
+  for (const infos of Object.values(networkInterfaces())) {
+    for (const info of infos ?? []) {
+      if (info.family === 'IPv4' && !info.internal) {
+        out.push(`http://${info.address}:${PORT}`);
+      }
+    }
+  }
+  return out;
+}
 
 interface Client {
   socket: WebSocket;
@@ -163,7 +194,34 @@ function joinRoom(
   return { session, client };
 }
 
-const http = createServer((req, res) => {
+async function serveFile(res: import('node:http').ServerResponse, file: string): Promise<boolean> {
+  try {
+    const info = await stat(file);
+    if (!info.isFile()) return false;
+    const data = await readFile(file);
+    res.writeHead(200, {
+      'Content-Type': MIME[extname(file)] ?? 'application/octet-stream',
+      'Cache-Control': file.endsWith('index.html') ? 'no-cache' : 'public, max-age=31536000, immutable',
+    });
+    res.end(data);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function joinPath(code: string): string {
+  const params = new URLSearchParams();
+  const session = sessions.get(code);
+  if (session) {
+    params.set('players', String(session.room.config.playerCount));
+    params.set('map', session.room.config.map);
+    params.set('ability', session.room.config.ability);
+  }
+  return `/?mp=__MP__&room=${encodeURIComponent(code)}${params.size ? `&${params}` : ''}`;
+}
+
+const http = createServer(async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -172,10 +230,14 @@ const http = createServer((req, res) => {
     res.end();
     return;
   }
-  if (req.method === 'GET' && req.url?.startsWith('/health')) {
+  const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
+  const pathname = decodeURIComponent(url.pathname);
+
+  if (req.method === 'GET' && pathname === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({
       ok: true,
+      urls: lanOrigins(),
       rooms: [...sessions.values()].map((s) => ({
         code: s.code,
         players: s.room.playerCount,
@@ -186,11 +248,30 @@ const http = createServer((req, res) => {
     }));
     return;
   }
-  if (req.method === 'GET' && (req.url === '/' || req.url?.startsWith('/?'))) {
-    res.writeHead(200, { 'Content-Type': 'text/plain' });
-    res.end('VECTORZONE authoritative server\n');
+
+  const joinMatch = /^\/j\/([A-Za-z0-9]{1,12})$/.exec(pathname);
+  if (req.method === 'GET' && joinMatch) {
+    const host = req.headers.host ?? `localhost:${PORT}`;
+    const proto = String(req.headers['x-forwarded-proto'] ?? 'http').split(',')[0].trim();
+    const wsProto = proto === 'https' ? 'wss' : 'ws';
+    const location = joinPath(cleanCode(joinMatch[1])).replace('__MP__', `${wsProto}://${host}`);
+    res.writeHead(302, { Location: location, 'Cache-Control': 'no-store' });
+    res.end();
     return;
   }
+
+  if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
+    if (await serveFile(res, join(CLIENT_DIR, 'index.html'))) return;
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end('VECTORZONE authoritative server\nBuild the client with `npm run build` to serve the game here.\n');
+    return;
+  }
+
+  if (req.method === 'GET' && pathname.startsWith('/assets/')) {
+    const file = resolve(CLIENT_DIR, `.${pathname}`);
+    if (file.startsWith(`${CLIENT_DIR}/`) && await serveFile(res, file)) return;
+  }
+
   res.writeHead(404);
   res.end('not found');
 });
@@ -316,5 +397,8 @@ setInterval(() => {
 
 http.listen(PORT, HOST, () => {
   console.log(`VECTORZONE server listening on ws://${HOST}:${PORT}`);
-  console.log(`client: http://localhost:5173/?mp=ws://localhost:${PORT}&players=2&name=ALPHA`);
+  for (const origin of lanOrigins()) {
+    console.log(`LAN join: ${origin}/`);
+  }
+  console.log(`dev client: http://localhost:5173/?mp=ws://localhost:${PORT}&players=2&name=ALPHA`);
 });

@@ -119,7 +119,7 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=b
 - Input drove both tanks and fired visible shells on both clients.
 - Lobby run: one client waited at `WAITING FOR 1 PLAYER`; the second triggered a
   3-second countdown, then both clients entered the match on opposite edges.
-- **301 tests**, full `npm run check` green, **183.0 KB gzipped**.
+- **303 tests**, full `npm run check` green, **207.3 KB gzipped total**.
 
 ## Current limits
 

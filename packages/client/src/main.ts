@@ -149,6 +149,12 @@ let mpPrediction: MpPrediction | null = null;
 let mpPredictionAcc = 0;
 let mpPredictionTick = -1;
 let mpReconnecting = false;
+let mpQrKey = '';
+let mpQrDataUrl: string | null = null;
+let mpQrUrl = '';
+let mpQrPendingKey = '';
+let mpQrImg: HTMLImageElement | null = null;
+let mpQrNote: HTMLElement | null = null;
 
 function resetMpPrediction(t: TankSnapshot): void {
   mpPrediction = {
@@ -214,6 +220,98 @@ function updateLobbyStatus(): void {
   mpLobbyStatus.textContent = missing > 0
     ? `WAITING FOR ${missing} PLAYER${missing === 1 ? '' : 'S'}`
     : 'READY';
+}
+function httpOrigin(server: string): string {
+  return server
+    .replace(/^ws:/, 'http:')
+    .replace(/^wss:/, 'https:')
+    .replace(/\/$/, '');
+}
+
+async function lobbyOrigins(): Promise<string[]> {
+  const fallback = httpOrigin(mpServer);
+  try {
+    const response = await fetch(`${fallback}/health`);
+    const data = await response.json() as { urls?: unknown };
+    const urls = Array.isArray(data.urls)
+      ? data.urls.filter((u): u is string => typeof u === 'string' && u.length > 0)
+      : [];
+    return urls.length ? urls : [fallback];
+  } catch {
+    return [fallback];
+  }
+}
+
+async function updateLobbyQr(): Promise<void> {
+  const key = `${mpServer}|${mpRoom}`;
+  if (mpQrKey === key && mpQrDataUrl) {
+    if (mpQrImg) mpQrImg.src = mpQrDataUrl;
+    return;
+  }
+  if (mpQrPendingKey === key) return;
+  mpQrPendingKey = key;
+  if (mpQrImg) {
+    mpQrImg.classList.add('mp-qr-loading');
+    mpQrImg.alt = 'BUILDING QR…';
+  }
+  try {
+    const origins = await lobbyOrigins();
+    const origin = origins[0] ?? httpOrigin(mpServer);
+    const url = `${origin}/j/${encodeURIComponent(mpRoom)}`;
+    const { renderJoinQr } = await import('./qr');
+    const data = renderJoinQr(url);
+    if (mpQrPendingKey !== key) return;
+    mpQrKey = key;
+    mpQrDataUrl = data;
+    mpQrUrl = url;
+    if (mpQrImg) {
+      mpQrImg.src = data;
+      mpQrImg.alt = `JOIN ${mpRoom}`;
+      mpQrImg.classList.remove('mp-qr-loading');
+    }
+    if (mpQrNote) {
+      mpQrNote.textContent = origin.includes('localhost') || origin.includes('127.0.0.1')
+        ? 'LAN ADDRESS UNAVAILABLE — USE THE SERVER MACHINE URL'
+        : `SCAN TO JOIN · ${mpRoom}`;
+    }
+  } catch {
+    if (mpQrNote) mpQrNote.textContent = 'QR UNAVAILABLE';
+    if (mpQrImg) {
+      mpQrImg.classList.remove('mp-qr-loading');
+      mpQrImg.alt = 'QR UNAVAILABLE';
+    }
+  } finally {
+    if (mpQrPendingKey === key) mpQrPendingKey = '';
+  }
+}
+
+async function copyQrImage(): Promise<void> {
+  if (!mpQrDataUrl) return;
+  try {
+    if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
+      const blob = await (await fetch(mpQrDataUrl)).blob();
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      if (mpQrNote) mpQrNote.textContent = 'QR IMAGE COPIED';
+      return;
+    }
+  } catch {
+    /* fall through to download */
+  }
+  const link = document.createElement('a');
+  link.href = mpQrDataUrl;
+  link.download = `vectorzone-${mpRoom}.png`;
+  link.click();
+  if (mpQrNote) mpQrNote.textContent = 'QR IMAGE DOWNLOADED';
+}
+
+async function copyJoinLink(): Promise<void> {
+  if (!mpQrUrl) return;
+  try {
+    await navigator.clipboard.writeText(mpQrUrl);
+    if (mpQrNote) mpQrNote.textContent = 'JOIN LINK COPIED';
+  } catch {
+    if (mpQrNote) mpQrNote.textContent = mpQrUrl;
+  }
 }
 
 function renderScoreboard(): void {
@@ -1240,7 +1338,37 @@ if (!mpEnabled) {
     status.className = 'mp-lobby-status';
     status.textContent = 'CONNECTING…';
     mpLobbyStatus = status;
-    panel.append(title, sub, list, status);
+
+    const qrBox = document.createElement('div');
+    qrBox.className = 'mp-lobby-qr';
+    const img = document.createElement('img');
+    img.width = 190;
+    img.height = 190;
+    img.alt = 'BUILDING QR…';
+    img.className = 'mp-qr-loading';
+    mpQrImg = img;
+    const qrNote = document.createElement('p');
+    qrNote.className = 'mp-qr-note';
+    qrNote.textContent = 'SCAN TO JOIN';
+    mpQrNote = qrNote;
+    const actions = document.createElement('div');
+    actions.className = 'mp-qr-actions';
+    const copyImage = document.createElement('button');
+    copyImage.type = 'button';
+    copyImage.textContent = 'COPY QR';
+    copyImage.onclick = () => { void copyQrImage(); };
+    const copyLink = document.createElement('button');
+    copyLink.type = 'button';
+    copyLink.textContent = 'COPY LINK';
+    copyLink.onclick = () => { void copyJoinLink(); };
+    actions.append(copyImage, copyLink);
+    qrBox.append(img, qrNote, actions);
+    if (lobby) {
+      panel.append(title, sub, list, qrBox, status);
+      void updateLobbyQr();
+    } else {
+      panel.append(title, sub, list, status);
+    }
     overlay.append(panel);
     updateLobbyStatus();
   };

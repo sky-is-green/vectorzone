@@ -72,6 +72,25 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&map=battlegro
 The server runs the only simulation; clients send commands and render
 snapshots.
 
+### QR joins (same LAN)
+
+Build the client and start the combined game server:
+
+```bash
+npm run serve   # builds the client, then serves it with the game on :8788
+```
+
+Open the printed LAN URL (or `http://localhost:8788/`) on the host. The lobby
+shows a **PixelQR** code with a tank drawn inside it. Point a phone camera at
+it; the phone opens the join URL, loads the client from the same server, and
+joins the room. `COPY QR` copies the PNG (or downloads it when the clipboard
+is unavailable), and `COPY LINK` copies the join URL.
+
+The QR is a standard code, so any phone camera or QR reader works. Both devices
+must be on the same network and able to reach port 8788. Use `PUBLIC_URL` to
+override the advertised address when port-forwarding or serving behind a
+proxy.
+
 This is an early scaffold: FFA only, with a pre-match lobby and countdown.
 Remote tanks, shells, missiles, and the bomber are interpolated between
 snapshots. The local tank is predicted from input and reconciled against host
@@ -193,8 +212,8 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **301** |
-| Client size | **183.0 KB gzipped** (budget 300 KB) |
+| Tests | **303** |
+| Client size | **182.5 KB gzipped + 22.8 KB QR chunk** (budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

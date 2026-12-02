@@ -28,6 +28,10 @@ All notable changes to VECTORZONE are recorded here.
 - Automatic socket reconnect with in-place room rejoin.
 - Full-grid snapshots for late joins and reconnects, restoring damage and
   destroyed structures immediately.
+- PixelQR lobby join codes with a tank drawn inside a standard, phone-readable
+  QR, plus copy-image/copy-link actions.
+- Combined self-host server: serves the built client, advertises LAN origins,
+  and redirects `/j/:room` into the game. `npm run serve` builds and starts it.
 
 ### Fixed
 
