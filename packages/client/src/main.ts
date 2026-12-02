@@ -36,6 +36,7 @@ import {
   SHELL_COOLDOWN,
   type LobbyState,
   type PlayerSnapshot,
+  type Tank,
   type TankSnapshot,
   type SimEvent,
   type TankCommand,
@@ -148,7 +149,25 @@ interface MpPrediction {
 let mpPrediction: MpPrediction | null = null;
 let mpPredictionAcc = 0;
 let mpPredictionTick = -1;
+let mpAuthTank: TankSnapshot | null = null;
 let mpReconnecting = false;
+const mpShellOffsets = new Map<number, [number, number, number]>();
+
+function turretMuzzle(t: Tank): [number, number, number] {
+  return turretToWorld(t, [0, BLOCK_SIZE, (t.turret.size.z / 2) * BLOCK_SIZE + 0.15]);
+}
+
+function localMuzzleOffset(): [number, number, number] | null {
+  if (!mpAuthTank) return null;
+  const predicted = turretMuzzle(tank);
+  const authTank = { ...tank, ...mpAuthTank } as Tank;
+  const authoritative = turretMuzzle(authTank);
+  return [
+    predicted[0] - authoritative[0],
+    predicted[1] - authoritative[1],
+    predicted[2] - authoritative[2],
+  ];
+}
 let mpQrKey = '';
 let mpQrDataUrl: string | null = null;
 let mpQrUrl = '';
@@ -813,7 +832,7 @@ const THREAT_TICKS = Math.ceil((THREAT_DISPLAY_MS / 1000) * 60);
 function playerThreatBearing(): { angle: number; progress: number } | null {
   if (!tank.alive) return null;
   const threat = world.threats.get(localTankId);
-  if (!threat || threat.from === 0) return null;
+  if (!threat || threat.from === localTankId) return null;
   const age = world.tick - threat.tick;
   if (age < 0 || age > THREAT_TICKS) return null;
   const source = world.lastHitSource.get(localTankId);
@@ -1177,6 +1196,15 @@ const perf = {
   get killfeed() {
     return killfeed;
   },
+  get mpShellOffsets() {
+    return mpShellOffsets;
+  },
+  get mpPrediction() {
+    return mpPrediction;
+  },
+  get mpAuthTank() {
+    return mpAuthTank;
+  },
   get rebuildLog() {
     return rebuildLog;
   },
@@ -1459,6 +1487,7 @@ function frame(now: number): void {
         world.artilleryWatchUntil = mpLocalPlayer?.artilleryWatchUntil ?? 0;
 
         const auth = consumed.snapshot.tanks.find((t) => t.id === localTankId);
+        mpAuthTank = auth ?? null;
         const busy = world.artilleryAim !== null || world.tick < world.artilleryWatchUntil;
         if (!auth || !auth.alive || busy || world.bomber?.playerControlled === true) {
           mpPrediction = null;
@@ -1486,6 +1515,17 @@ function frame(now: number): void {
             tank.speed = mpPrediction.speed;
             tank.turretYaw = mpPrediction.turretYaw;
             tank.gunPitch = mpPrediction.gunPitch;
+          }
+        }
+
+        const liveShells = new Set(world.shells.map((sh) => sh.id));
+        for (const id of mpShellOffsets.keys()) {
+          if (!liveShells.has(id)) mpShellOffsets.delete(id);
+        }
+        for (const sh of world.shells) {
+          if (sh.owner === localTankId && !mpShellOffsets.has(sh.id)) {
+            const offset = localMuzzleOffset();
+            if (offset) mpShellOffsets.set(sh.id, offset);
           }
         }
         evQueue.push(...consumed.events);
@@ -1664,10 +1704,16 @@ function frame(now: number): void {
     }
   }
 
-  // shell tracers: bright streaks in the shared pool
+  // shell tracers: bright streaks in the shared pool. Local-owned shells get
+  // the prediction offset so the streak leaves the rendered muzzle, not the
+  // host's older position.
   for (const sh of world.shells) {
+    const off = mpShellOffsets.get(sh.id);
+    const ox = off?.[0] ?? 0;
+    const oy = off?.[1] ?? 0;
+    const oz = off?.[2] ?? 0;
     smoke.spawn(
-      sh.pos[0], sh.pos[1], sh.pos[2],
+      sh.pos[0] + ox, sh.pos[1] + oy, sh.pos[2] + oz,
       sh.dir[0] * 60, sh.dir[1] * 60, sh.dir[2] * 60,
       0.06, tint.tracer[0], tint.tracer[1], tint.tracer[2], 2.5,
     );
@@ -2153,9 +2199,13 @@ function frame(now: number): void {
       shakeAmp = Math.min(0.5, shakeAmp + impactShake(Math.hypot(ev.pos[0] - tank.x, ev.pos[2] - tank.z)));
     }
     if (ev.kind === 'fire') {
+      const muzzle = ev.owner === localTankId ? turretMuzzle(tank) : null;
+      const fx = muzzle?.[0] ?? ev.pos[0];
+      const fy = muzzle?.[1] ?? ev.pos[1];
+      const fz = muzzle?.[2] ?? ev.pos[2];
       for (let i = 0; i < 8; i++) {
         smoke.spawn(
-          ev.pos[0], ev.pos[1], ev.pos[2],
+          fx, fy, fz,
           ev.dir[0] * 12 + (Math.random() - 0.5) * 6,
           ev.dir[1] * 12 + (Math.random() - 0.5) * 6,
           ev.dir[2] * 12 + (Math.random() - 0.5) * 6,
@@ -2361,7 +2411,7 @@ function frame(now: number): void {
     tankHeadings.set(t.id, t.heading);
     tankTurrets.set(t.id, t.turretYaw);
     const b = world.brains.get(t.id);
-    if (b?.kind === 'super') superIds.add(t.id);
+    if (b?.kind === 'super' || t.variant === 'super') superIds.add(t.id);
   }
   const scanners = world.structures
     .filter((s) => (s.kind === 'scan' || (s.kind === 'beacon' && s.owner === localTankId)) && s.grid.cells.some((c) => c))
@@ -2418,6 +2468,7 @@ function frame(now: number): void {
       scale: m.scale,
       mode: m.mode,
       owner: m.owner,
+      owned: m.owner === localTankId,
     })),
     missileLocks: world.missiles.filter((m) => m.alive && m.targetId === localTankId).length,
     pointDefense: tank.pointDefense === true,

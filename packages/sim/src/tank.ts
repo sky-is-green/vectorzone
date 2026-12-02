@@ -106,6 +106,8 @@ export interface Tank {
   pointDefense?: boolean;
   /** True when a human player controls this tank (local or remote). */
   human?: boolean;
+  /** Base chassis variant; human supertank rewards keep `human` true. */
+  variant?: 'player' | 'slow' | 'super';
 }
 
 /**
@@ -191,6 +193,7 @@ export function createTank(
     selfDestructTick: null,
     pointDefense: false,
     human,
+    variant: 'player',
   };
 }
 
@@ -266,6 +269,7 @@ export function createEnemyTank(
     selfDestructTick: null,
     pointDefense: isSuper,
     human,
+    variant: kind,
   };
 }
 

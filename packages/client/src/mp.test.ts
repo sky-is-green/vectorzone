@@ -46,6 +46,52 @@ describe('multiplayer snapshot application', () => {
     expect(remoteTank.x).toBeCloseTo(remoteFrom.x + 5, 5);
   });
 
+  it('rebuilds a human supertank with the super chassis', () => {
+    const config: RoomConfig = {
+      seed: 42,
+      map: 'battleground',
+      ability: 'mines',
+      playerCount: 2,
+    };
+    const room = new Room(config);
+    room.join('ALPHA');
+    room.join('BRAVO');
+    const snap = room.step();
+    snap.tanks[0].kind = 'super';
+    const visual = createWorld(config.seed, config.map, config.ability, 'ffa', {
+      humanCount: 2,
+      ffaEdgeSpawns: true,
+    });
+    applySnapshot(visual, snap);
+    const tank = visual.tanks.find((t) => t.id === 0)!;
+    expect(tank.human).toBe(true);
+    expect(tank.variant).toBe('super');
+    expect(tank.pointDefense).toBe(true);
+  });
+
+  it('keeps the missile pitch when it leaves cruise', () => {
+    const config: RoomConfig = {
+      seed: 42,
+      map: 'battleground',
+      ability: 'mines',
+      playerCount: 2,
+    };
+    const room = new Room(config);
+    room.join('ALPHA');
+    room.join('BRAVO');
+    const snap = room.step();
+    snap.missiles = [{
+      id: 7, x: 1, y: 20, z: 2, dirX: 0, dirY: -0.45, dirZ: 0.89,
+      targetId: 1, targetKind: 'tank', owner: 0, scale: 1, mode: 'attack',
+    }];
+    const visual = createWorld(config.seed, config.map, config.ability, 'ffa', {
+      humanCount: 2,
+      ffaEdgeSpawns: true,
+    });
+    applySnapshot(visual, snap);
+    expect(visual.missiles[0].dir).toEqual([0, -0.45, 0.89]);
+  });
+
   it('applies player-controlled bomber ownership and aim', () => {
     const config: RoomConfig = {
       seed: 42,

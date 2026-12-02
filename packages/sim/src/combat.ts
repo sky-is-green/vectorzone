@@ -35,6 +35,8 @@ export interface Shell {
   dir: V3;
   budget: number;
   alive: boolean;
+  /** Tick the shell was fired; it stays at the muzzle for that tick. */
+  spawnedTick?: number;
 }
 
 export interface Blast {

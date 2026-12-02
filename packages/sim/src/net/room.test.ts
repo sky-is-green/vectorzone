@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Room } from './room';
 import { PLAYER_COLORS, PROTOCOL_VERSION, roomSeed, sanitizeCommand } from './protocol';
-import type { TankCommand } from '../tank';
+import { createEnemyTank, type TankCommand } from '../tank';
 
 const N: TankCommand = {
   throttle: 0,
@@ -28,7 +28,7 @@ describe('FFA room scaffold', () => {
 
   it('fills stable human slots and reports the lobby', () => {
     const r = room();
-    expect(PROTOCOL_VERSION).toBe(3);
+    expect(PROTOCOL_VERSION).toBe(4);
     expect(r.playerCount).toBe(0);
     const a = r.join('ALPHA');
     const b = r.join('BRAVO');
@@ -104,7 +104,7 @@ describe('FFA room scaffold', () => {
     r.setCommand(0, 1, { ...N, throttle: 1 });
     r.setCommand(1, 1, { ...N, throttle: 1, turn: 1 });
     for (let i = 0; i < 60; i++) r.step();
-    const snap = r.snapshot();
+    const snap = r.snapshot(true);
     const sa = snap.tanks.find((t) => t.id === 0)!;
     const sb = snap.tanks.find((t) => t.id === 1)!;
     expect(Math.hypot(sa.x - a0.x, sa.z - a0.z)).toBeGreaterThan(0.5);
@@ -125,6 +125,51 @@ describe('FFA room scaffold', () => {
     expect(p0.ability).toMatchObject({ id: 'mines', charges: 3, cooldownUntil: 0 });
     expect(p0.artilleryAim).toBeNull();
     expect(p0.artilleryWatchUntil).toBe(0);
+  });
+
+  it('keeps a human supertank labelled as super', () => {
+    const r = room();
+    r.join('A');
+    r.join('B');
+    const at = r.world.tanks.findIndex((t) => t.id === 0);
+    const normal = r.world.tanks[at];
+    r.world.tanks[at] = createEnemyTank(0, 'super', normal.x, normal.z, normal.heading, 0, true);
+    const tank = r.snapshot().tanks.find((t) => t.id === 0)!;
+    expect(tank.human).toBe(true);
+    expect(tank.kind).toBe('super');
+  });
+
+  it('leaves a freshly fired shell at the muzzle for one tick', () => {
+    const r = room();
+    r.join('A');
+    r.join('B');
+    const tank = r.world.tanks.find((t) => t.id === 0)!;
+    r.setCommand(0, 1, { ...N, fire: true });
+    const first = r.step();
+    const firstShell = first.shells.find((s) => s.owner === 0)!;
+    const startDist = Math.hypot(firstShell.x - tank.x, firstShell.z - tank.z);
+    expect(startDist).toBeGreaterThan(0.5);
+    expect(startDist).toBeLessThan(3);
+    const start = [firstShell.x, firstShell.y, firstShell.z];
+    const second = r.step();
+    const moved = second.shells.find((s) => s.id === firstShell.id)!;
+    expect(Math.hypot(moved.x - start[0], moved.y - start[1], moved.z - start[2])).toBeGreaterThan(1);
+  });
+
+  it('sends static mines and caltrops only when they change', () => {
+    const r = room();
+    r.join('A');
+    r.join('B');
+    const first = r.step();
+    expect(first.mines?.length).toBeGreaterThan(0);
+    expect(first.caltrops?.length).toBeGreaterThan(0);
+    const second = r.step();
+    expect(second.mines).toBeUndefined();
+    expect(second.caltrops).toBeUndefined();
+
+    r.setCommand(0, 1, { ...N, deployPressed: true });
+    const third = r.step();
+    expect(third.mines?.length).toBe((first.mines?.length ?? 0) + 1);
   });
 
   it('can resend full grids to a late joiner', () => {
@@ -155,6 +200,8 @@ describe('FFA room scaffold', () => {
     const player = r.world.players.get(1)!;
     player.artilleryAim = { x: 12, z: -8 };
     player.artilleryWatchUntil = 300;
+    r.world.threats.set(1, { tick: 7, from: 0 });
+    r.world.lastHitSource.set(1, 'shell');
     r.world.bomber = {
       id: 99,
       pos: [1, 24, 2],
@@ -173,6 +220,8 @@ describe('FFA room scaffold', () => {
     expect(snap.players.find((p) => p.id === 1)).toMatchObject({
       artilleryAim: { x: 12, z: -8 },
       artilleryWatchUntil: 300,
+      threat: { tick: 7, from: 0 },
+      lastHitSource: 'shell',
     });
     expect(snap.bomber).toMatchObject({
       owner: 0,

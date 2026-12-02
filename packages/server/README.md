@@ -45,13 +45,14 @@ values. The first client creates the room; later clients join its free slots.
 
 ## Protocol
 
-- WebSocket, JSON, protocol version **3**.
+- WebSocket, JSON, protocol version **4**.
 - Client → server: `join`, `input` (`seq` + `TankCommand`), `leave`.
 - Server → client: `welcome`, `playerJoined`, `playerLeft`, `lobby`, `started`,
   `snapshot`, `matchEnd`, `error`.
 - The server owns the only simulation. Clients never send positions or damage.
 - Snapshots include tanks, shells, missiles, mines, caltrops, fences, drones,
-  telegraphs, lava pools, the bomber, scores, and sim events.
+  telegraphs, lava pools, storm/volcano state, the bomber, scores, and sim
+  events. Static mine/caltrop lists are omitted when unchanged.
 - Commands are clamped and one-shot edges are consumed server-side.
 - A client joining a running room receives `started` plus a full-grid snapshot,
   so late joins and reconnects rebuild the current battlefield.

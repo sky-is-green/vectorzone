@@ -31,6 +31,8 @@ export class Room {
   private readonly lastSeq = new Map<number, number>();
   private readonly gridCache = new Map<string, { grid: BlockGrid; cells: (GridCellSnapshot | null)[] }>();
   private readonly initialStructures: Set<number>;
+  private lastMines = '';
+  private lastCaltrops = '';
 
   constructor(config: RoomConfig) {
     if (config.playerCount < MIN_PLAYERS || config.playerCount > MAX_PLAYERS) {
@@ -182,8 +184,20 @@ export class Room {
     return out;
   }
 
-  /** Force full grid resets so a late joiner can rebuild the current match. */
-  snapshot(forceFullGrids = false): Snapshot {
+  private mineSignature(): string {
+    return this.world.mines
+      .map((m) => `${m.id}:${m.owner}:${m.armed ? 1 : 0}:${m.untilTick}:${m.x.toFixed(2)}:${m.z.toFixed(2)}`)
+      .join('|');
+  }
+
+  private caltropSignature(): string {
+    return this.world.caltrops
+      .map((c) => `${c.id}:${c.owner}:${c.untilTick}:${c.x.toFixed(2)}:${c.z.toFixed(2)}`)
+      .join('|');
+  }
+
+  /** Force full state so a late joiner can rebuild the current match. */
+  snapshot(full = false): Snapshot {
     const w = this.world;
     // Player 0's legacy solo fields are authoritative for v1 code paths;
     // mirror them into the player record before serialising.
@@ -221,11 +235,23 @@ export class Room {
         })(),
         artilleryAim: p.artilleryAim ? { x: p.artilleryAim.x, z: p.artilleryAim.z } : null,
         artilleryWatchUntil: p.artilleryWatchUntil,
+        threat: (() => {
+          const threat = w.threats.get(info.id);
+          return threat ? { tick: threat.tick, from: threat.from } : null;
+        })(),
+        lastHitSource: w.lastHitSource.get(info.id) ?? null,
       });
     }
 
     const acked: Record<number, number> = {};
     for (const info of this.listPlayers()) acked[info.id] = this.lastSeq.get(info.id) ?? 0;
+
+    const mineSig = this.mineSignature();
+    const caltropSig = this.caltropSignature();
+    const includeMines = full || mineSig !== this.lastMines;
+    const includeCaltrops = full || caltropSig !== this.lastCaltrops;
+    this.lastMines = mineSig;
+    this.lastCaltrops = caltropSig;
 
     return {
       tick: w.tick,
@@ -235,7 +261,7 @@ export class Room {
         const eff = tankEffectiveness(t);
         const frac = (v: number, max: number) => (max <= 0 ? 0 : Math.max(0, Math.min(1, v / max)));
         const kind = t.human
-          ? 'player'
+          ? (t.variant === 'super' ? 'super' : 'player')
           : t.stationary
             ? 'turret'
             : (w.brains.get(t.id)?.kind ?? 'slow');
@@ -267,6 +293,7 @@ export class Room {
         y: m.pos[1],
         z: m.pos[2],
         dirX: m.dir[0],
+        dirY: m.dir[1],
         dirZ: m.dir[2],
         targetId: m.targetId,
         targetKind: m.targetKind,
@@ -278,12 +305,12 @@ export class Room {
         id: sh.id, owner: sh.owner, x: sh.pos[0], y: sh.pos[1], z: sh.pos[2],
         dirX: sh.dir[0], dirY: sh.dir[1], dirZ: sh.dir[2],
       })),
-      mines: w.mines.map((m) => ({
+      mines: includeMines ? w.mines.map((m) => ({
         id: m.id, owner: m.owner, x: m.x, z: m.z, armed: m.armed, untilTick: m.untilTick,
-      })),
-      caltrops: w.caltrops.map((c) => ({
+      })) : undefined,
+      caltrops: includeCaltrops ? w.caltrops.map((c) => ({
         id: c.id, owner: c.owner, x: c.x, z: c.z, radius: c.radius, untilTick: c.untilTick,
-      })),
+      })) : undefined,
       fences: w.fences.filter((f) => fenceAlive(w, f)).map((f) => ({
         id: f.id, owner: f.owner, ax: f.ax, az: f.az, bx: f.bx, bz: f.bz,
         height: f.height, kind: f.kind, charges: f.charges, untilTick: f.untilTick,
@@ -300,7 +327,9 @@ export class Room {
       lavaPools: w.lavaPools.map((p) => ({
         x: p.x, z: p.z, radius: p.radius, markerRadius: p.markerRadius, untilTick: p.untilTick,
       })),
-      gridDeltas: this.gridDeltas(forceFullGrids),
+      gridDeltas: this.gridDeltas(full),
+      stormUntil: w.stormUntil,
+      volcanoState: w.volcano.state,
       bomber: w.bomber
         ? {
             id: w.bomber.id, x: w.bomber.pos[0], y: w.bomber.pos[1], z: w.bomber.pos[2],

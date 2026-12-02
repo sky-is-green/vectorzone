@@ -72,7 +72,7 @@ function visualTank(s: Snapshot['tanks'][number]): Tank {
   } else if (s.kind === 'player') {
     tank = createTank(s.id, s.x, s.z, s.heading, s.team, true);
   } else {
-    tank = createEnemyTank(s.id, s.kind, s.x, s.z, s.heading, s.team);
+    tank = createEnemyTank(s.id, s.kind, s.x, s.z, s.heading, s.team, s.human);
   }
   tank.spawnTick = -1000;
   return tank;
@@ -144,6 +144,8 @@ export function applySnapshot(
   world.phase = snap.phase;
   world.teamScores = [snap.teamScores[0], snap.teamScores[1]];
   world.matchWinner = snap.matchWinner;
+  world.stormUntil = snap.stormUntil;
+  world.volcano.state = snap.volcanoState;
 
   const kinds = new Map<number, string>();
   const seen = new Set<number>();
@@ -182,7 +184,7 @@ export function applySnapshot(
     return {
     id: m.id,
     pos: [x, y, z],
-    dir: [m.dirX, 0, m.dirZ],
+    dir: [m.dirX, m.dirY, m.dirZ],
     speed: 0,
     age: 0,
     maxAge: 1e9,
@@ -217,13 +219,17 @@ export function applySnapshot(
       alive: true,
     };
   });
-  world.mines = snap.mines.map((m): Mine => ({
-    id: m.id, owner: m.owner, x: m.x, z: m.z,
-    armedTick: 0, untilTick: m.untilTick, armed: m.armed,
-  }));
-  world.caltrops = snap.caltrops.map((c): CaltropField => ({
-    id: c.id, owner: c.owner, x: c.x, z: c.z, radius: c.radius, untilTick: c.untilTick,
-  }));
+  if (snap.mines) {
+    world.mines = snap.mines.map((m): Mine => ({
+      id: m.id, owner: m.owner, x: m.x, z: m.z,
+      armedTick: 0, untilTick: m.untilTick, armed: m.armed,
+    }));
+  }
+  if (snap.caltrops) {
+    world.caltrops = snap.caltrops.map((c): CaltropField => ({
+      id: c.id, owner: c.owner, x: c.x, z: c.z, radius: c.radius, untilTick: c.untilTick,
+    }));
+  }
   world.fences = snap.fences.map((f): Fence => ({
     id: f.id, owner: f.owner, ax: f.ax, az: f.az, bx: f.bx, bz: f.bz,
     pylonA: 0, pylonB: 0, height: f.height, kind: f.kind, charges: f.charges,
@@ -278,6 +284,15 @@ export function applySnapshot(
   // Snapshot events drive gunfire reveals, particles, killfeeds, and threats.
   world.events = snap.events;
   stepAwareness(world);
+  for (const p of snap.players) {
+    if (p.threat) world.threats.set(p.id, { tick: p.threat.tick, from: p.threat.from });
+    else world.threats.delete(p.id);
+    if (p.lastHitSource) {
+      world.lastHitSource.set(p.id, p.lastHitSource as Parameters<typeof world.lastHitSource.set>[1]);
+    } else {
+      world.lastHitSource.delete(p.id);
+    }
+  }
 
   return new Map(snap.tanks.map((t) => [t.id, t.status]));
 }
@@ -294,6 +309,8 @@ export class MpClient {
   private intervalMs = 1000 / 60;
   private events: Snapshot['events'] = [];
   private seq = 0;
+  private lastSentAt = 0;
+  private pendingCommand: TankCommand | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private fatal = false;
   started = false;
@@ -328,6 +345,8 @@ export class MpClient {
     this.latest = null;
     this.previous = null;
     this.events = [];
+    this.pendingCommand = null;
+    this.lastSentAt = 0;
     ws.addEventListener('open', () => {
       if (this.ws !== ws) return;
       const join: ClientMessage = { type: 'join', version: PROTOCOL_VERSION, name: this.options.name };
@@ -362,8 +381,9 @@ export class MpClient {
         if (this.latest) {
           const tickDelta = msg.snapshot.tick - this.latest.tick;
           if (tickDelta > 0) {
-            const measured = (now - this.latestAt) / tickDelta;
-            this.intervalMs = Math.max(8, Math.min(200, measured));
+            // Server ticks are the stable clock; receive-time jitter should not
+            // change remote playback speed.
+            this.intervalMs = Math.max(8, Math.min(200, (tickDelta * 1000) / 60));
           }
           this.previous = this.latest;
         }
@@ -407,9 +427,24 @@ export class MpClient {
 
   sendCommand(command: TankCommand): void {
     if (!this.connected || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-    // Send every rendered frame. At 60 Hz this preserves one-frame fire/deploy
-    // edges; the server only keeps the latest command per player.
+    const pending = this.pendingCommand;
+    const merged: TankCommand = {
+      ...command,
+      // One-shot edges must survive the 60 Hz send throttle. Continuous fields
+      // take the newest frame; edges stay latched until the next packet.
+      firePressed: command.firePressed || pending?.firePressed === true,
+      deployPressed: command.deployPressed || pending?.deployPressed === true,
+      selfDestruct: command.selfDestruct || pending?.selfDestruct === true,
+      artilleryFire: command.artilleryFire || pending?.artilleryFire === true,
+      artilleryCancel: command.artilleryCancel || pending?.artilleryCancel === true,
+      powerup: command.powerup ?? pending?.powerup,
+    };
+    this.pendingCommand = merged;
+    const now = performance.now();
+    if (now - this.lastSentAt < 1000 / 60) return;
+    this.lastSentAt = now;
+    this.pendingCommand = null;
     this.seq++;
-    this.ws.send(JSON.stringify({ type: 'input', seq: this.seq, command }));
+    this.ws.send(JSON.stringify({ type: 'input', seq: this.seq, command: merged }));
   }
 }

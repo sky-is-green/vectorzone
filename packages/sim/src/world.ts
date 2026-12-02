@@ -931,6 +931,9 @@ function stepShells(w: World, damaged: Damaged): void {
   const ctxs = gridCtxs(w);
   for (const sh of w.shells) {
     if (!sh.alive) continue;
+    // Leave the muzzle on the spawn tick so the first snapshot shows the
+    // projectile at the barrel (important for remote clients).
+    if (sh.spawnedTick === w.tick) continue;
     // Energy fences block shells while alive. A deployed shield lets its
     // owner shoot through; a base gate lets the defending team shoot out.
     let tF = Infinity;
@@ -1920,7 +1923,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     if (cmd.fire && t.cooldown === 0 && anchorCells(t.turret, 'turret').length > 0) {
       const dir = turretForward(t);
       const muzzle = turretToWorld(t, [0, BLOCK_SIZE, (t.turret.size.z / 2) * BLOCK_SIZE + 0.15]);
-      w.shells.push({ id: w.nextId++, owner: t.id, pos: muzzle, dir, budget: SHELL_BUDGET, alive: true });
+      w.shells.push({ id: w.nextId++, owner: t.id, pos: muzzle, dir, budget: SHELL_BUDGET, alive: true, spawnedTick: w.tick });
       const brainK = w.brains.get(t.id)?.kind;
       const cd = brainK ? AI_KNOBS[brainK].cooldown : null;
       const reload = weaponReloadMul(tankEffectiveness(t).weapon);

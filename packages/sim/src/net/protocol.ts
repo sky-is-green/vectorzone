@@ -11,7 +11,7 @@ import type { PowerupId } from '../powerups';
 import type { BlockType } from '../grid';
 import type { StructureKind } from '../structure';
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 /** Stable room seed: everyone who joins the same code gets the same world. */
 export function roomSeed(code: string): number {
@@ -95,6 +95,8 @@ export interface PlayerSnapshot {
   /** Local artillery aiming state; only the owning player uses it. */
   artilleryAim: { x: number; z: number } | null;
   artilleryWatchUntil: number;
+  threat: { tick: number; from: number } | null;
+  lastHitSource: string | null;
 }
 
 export interface MissileSnapshot {
@@ -103,6 +105,7 @@ export interface MissileSnapshot {
   y: number;
   z: number;
   dirX: number;
+  dirY: number;
   dirZ: number;
   targetId: number | null;
   targetKind: 'tank' | 'bomber';
@@ -230,14 +233,17 @@ export interface Snapshot {
   tanks: TankSnapshot[];
   missiles: MissileSnapshot[];
   shells: ShellSnapshot[];
-  mines: MineSnapshot[];
-  caltrops: CaltropSnapshot[];
+  /** Omitted when unchanged since the previous snapshot. */
+  mines?: MineSnapshot[];
+  caltrops?: CaltropSnapshot[];
   fences: FenceSnapshot[];
   drones: DroneSnapshot[];
   telegraphs: TelegraphSnapshot[];
   lavaPools: LavaSnapshot[];
   bomber: BomberSnapshot | null;
   gridDeltas: GridDelta[];
+  stormUntil: number;
+  volcanoState: 'dormant' | 'rumble' | 'erupt' | 'cooldown';
   teamScores: [number, number];
   matchWinner: number | null;
   /** Highest command sequence applied for each player this snapshot. */

@@ -8,7 +8,7 @@
 
 - Runs the shared `@vectorzone/sim` `Room` at 60 Hz.
 - 60 Hz snapshots for the first playable (interpolation comes later).
-- WebSocket join/input/leave handshake, protocol version **3**.
+- WebSocket join/input/leave handshake, protocol version **4**.
 - Room codes, 2–8 human slots, shared seed/map/ability.
 - Command sanitising and stale-sequence rejection stay in `Room`.
 - Snapshot aggregation keeps every sim event between broadcasts.
@@ -68,6 +68,15 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=b
   takes the latest values so aiming and driving stay responsive.
 - Player snapshots carry ability id, charges, and cooldown, so the local ability
   readout no longer falls back to stale client-only state.
+- Projectiles stay at the muzzle for their spawn tick, so the first snapshot
+  shows a shell leaving the barrel instead of already downrange.
+- Local fire particles use the predicted muzzle and local-owned shell tracers
+  get the prediction offset.
+- Missiles carry pitch (`dirY`), so the attack-phase turn is visible.
+- Static mine/caltrop lists are sent only when their set changes; average
+  snapshot payload dropped from ~11.6 KB to ~1.4 KB.
+- Commands are sent at most 60 Hz with one-shot edges latched between packets.
+- Ion-storm and volcano states are part of the snapshot.
 - Holding `Tab` opens an FFA scoreboard built from the snapshot roster.
 - Player mines now cap on owned mines, not neutral map mines, so the default
   BATTLEGROUND FFA map can deploy its mine ability.
@@ -119,7 +128,7 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=b
 - Input drove both tanks and fired visible shells on both clients.
 - Lobby run: one client waited at `WAITING FOR 1 PLAYER`; the second triggered a
   3-second countdown, then both clients entered the match on opposite edges.
-- **303 tests**, full `npm run check` green, **207.3 KB gzipped total**.
+- **308 tests**, full `npm run check` green, **207.8 KB gzipped total**.
 
 ## Current limits
 

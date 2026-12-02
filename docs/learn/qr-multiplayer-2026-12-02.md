@@ -51,8 +51,8 @@ available.
 - Opening that LAN URL redirected, loaded the client, joined the room, and
   started the match.
 - QR unit tests check finder patterns, determinism, and version growth.
-- Lazy QR chunk: **22.8 KB gzipped**; initial client stays **182.5 KB gzipped**;
-  total **207.3 KB** against the 300 KB budget.
+- Lazy QR chunk: **22.8 KB gzipped**; initial client stays **183.0 KB gzipped**;
+  total **207.8 KB** against the 300 KB budget.
 
 ## Limits
 

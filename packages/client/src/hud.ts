@@ -16,6 +16,7 @@ export interface HudMissile {
   scale: number;
   mode: 'cruise' | 'attack';
   owner?: number;
+  owned: boolean;
 }
 
 export interface HudState {
@@ -300,7 +301,7 @@ export function createHud(): {
       for (const m of s.missiles) {
         const p = place(m.x, m.z);
         const pulse = (m.targeted ? 7 + Math.sin(s.tick * 0.4) * 2 : 5) * m.scale;
-        const color = m.owner === 0 ? P.worldCss : '#ff4433';
+        const color = m.owned ? P.worldCss : '#ff4433';
         triangle(p.x, p.y, radarDirectionYaw(m.heading, viewHeading), pulse, color);
       }
 
