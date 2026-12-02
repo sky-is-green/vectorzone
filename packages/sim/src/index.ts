@@ -222,6 +222,7 @@ export {
   type GridCellSnapshot,
   type GridCellChange,
   type GridDelta,
+  type LobbyState,
   type ShellSnapshot,
   type MineSnapshot,
   type CaltropSnapshot,

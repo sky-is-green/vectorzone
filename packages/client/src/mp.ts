@@ -18,6 +18,7 @@ import {
   type Fence,
   type GridDelta,
   type LavaPool,
+  type LobbyState,
   type Mine,
   type Shell,
   type Missile,
@@ -282,7 +283,11 @@ export class MpClient {
   private intervalMs = 1000 / 60;
   private events: Snapshot['events'] = [];
   private seq = 0;
+  started = false;
+  lobby: LobbyState | null = null;
   onWelcome: ((playerId: number) => void) | null = null;
+  onLobby: ((lobby: LobbyState) => void) | null = null;
+  onStarted: (() => void) | null = null;
   onError: ((message: string) => void) | null = null;
 
   constructor(options: MpOptions) {
@@ -320,6 +325,12 @@ export class MpClient {
         this.connected = true;
         this.playerId = msg.playerId;
         this.onWelcome?.(msg.playerId);
+      } else if (msg.type === 'lobby') {
+        this.lobby = msg.lobby;
+        this.onLobby?.(msg.lobby);
+      } else if (msg.type === 'started') {
+        this.started = true;
+        this.onStarted?.();
       } else if (msg.type === 'snapshot') {
         const now = performance.now();
         if (this.latest) {

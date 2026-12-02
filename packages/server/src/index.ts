@@ -15,6 +15,7 @@ import {
   TICK_DT,
   type AbilityId,
   type ClientMessage,
+  type LobbyState,
   type MapId,
   type ServerMessage,
   type SimEvent,
@@ -43,6 +44,8 @@ interface Session {
   last: number;
   frame: number;
   started: number;
+  startedAt: number | null;
+  countdownEndsAt: number | null;
 }
 
 const sessions = new Map<string, Session>();
@@ -88,10 +91,26 @@ function createSession(code: string, players: number, map: MapId, ability: Abili
     last: performance.now(),
     frame: 0,
     started: Date.now(),
+    startedAt: null,
+    countdownEndsAt: null,
   };
   sessions.set(code, session);
   console.log(`[room ${code}] created (${players}p, ${map}, seed ${seed})`);
   return session;
+}
+
+const START_DELAY_MS = 3000;
+
+function lobbyState(session: Session): LobbyState {
+  return {
+    players: session.room.listPlayers(),
+    capacity: session.room.config.playerCount,
+    countdownEndsAt: session.countdownEndsAt,
+  };
+}
+
+function broadcastLobby(session: Session): void {
+  broadcast(session, { type: 'lobby', lobby: lobbyState(session) });
 }
 
 function closeSession(session: Session): void {
@@ -123,6 +142,9 @@ function joinRoom(
   if (!info) return { error: 'ROOM FULL' };
   const client: Client = { socket, playerId: info.id, name: info.name, alive: true };
   session.clients.add(client);
+  if (session.startedAt === null && session.room.isFull && session.countdownEndsAt === null) {
+    session.countdownEndsAt = Date.now() + START_DELAY_MS;
+  }
   send(socket, {
     type: 'welcome',
     protocol: PROTOCOL_VERSION,
@@ -131,6 +153,10 @@ function joinRoom(
     players: session.room.listPlayers(),
   });
   broadcast(session, { type: 'playerJoined', player: info }, client);
+  broadcastLobby(session);
+  if (session.startedAt !== null) {
+    send(socket, { type: 'started', tick: session.room.world.tick });
+  }
   console.log(`[room ${code}] ${info.name} joined as player ${info.id} (${session.room.playerCount}/${session.room.config.playerCount})`);
   return { session, client };
 }
@@ -152,6 +178,7 @@ const http = createServer((req, res) => {
         code: s.code,
         players: s.room.playerCount,
         capacity: s.room.config.playerCount,
+        started: s.startedAt !== null,
         tick: s.room.world.tick,
       })),
     }));
@@ -228,7 +255,9 @@ wss.on('connection', (socket, req) => {
     if (!session || !client) return;
     session.clients.delete(client);
     session.room.leave(client.playerId);
+    if (session.startedAt === null) session.countdownEndsAt = null;
     broadcast(session, { type: 'playerLeft', playerId: client.playerId });
+    if (session.startedAt === null) broadcastLobby(session);
     console.log(`[room ${session.code}] ${client.name} left`);
     if (session.clients.size === 0) closeSession(session);
   });
@@ -245,6 +274,14 @@ setInterval(() => {
   last = now;
   for (const session of [...sessions.values()]) {
     if (session.clients.size === 0) continue;
+    if (session.startedAt === null) {
+      if (session.countdownEndsAt === null) continue;
+      if (Date.now() < session.countdownEndsAt) continue;
+      session.startedAt = Date.now();
+      session.acc = 0;
+      broadcast(session, { type: 'started', tick: session.room.world.tick });
+      console.log(`[room ${session.code}] started`);
+    }
     session.acc += dt;
     let steps = 0;
     while (session.acc >= TICK_DT && steps < 5) {

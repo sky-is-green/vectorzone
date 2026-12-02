@@ -45,10 +45,10 @@ values. The first client creates the room; later clients join its free slots.
 
 ## Protocol
 
-- WebSocket, JSON, protocol version **2**.
+- WebSocket, JSON, protocol version **3**.
 - Client → server: `join`, `input` (`seq` + `TankCommand`), `leave`.
-- Server → client: `welcome`, `playerJoined`, `playerLeft`, `snapshot`,
-  `matchEnd`, `error`.
+- Server → client: `welcome`, `playerJoined`, `playerLeft`, `lobby`, `started`,
+  `snapshot`, `matchEnd`, `error`.
 - The server owns the only simulation. Clients never send positions or damage.
 - Snapshots include tanks, shells, missiles, mines, caltrops, fences, drones,
   telegraphs, lava pools, the bomber, scores, and sim events.
@@ -59,8 +59,9 @@ values. The first client creates the room; later clients join its free slots.
 ## Current limits
 
 - FFA only; TDM multiplayer is not implemented.
-- The start menu has a MULTIPLAYER FFA join form; there is no countdown or
-  ready-up, and the room starts as soon as the first client joins.
+- The start menu has a MULTIPLAYER FFA join form. A room waits in a lobby and
+  starts a 3-second countdown once every slot is filled; there is no ready-up
+  or host kick/start control.
 - Remote tanks, shells, missiles, and the bomber are interpolated between
   snapshots; the local tank renders from the newest snapshot. There is no
   client-side movement prediction yet.

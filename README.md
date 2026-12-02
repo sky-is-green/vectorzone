@@ -58,8 +58,9 @@ npm run dev          # terminal 2
 
 In the start menu, use the **MULTIPLAYER FFA** block: server
 `ws://localhost:8788`, the same room code, and a name. The first player creates
-the room; the second joins the free slot. The seed is derived from the room
-code, so both clients build the same arena without sharing a seed.
+the room; the second joins the free slot. A 3-second countdown starts when the
+room fills, then the match begins. The seed is derived from the room code, so
+both clients build the same arena without sharing a seed.
 
 Advanced/manual joins still work with URL parameters:
 
@@ -71,8 +72,8 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&map=battlegro
 The server runs the only simulation; clients send commands and render
 snapshots.
 
-This is an early scaffold: FFA only, no lobby/countdown, and local-tank
-prediction is not implemented yet. Remote tanks, shells, missiles, and the
+This is an early scaffold: FFA only, with a pre-match lobby and countdown.
+Local-tank prediction is not implemented yet. Remote tanks, shells, missiles, and the
 bomber are interpolated between snapshots while the local tank uses the newest
 snapshot. Tank damage and structure destruction are synced as grid deltas, and
 each human has a distinct colour, name, radar contact, and killfeed entry. See
@@ -191,7 +192,7 @@ and the tests execute it headlessly.
 | Check | Current |
 |---|---|
 | Tests | **295** |
-| Client size | **180.8 KB gzipped** (budget 300 KB) |
+| Client size | **181.5 KB gzipped** (budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

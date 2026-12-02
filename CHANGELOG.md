@@ -7,7 +7,7 @@ All notable changes to VECTORZONE are recorded here.
 ### Added
 
 - Host-authoritative Node `ws` room server running the shared simulation.
-- Protocol v2 snapshots for tanks, shells, missiles, mines, caltrops, fences,
+- Protocol v3 snapshots for tanks, shells, missiles, mines, caltrops, fences,
   drones, telegraphs, lava pools, and the bomber.
 - Browser multiplayer client with per-player camera/HUD, command upload, and
   snapshot-driven visual world.
@@ -18,6 +18,8 @@ All notable changes to VECTORZONE are recorded here.
   holes and destroyed cover match the host.
 - Snapshot interpolation for remote tanks, shells, missiles, and the bomber,
   while the local tank stays on the newest snapshot.
+- Pre-match lobby roster and a 3-second countdown once the room fills.
+- Distinct per-player colours and names across hulls, radar, and the killfeed.
 
 ### Changed
 

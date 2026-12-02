@@ -33,6 +33,7 @@ import {
   PLAYABLE_ABILITY_IDS,
   roomSeed,
   SHELL_COOLDOWN,
+  type LobbyState,
   type PlayerSnapshot,
   type SimEvent,
   type TankCommand,
@@ -128,7 +129,28 @@ let tank = world.tanks[0];
 let localTankId = 0;
 let mp: MpClient | null = null;
 let mpLocalPlayer: PlayerSnapshot | null = null;
+let mpLobby: LobbyState | null = null;
+let mpLobbyStatus: HTMLElement | null = null;
 let mpPlayerMap = new Map<number, PlayerSnapshot>();
+
+function updateLobbyStatus(): void {
+  if (!mpLobbyStatus) return;
+  if (!mpLobby) {
+    mpLobbyStatus.textContent = 'CONNECTING…';
+    return;
+  }
+  if (mpLobby.countdownEndsAt) {
+    const left = Math.max(0, mpLobby.countdownEndsAt - Date.now());
+    mpLobbyStatus.textContent = left > 0
+      ? `STARTING IN ${(left / 1000).toFixed(1)}S`
+      : 'STARTING…';
+    return;
+  }
+  const missing = Math.max(0, mpLobby.capacity - mpLobby.players.length);
+  mpLobbyStatus.textContent = missing > 0
+    ? `WAITING FOR ${missing} PLAYER${missing === 1 ? '' : 'S'}`
+    : 'READY';
+}
 let mpStatus = new Map<number, TankStatus>();
 let spectatedId: number | null = null;
 let lastKillerId: number | null = null;
@@ -1051,7 +1073,6 @@ if (!mpEnabled) {
 } else {
   const overlay = document.createElement('div');
   overlay.id = 'mp-connect';
-  overlay.textContent = `CONNECTING TO ${mpRoom}…`;
   overlay.style.cssText = [
     'position:fixed', 'inset:0', 'z-index:20', 'display:flex', 'align-items:center',
     'justify-content:center', 'background:rgba(0,0,0,0.82)', 'color:#39ff6b',
@@ -1059,6 +1080,44 @@ if (!mpEnabled) {
     'text-shadow:0 0 10px rgba(57,255,107,0.55)',
   ].join(';');
   document.body.append(overlay);
+
+  const renderLobby = (lobby: LobbyState | null, note = ''): void => {
+    mpLobby = lobby;
+    overlay.replaceChildren();
+    const panel = document.createElement('div');
+    panel.className = 'mp-lobby';
+    const title = document.createElement('h2');
+    title.textContent = `ROOM ${mpRoom}`;
+    const sub = document.createElement('p');
+    sub.className = 'mp-lobby-sub';
+    sub.textContent = `${mpPlayers} PLAYER FFA · ${mpMap.toUpperCase()} · ${mpAbility.toUpperCase()}`;
+    const list = document.createElement('ul');
+    list.className = 'mp-lobby-list';
+    if (lobby?.players.length) {
+      for (const player of lobby.players) {
+        const item = document.createElement('li');
+        const swatch = document.createElement('i');
+        swatch.style.background = `#${player.color.toString(16).padStart(6, '0')}`;
+        const name = document.createElement('span');
+        name.textContent = player.id === localTankId ? `${player.name} (YOU)` : player.name;
+        item.append(swatch, name);
+        list.append(item);
+      }
+    } else {
+      const item = document.createElement('li');
+      item.textContent = note || 'WAITING FOR PLAYERS';
+      list.append(item);
+    }
+    const status = document.createElement('p');
+    status.className = 'mp-lobby-status';
+    status.textContent = 'CONNECTING…';
+    mpLobbyStatus = status;
+    panel.append(title, sub, list, status);
+    overlay.append(panel);
+    updateLobbyStatus();
+  };
+
+  renderLobby(null, `CONNECTING TO ${mpRoom}…`);
   mp = new MpClient({
     server: mpServer,
     room: mpRoom,
@@ -1071,13 +1130,23 @@ if (!mpEnabled) {
   mp.onWelcome = (id) => {
     localTankId = id;
     tank = world.tanks.find((t) => t.id === id) ?? world.tanks[0];
+    renderLobby(mp?.lobby ?? null, 'CONNECTED');
+  };
+  mp.onLobby = (lobby) => renderLobby(lobby);
+  mp.onStarted = () => {
+    mpLobby = null;
+    mpLobbyStatus = null;
     gameStarted = true;
     accumulator = 0;
     last = performance.now();
     overlay.remove();
   };
   mp.onError = (message) => {
-    overlay.textContent = `MULTIPLAYER ERROR: ${message}`;
+    overlay.replaceChildren();
+    const error = document.createElement('div');
+    error.className = 'mp-lobby';
+    error.textContent = `MULTIPLAYER ERROR: ${message}`;
+    overlay.append(error);
   };
 }
 
@@ -1088,6 +1157,7 @@ function frame(now: number): void {
   last = now;
   accumulator += dt;
   const cmd = readCommand();
+  if (mp && !gameStarted) updateLobbyStatus();
   // The tactical view owns the cursor; project it onto the ground plane.
   if (gameStarted && world.artilleryAim && artilleryCamActive) {
     artilleryNdc.set(pointer.x, pointer.y);

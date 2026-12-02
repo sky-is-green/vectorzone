@@ -8,7 +8,7 @@
 
 - Runs the shared `@vectorzone/sim` `Room` at 60 Hz.
 - 60 Hz snapshots for the first playable (interpolation comes later).
-- WebSocket join/input/leave handshake, protocol version **2**.
+- WebSocket join/input/leave handshake, protocol version **3**.
 - Room codes, 2–8 human slots, shared seed/map/ability.
 - Command sanitising and stale-sequence rejection stay in `Room`.
 - Snapshot aggregation keeps every sim event between broadcasts.
@@ -67,6 +67,18 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=b
   Tanks, shells, missiles, and the bomber interpolate; the local tank always
   takes the latest values so aiming and driving stay responsive.
 
+## Lobby and countdown
+
+- `Room` still owns the simulation; the server holds the pre-match lobby state.
+- Joining broadcasts a `lobby` message with the roster, capacity, and optional
+  countdown deadline.
+- When the room fills, the server sets a 3-second deadline and broadcasts the
+  countdown. Clients update the remaining time each frame from the deadline.
+- The simulation does not step until the countdown ends; the server then sends
+  `started` and begins broadcasting snapshots.
+- A leave during the countdown cancels it and the lobby returns to waiting.
+- Clients joining an already-running room receive `started` immediately.
+
 ## Verification
 
 - Two-tab run: both clients reported the same two human tanks, same positions
@@ -74,12 +86,15 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=b
   no console errors.
 - Each tab's camera followed its own tank (`ALPHA` west, `BRAVO` east).
 - Input drove both tanks and fired visible shells on both clients.
-- **295 tests**, full `npm run check` green, **180.8 KB gzipped**.
+- Lobby run: one client waited at `WAITING FOR 1 PLAYER`; the second triggered a
+  3-second countdown, then both clients entered the match on opposite edges.
+- **295 tests**, full `npm run check` green, **181.5 KB gzipped**.
 
 ## Current limits
 
 - FFA only; no multiplayer TDM.
-- Start-menu multiplayer join form; no countdown/ready-up, and the room starts on first join.
+- Start-menu multiplayer join form. The room waits in a lobby and starts a
+  3-second countdown when every slot is filled. No ready-up or manual start.
 - Remote interpolation smooths tanks, shells, missiles, and the bomber between
   snapshot arrivals; the local tank uses the newest snapshot. No local
   movement prediction yet.

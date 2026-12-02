@@ -11,7 +11,7 @@ import type { PowerupId } from '../powerups';
 import type { BlockType } from '../grid';
 import type { StructureKind } from '../structure';
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /** Stable room seed: everyone who joins the same code gets the same world. */
 export function roomSeed(code: string): number {
@@ -36,6 +36,13 @@ export interface PlayerInfo {
   color: number;
   /** FFA keeps everyone on team 0; hostility is by tank id. */
   team: number;
+}
+
+export interface LobbyState {
+  players: PlayerInfo[];
+  capacity: number;
+  /** Wall-clock epoch ms when the countdown ends, or null while waiting. */
+  countdownEndsAt: number | null;
 }
 
 export interface RoomConfig {
@@ -238,6 +245,8 @@ export type ServerMessage =
   | { type: 'welcome'; protocol: number; playerId: number; config: RoomConfig; players: PlayerInfo[] }
   | { type: 'playerJoined'; player: PlayerInfo }
   | { type: 'playerLeft'; playerId: number }
+  | { type: 'lobby'; lobby: LobbyState }
+  | { type: 'started'; tick: number }
   | { type: 'snapshot'; snapshot: Snapshot }
   | { type: 'matchEnd'; winner: number | null }
   | { type: 'error'; message: string };
