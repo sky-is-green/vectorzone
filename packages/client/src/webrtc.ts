@@ -11,6 +11,7 @@ import {
   type LobbyState,
   type MapId,
   type ServerMessage,
+  type Snapshot,
   type AbilityId,
 } from '@vectorzone/sim';
 import { MpSession, type MpNetInfo } from './mp';
@@ -26,6 +27,8 @@ export interface WebRtcOptions {
   relayOnly?: boolean;
   /** Self-hosted TURN; when present, the public dev relay is not fetched. */
   turn?: { urls: string[]; username: string; credential: string };
+  /** Stable per-tab identity so a reconnect can reclaim the same slot. */
+  token?: string;
 }
 
 const STUN: RTCIceServer = { urls: 'stun:stun.l.google.com:19302' };
@@ -138,6 +141,8 @@ interface Guest {
   conn: DataConnection;
   playerId: number | null;
   lastSeen: number;
+  token?: string;
+  retired?: boolean;
 }
 
 export class HostSession extends MpSession {
@@ -151,6 +156,8 @@ export class HostSession extends MpSession {
   private countdownEndsAt: number | null = null;
   private acc = 0;
   private last = performance.now();
+  private snapshotTick = 0;
+  private pendingEvents: Snapshot['events'] = [];
 
   constructor(options: WebRtcOptions) {
     super();
@@ -247,6 +254,16 @@ export class HostSession extends MpSession {
         guest.conn.close();
         return;
       }
+      const token = typeof msg.token === 'string' ? msg.token.slice(0, 80) : '';
+      if (token) {
+        for (const [peer, existing] of [...this.guests.entries()]) {
+          if (existing === guest || existing.token !== token) continue;
+          existing.retired = true;
+          existing.conn.close();
+          this.guests.delete(peer);
+          if (existing.playerId !== null) this.room.leave(existing.playerId);
+        }
+      }
       const info = this.room.join(String(msg.name ?? 'PLAYER'));
       if (!info) {
         this.send(guest.conn, { type: 'error', message: 'ROOM FULL' });
@@ -254,6 +271,7 @@ export class HostSession extends MpSession {
         return;
       }
       guest.playerId = info.id;
+      guest.token = token;
       this.send(guest.conn, {
         type: 'welcome',
         protocol: PROTOCOL_VERSION,
@@ -278,6 +296,7 @@ export class HostSession extends MpSession {
   }
 
   private onGuestLeft(guest: Guest): void {
+    if (guest.retired) return;
     if (!this.guests.delete(guest.conn.peer)) return;
     if (guest.playerId !== null) {
       this.room.leave(guest.playerId);
@@ -309,7 +328,7 @@ export class HostSession extends MpSession {
   private sweepGuests(): void {
     const now = performance.now();
     for (const guest of [...this.guests.values()]) {
-      if (now - guest.lastSeen > 15000) {
+      if (now - guest.lastSeen > 30000) {
         guest.conn.close();
         this.onGuestLeft(guest);
       }
@@ -326,6 +345,8 @@ export class HostSession extends MpSession {
         this.started = true;
         this.countdownEndsAt = null;
         this.acc = 0;
+        this.snapshotTick = 0;
+        this.pendingEvents = [];
         this.lobby = this.lobbyState();
         this.broadcast({ type: 'started', tick: this.room.world.tick });
         this.onStarted?.();
@@ -336,8 +357,18 @@ export class HostSession extends MpSession {
     let steps = 0;
     while (this.acc >= 1 / 60 && steps < 5) {
       const snap = this.room.step();
-      this.broadcast({ type: 'snapshot', snapshot: snap });
       this.receiveSnapshot(snap);
+      this.pendingEvents.push(...snap.events);
+      this.snapshotTick++;
+      // 30 Hz to guests keeps VPN/TURN links stable; the host still simulates
+      // and renders at 60 Hz.
+      if (this.snapshotTick % 2 === 0) {
+        this.broadcast({
+          type: 'snapshot',
+          snapshot: { ...snap, events: this.pendingEvents },
+        });
+        this.pendingEvents = [];
+      }
       this.acc -= 1 / 60;
       steps++;
     }
@@ -378,6 +409,7 @@ export class PeerClient extends MpSession {
   private dead = false;
   private retries = 0;
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: WebRtcOptions) {
     super();
@@ -388,12 +420,8 @@ export class PeerClient extends MpSession {
     }, 2000);
     this.watchdog = setInterval(() => {
       if (this.dead || !this.started || !this.connected) return;
-      if (performance.now() - this.lastSnapshotAt > 3000) {
-        this.dead = true;
-        this.connected = false;
-        if (this.watchdog !== null) clearInterval(this.watchdog);
-        this.watchdog = null;
-        this.onError?.('HOST DISCONNECTED');
+      if (performance.now() - this.lastSnapshotAt > 10000) {
+        this.retry('CONNECTION STALLED — RECONNECTING…');
       }
     }, 1000);
   }
@@ -402,6 +430,7 @@ export class PeerClient extends MpSession {
     if (msg.type === 'snapshot') this.lastSnapshotAt = performance.now();
     if (msg.type === 'welcome') {
       this.retries = 0;
+      this.dead = false;
       if (this.connectTimer !== null) clearTimeout(this.connectTimer);
       this.connectTimer = null;
     }
@@ -414,9 +443,7 @@ export class PeerClient extends MpSession {
     const config = await peerConfig(this.options);
     this.connectTimer = setTimeout(() => {
       if (this.connected) return;
-      this.onError?.('CONNECTION TIMED OUT — VPN/NAT MAY BLOCK WEBRTC');
-      this.conn?.close();
-      this.peer?.destroy();
+      this.retry('CONNECTION TIMED OUT — RECONNECTING…');
     }, 15000);
     const peer = new Peer({ config });
     this.peer = peer;
@@ -428,6 +455,7 @@ export class PeerClient extends MpSession {
           type: 'join',
           version: PROTOCOL_VERSION,
           name: this.options.name,
+          token: this.options.token,
         };
         conn.send(JSON.stringify(join));
       });
@@ -443,24 +471,50 @@ export class PeerClient extends MpSession {
         this.handleMessage(msg);
       });
       conn.on('close', () => {
-        this.connected = false;
-        this.onClose?.(false);
-        this.onError?.('HOST DISCONNECTED');
+        this.retry('CONNECTION LOST — RECONNECTING…');
       });
-      conn.on('error', (err) => this.onError?.(peerError(err)));
+      conn.on('error', (err) => {
+        const type = (err as { type?: string })?.type;
+        if (type === 'negotiation-failed') this.retry('WEBRTC FAILED — RECONNECTING…');
+        else this.onError?.(peerError(err));
+      });
     });
     peer.on('error', (err) => {
       if (this.peer !== peer) return;
       const type = (err as { type?: string })?.type;
-      if (type === 'peer-unavailable' && !this.connected && this.retries < 12) {
-        this.retries++;
-        this.onError?.(`WAITING FOR HOST… (${this.retries})`);
-        peer.destroy();
-        setTimeout(() => { void this.connect(); }, 1000);
+      if (type === 'peer-unavailable') {
+        this.retry('WAITING FOR HOST…');
+        return;
+      }
+      if (type === 'network' || type === 'socket-error' || type === 'socket-closed') {
+        this.retry('SIGNALING LOST — RECONNECTING…');
         return;
       }
       this.onError?.(peerError(err));
     });
+  }
+
+  private retry(message: string): void {
+    if (this.dead || this.reconnectTimer !== null) return;
+    if (this.retries >= 12) {
+      this.dead = true;
+      this.connected = false;
+      this.onError?.('HOST DISCONNECTED');
+      return;
+    }
+    this.retries++;
+    this.connected = false;
+    this.onError?.(`${message} (${this.retries}/12)`);
+    if (this.connectTimer !== null) clearTimeout(this.connectTimer);
+    this.connectTimer = null;
+    this.conn?.close();
+    this.conn = null;
+    this.peer?.destroy();
+    this.peer = null;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      void this.connect();
+    }, 1200);
   }
 
   connectionInfo(): Promise<MpNetInfo | null> {
@@ -475,9 +529,11 @@ export class PeerClient extends MpSession {
     if (this.watchdog !== null) clearInterval(this.watchdog);
     if (this.heartbeat !== null) clearInterval(this.heartbeat);
     if (this.connectTimer !== null) clearTimeout(this.connectTimer);
+    if (this.reconnectTimer !== null) clearTimeout(this.reconnectTimer);
     this.watchdog = null;
     this.heartbeat = null;
     this.connectTimer = null;
+    this.reconnectTimer = null;
     this.conn?.close();
     this.peer?.destroy();
     this.connected = false;

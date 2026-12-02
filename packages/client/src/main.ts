@@ -122,6 +122,19 @@ const mpSeed = params.get('seed')
   ? Math.abs(Math.floor(Number(params.get('seed')) || 0)) >>> 0
   : roomSeed(webrtcCode || mpRoom);
 const mpName = (params.get('name') || `PILOT ${Math.floor(Math.random() * 900 + 100)}`).slice(0, 24);
+const mpToken = (() => {
+  try {
+    const key = 'vectorzone-peer-token';
+    let token = sessionStorage.getItem(key);
+    if (!token) {
+      token = crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      sessionStorage.setItem(key, token);
+    }
+    return token;
+  } catch {
+    return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
+})();
 const world = mpEnabled
   ? createWorld(mpSeed, mpMap, mpAbility, 'ffa', { humanCount: mpPlayers, ffaEdgeSpawns: true })
   : createWorld(0xb477e2, settings.map, settings.ability, settings.mode, {
@@ -1708,6 +1721,7 @@ if (!mpEnabled) {
         seed: mpSeed,
         relayOnly: params.get('relay') === '1',
         turn: mpTurn,
+        token: mpToken,
       };
       wireMp(webrtcMode === 'host' ? new HostSession(options) : new PeerClient(options));
     }).catch(() => {

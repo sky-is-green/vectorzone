@@ -78,6 +78,11 @@ credentials under **TURN / RELAY (OPTIONAL)**. Those settings travel in the
 join link/QR. Add `&relay=1` to both URLs to force the relay path for
 diagnostics.
 
+Guests automatically reconnect after a transient WebRTC/VPN drop and reclaim
+their slot; the host only removes a silent guest after 30 seconds. Snapshots
+go to guests at 30 Hz to keep relay/VPN links stable while the host simulates
+and renders at 60 Hz.
+
 Phones/tablets use a landscape touch layout: two analog sticks, fire, deploy,
 kill-streak reward buttons (**MISSILE / SUPER / BOMBER / ARTY**, greyed until
 earned), a **VIEW**
@@ -212,7 +217,7 @@ and the tests execute it headlessly.
 | Check | Current |
 |---|---|
 | Tests | **309** |
-| Client size | **186.0 KB gzipped + 28.5 KB WebRTC + 22.8 KB QR chunks** (240.2 KB total, budget 300 KB) |
+| Client size | **186.1 KB gzipped + 28.8 KB WebRTC + 22.8 KB QR chunks** (240.6 KB total, budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

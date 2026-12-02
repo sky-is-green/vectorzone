@@ -252,7 +252,7 @@ export interface Snapshot {
 }
 
 export type ClientMessage =
-  | { type: 'join'; version: number; name: string }
+  | { type: 'join'; version: number; name: string; token?: string }
   | { type: 'input'; seq: number; command: TankCommand }
   | { type: 'ping' }
   | { type: 'leave' };
