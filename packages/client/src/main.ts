@@ -1140,16 +1140,22 @@ if (touchEnabled) {
   fullscreen.className = 'touch-fullscreen';
   fullscreen.textContent = '⛶';
   fullscreen.title = 'Fullscreen';
-  fullscreen.onclick = () => {
-    if (document.fullscreenElement) {
-      void document.exitFullscreen?.();
-      return;
-    }
-    const root = document.documentElement;
-    void root.requestFullscreen?.({ navigationUI: 'hide' }).then(() => {
-      void screen.orientation?.lock?.('portrait').catch(() => { /* unsupported */ });
-    }).catch(() => { /* unsupported */ });
-  };
+  if (typeof document.documentElement.requestFullscreen !== 'function') {
+    fullscreen.textContent = 'HOME';
+    fullscreen.title = 'Add to Home Screen for fullscreen';
+    fullscreen.onclick = () => hud.alert('ADD TO HOME SCREEN FOR FULLSCREEN');
+  } else {
+    fullscreen.onclick = () => {
+      if (document.fullscreenElement) {
+        void document.exitFullscreen?.();
+        return;
+      }
+      const root = document.documentElement;
+      void root.requestFullscreen?.({ navigationUI: 'hide' }).then(() => {
+        void screen.orientation?.lock?.('portrait').catch(() => { /* unsupported */ });
+      }).catch(() => { /* unsupported */ });
+    };
+  }
   actions.append(powerups, fire, deploy, view, fullscreen);
   touchRoot.append(drive, aim, actions);
   document.body.append(touchRoot);
