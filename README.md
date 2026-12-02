@@ -75,11 +75,11 @@ This works across different home networks. STUN handles most NATs, with
 PeerJS's public TURN relay as a fallback; a small number of locked-down
 networks still fail.
 
-Phones/tablets get a portrait-first touch layout: two analog sticks, fire,
+Phones/tablets use a portrait-only touch layout: two analog sticks, fire,
 deploy, powerup buttons, a **VIEW** toggle for third-person, and a fullscreen
 button (⛶). The game asks for portrait/fullscreen where the browser supports
-it. The host tab must stay active; if it is backgrounded, the game warns you
-on return.
+it; landscape shows a rotate-to-portrait hint. The host tab must stay active;
+if it is backgrounded, the game warns you on return.
 
 ### QR join
 
