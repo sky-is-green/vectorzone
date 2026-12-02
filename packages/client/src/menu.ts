@@ -121,8 +121,11 @@ export function createStartMenu(
     return input;
   };
 
+  const defaultServer = location.port === '8788'
+    ? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`
+    : 'ws://localhost:8788';
   let savedName = 'PILOT';
-  let savedServer = 'ws://localhost:8788';
+  let savedServer = defaultServer;
   let savedRoom = 'LOBBY';
   try {
     savedName = localStorage.getItem('vectorzone-mp-name') || savedName;
@@ -131,17 +134,48 @@ export function createStartMenu(
   } catch {
     /* private mode */
   }
+  // When the game itself served this page, the LAN address is the server.
+  if (location.port === '8788') savedServer = defaultServer;
+
+  const linkRow = document.createElement('div');
+  linkRow.className = 'mp-link-row';
+  const linkLabel = document.createElement('label');
+  const linkSpan = document.createElement('span');
+  linkSpan.textContent = 'JOIN LINK / CODE';
+  const linkInput = document.createElement('input');
+  linkInput.type = 'text';
+  linkInput.placeholder = 'http://192.168.1.2:8788/j/LOBBY';
+  linkInput.spellcheck = false;
+  linkLabel.append(linkSpan, linkInput);
+  linkRow.append(linkLabel);
 
   const serverInput = field('SERVER', savedServer, 'ws://localhost:8788');
   const roomInput = field('ROOM', savedRoom, 'LOBBY');
   const nameInput = field('NAME', savedName, 'PILOT');
+
+  const actions = document.createElement('div');
+  actions.className = 'mp-actions';
+
+  const host = document.createElement('button');
+  host.type = 'button';
+  host.className = 'mp-join';
+  host.textContent = 'HOST FFA';
+  host.onclick = () => {
+    const base = location.port === '8788' ? location.origin : 'http://localhost:8788';
+    window.location.assign(`${base}/host`);
+  };
 
   const join = document.createElement('button');
   join.type = 'button';
   join.className = 'mp-join';
   join.textContent = 'JOIN FFA';
   join.onclick = () => {
-    let server = serverInput.value.trim() || 'ws://localhost:8788';
+    const pasted = linkInput.value.trim();
+    if (/^https?:\/\//i.test(pasted)) {
+      window.location.assign(pasted);
+      return;
+    }
+    let server = (/^wss?:\/\//i.test(pasted) ? pasted : serverInput.value.trim()) || defaultServer;
     if (server.startsWith('https://')) server = server.replace('https://', 'wss://');
     else if (server.startsWith('http://')) server = server.replace('http://', 'ws://');
     else if (!/^wss?:\/\//.test(server)) server = `ws://${server}`;
@@ -163,11 +197,12 @@ export function createStartMenu(
     url.searchParams.set('name', name);
     window.location.assign(url.toString());
   };
+  actions.append(host, join);
 
   const mpNote = document.createElement('p');
   mpNote.className = 'mp-note';
-  mpNote.textContent = 'Both players use the same room code. Seed comes from the room.';
-  mp.append(mpHead, mpRow, join, mpNote);
+  mpNote.textContent = 'Share the JOIN LINK. The room code alone does not include the host address.';
+  mp.append(mpHead, linkRow, mpRow, actions, mpNote);
   panel.append(mp);
 
   const hint = document.createElement('p');

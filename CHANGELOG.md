@@ -32,6 +32,9 @@ All notable changes to VECTORZONE are recorded here.
   QR, plus copy-image/copy-link actions.
 - Combined self-host server: serves the built client, advertises LAN origins,
   and redirects `/j/:room` into the game. `npm run serve` builds and starts it.
+- `GET /host` room creation and a `HOST FFA` menu action.
+- Shareable join links shown in the lobby, plus paste-a-link joining; remote
+  pages default to the host they were served from instead of localhost.
 - LAN sync fixes: missile pitch in attack mode, shells visible at the muzzle on
   their spawn tick, local projectile/fire effects anchored to the predicted
   muzzle, storm/volcano state in snapshots, 60 Hz command throttle, and static

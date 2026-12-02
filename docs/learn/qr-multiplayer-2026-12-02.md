@@ -19,8 +19,9 @@
 ## Join flow
 
 1. Host runs `npm run serve`.
-2. Host opens `http://localhost:8788/` or the printed LAN URL.
-3. Lobby asks `/health` for LAN origins, then renders a QR for
+2. Host opens `http://<LAN-IP>:8788/host` (or the printed host URL).
+3. `/host` picks a room code and redirects into the client. The lobby asks
+   `/health` for LAN origins, then renders a QR and join link for
    `http://<LAN-IP>:8788/j/<ROOM>`.
 4. Phone camera opens that URL.
 5. Server redirects to
@@ -51,8 +52,8 @@ available.
 - Opening that LAN URL redirected, loaded the client, joined the room, and
   started the match.
 - QR unit tests check finder patterns, determinism, and version growth.
-- Lazy QR chunk: **22.8 KB gzipped**; initial client stays **183.0 KB gzipped**;
-  total **207.8 KB** against the 300 KB budget.
+- Lazy QR chunk: **22.8 KB gzipped**; initial client stays **183.5 KB gzipped**;
+  total **208.3 KB** against the 300 KB budget.
 
 ## Limits
 

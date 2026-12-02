@@ -213,12 +213,21 @@ async function serveFile(res: import('node:http').ServerResponse, file: string):
 function joinPath(code: string): string {
   const params = new URLSearchParams();
   const session = sessions.get(code);
-  if (session) {
-    params.set('players', String(session.room.config.playerCount));
-    params.set('map', session.room.config.map);
-    params.set('ability', session.room.config.ability);
+  params.set('players', String(session?.room.config.playerCount ?? 2));
+  params.set('map', session?.room.config.map ?? 'battleground');
+  params.set('ability', session?.room.config.ability ?? 'mines');
+  return `/?mp=__MP__&room=${encodeURIComponent(code)}&${params}`;
+}
+
+function newRoomCode(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (;;) {
+    let code = '';
+    for (let i = 0; i < 5; i++) {
+      code += alphabet[Math.floor(Math.random() * alphabet.length)];
+    }
+    if (!sessions.has(code)) return code;
   }
-  return `/?mp=__MP__&room=${encodeURIComponent(code)}${params.size ? `&${params}` : ''}`;
 }
 
 const http = createServer(async (req, res) => {
@@ -246,6 +255,17 @@ const http = createServer(async (req, res) => {
         tick: s.room.world.tick,
       })),
     }));
+    return;
+  }
+
+  if (req.method === 'GET' && pathname === '/host') {
+    const host = req.headers.host ?? `localhost:${PORT}`;
+    const proto = String(req.headers['x-forwarded-proto'] ?? 'http').split(',')[0].trim();
+    const wsProto = proto === 'https' ? 'wss' : 'ws';
+    const code = newRoomCode();
+    const location = joinPath(code).replace('__MP__', `${wsProto}://${host}`);
+    res.writeHead(302, { Location: location, 'Cache-Control': 'no-store' });
+    res.end();
     return;
   }
 
@@ -398,7 +418,8 @@ setInterval(() => {
 http.listen(PORT, HOST, () => {
   console.log(`VECTORZONE server listening on ws://${HOST}:${PORT}`);
   for (const origin of lanOrigins()) {
-    console.log(`LAN join: ${origin}/`);
+    console.log(`host here: ${origin}/host`);
+    console.log(`join via:  ${origin}/j/<room>`);
   }
   console.log(`dev client: http://localhost:5173/?mp=ws://localhost:${PORT}&players=2&name=ALPHA`);
 });

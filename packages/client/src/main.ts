@@ -101,14 +101,18 @@ const scanEdgeMat = makeLineMaterial(0x35e0ff, 1.8);
 const settings = loadSettings();
 const params = new URLSearchParams(window.location.search);
 const mpRaw = params.get('mp');
-const mpEnabled = mpRaw !== null && mpRaw !== '';
+const servedByGame = location.port === '8788';
+const sameOriginSocket = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
+const defaultMpServer = servedByGame ? sameOriginSocket : 'ws://localhost:8788';
+const sameOriginJoin = !mpRaw && servedByGame && params.has('room');
+const mpEnabled = (mpRaw !== null && mpRaw !== '') || sameOriginJoin;
 const normalizeServer = (raw: string): string => {
   if (raw.startsWith('https://')) return raw.replace('https://', 'wss://');
   if (raw.startsWith('http://')) return raw.replace('http://', 'ws://');
   return /^wss?:\/\//.test(raw) ? raw : `ws://${raw}`;
 };
 const mpServer = normalizeServer(
-  mpRaw === '1' || mpRaw === 'true' || !mpRaw ? 'ws://localhost:8788' : mpRaw,
+  mpRaw === '1' || mpRaw === 'true' || !mpRaw ? defaultMpServer : mpRaw,
 );
 const mpRoom = (params.get('room') || 'LOBBY').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'LOBBY';
 const mpPlayers = Math.max(2, Math.min(8, Number(params.get('players') ?? 2) || 2));
@@ -174,6 +178,7 @@ let mpQrUrl = '';
 let mpQrPendingKey = '';
 let mpQrImg: HTMLImageElement | null = null;
 let mpQrNote: HTMLElement | null = null;
+let mpQrLinkInput: HTMLInputElement | null = null;
 
 function resetMpPrediction(t: TankSnapshot): void {
   mpPrediction = {
@@ -277,6 +282,8 @@ async function updateLobbyQr(): Promise<void> {
     const origins = await lobbyOrigins();
     const origin = origins[0] ?? httpOrigin(mpServer);
     const url = `${origin}/j/${encodeURIComponent(mpRoom)}`;
+    mpQrUrl = url;
+    if (mpQrLinkInput) mpQrLinkInput.value = url;
     const { renderJoinQr } = await import('./qr');
     const data = renderJoinQr(url);
     if (mpQrPendingKey !== key) return;
@@ -1379,6 +1386,13 @@ if (!mpEnabled) {
     qrNote.className = 'mp-qr-note';
     qrNote.textContent = 'SCAN TO JOIN';
     mpQrNote = qrNote;
+    const linkInput = document.createElement('input');
+    linkInput.type = 'text';
+    linkInput.readOnly = true;
+    linkInput.className = 'mp-qr-link';
+    linkInput.placeholder = 'BUILDING JOIN LINK…';
+    linkInput.value = mpQrUrl;
+    mpQrLinkInput = linkInput;
     const actions = document.createElement('div');
     actions.className = 'mp-qr-actions';
     const copyImage = document.createElement('button');
@@ -1390,7 +1404,7 @@ if (!mpEnabled) {
     copyLink.textContent = 'COPY LINK';
     copyLink.onclick = () => { void copyJoinLink(); };
     actions.append(copyImage, copyLink);
-    qrBox.append(img, qrNote, actions);
+    qrBox.append(img, qrNote, linkInput, actions);
     if (lobby) {
       panel.append(title, sub, list, qrBox, status);
       void updateLobbyQr();

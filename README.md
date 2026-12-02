@@ -47,49 +47,64 @@ https://github.com/user-attachments/assets/ea008cba-17b1-40ef-938e-6905887079c5
 
 The original H.264 files are also in [`docs/media/`](docs/media/).
 
-## Multiplayer (local FFA)
+## Multiplayer (host-started FFA)
 
-A host-authoritative FFA server is now playable on localhost/LAN:
+The host runs the authoritative server on their own machine:
+
+```bash
+npm run serve   # builds the client, then serves game + WebSocket on :8788
+```
+
+Then open the printed host URL:
+
+```text
+http://192.168.1.2:8788/host
+```
+
+This creates a room and opens the lobby. Share the **JOIN LINK** shown in the
+lobby (or its QR) — for example:
+
+```text
+http://192.168.1.2:8788/j/7KQ2M
+```
+
+Guests can open that link directly, scan the QR with a phone, or paste it into
+the **JOIN LINK / CODE** field in the start menu. A room code alone is not
+enough: it does not contain the host's address.
+
+The 3-second countdown starts when the room fills. The host runs the only
+simulation; guests send commands and render snapshots. The seed comes from the
+room code.
+
+Advanced/manual joins still work with URL parameters:
+
+```text
+http://192.168.1.2:8788/?mp=ws://192.168.1.2:8788&room=LOBBY&players=2&map=battleground&name=ALPHA
+```
+
+### Hot-reload development
 
 ```bash
 npm run dev:server   # terminal 1
 npm run dev          # terminal 2
 ```
 
-In the start menu, use the **MULTIPLAYER FFA** block: server
-`ws://localhost:8788`, the same room code, and a name. The first player creates
-the room; the second joins the free slot. A 3-second countdown starts when the
-room fills, then the match begins. The seed is derived from the room code, so
-both clients build the same arena without sharing a seed.
+The dev server still defaults to `ws://localhost:8788`; a remote device must
+use the host's LAN link instead.
 
-Advanced/manual joins still work with URL parameters:
+### QR joins
 
-```text
-http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&map=battleground&name=ALPHA
-http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&map=battleground&name=BRAVO
-```
-
-The server runs the only simulation; clients send commands and render
-snapshots.
-
-### QR joins (same LAN)
-
-Build the client and start the combined game server:
-
-```bash
-npm run serve   # builds the client, then serves it with the game on :8788
-```
-
-Open the printed LAN URL (or `http://localhost:8788/`) on the host. The lobby
-shows a **PixelQR** code with a tank drawn inside it. Point a phone camera at
-it; the phone opens the join URL, loads the client from the same server, and
-joins the room. `COPY QR` copies the PNG (or downloads it when the clipboard
-is unavailable), and `COPY LINK` copies the join URL.
+The lobby shows a **PixelQR** code with a tank drawn inside it. Point a phone
+camera at it; the phone opens the join URL, loads the client from the same
+server, and joins the room. `COPY QR` copies the PNG (or downloads it when the
+clipboard is unavailable), `COPY LINK` copies the join URL, and the join link
+is also shown as selectable text.
 
 The QR is a standard code, so any phone camera or QR reader works. Both devices
-must be on the same network and able to reach port 8788. Use `PUBLIC_URL` to
-override the advertised address when port-forwarding or serving behind a
-proxy.
+must be on the same network and able to reach port 8788. For internet joins,
+forward the port and set `PUBLIC_URL` to the host's public origin; otherwise
+use LAN only. Browser-host WebRTC is still the next step for no-port-forward
+play.
 
 This is an early scaffold: FFA only, with a pre-match lobby and countdown.
 Remote tanks, shells, missiles, and the bomber are interpolated between
@@ -213,7 +228,7 @@ and the tests execute it headlessly.
 | Check | Current |
 |---|---|
 | Tests | **308** |
-| Client size | **183.0 KB gzipped + 22.8 KB QR chunk** (budget 300 KB) |
+| Client size | **183.5 KB gzipped + 22.8 KB QR chunk** (budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

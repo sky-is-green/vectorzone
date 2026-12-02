@@ -56,12 +56,15 @@ values. The first client creates the room; later clients join its free slots.
 - Commands are clamped and one-shot edges are consumed server-side.
 - A client joining a running room receives `started` plus a full-grid snapshot,
   so late joins and reconnects rebuild the current battlefield.
+- Guests must open the host's join link (`/j/:room`) or paste it into the menu;
+  a bare room code does not carry the host address.
 - The browser client retries a dropped socket every 1.8 s and rejoins the same
   room/name; the lobby returns if the room has to be recreated.
 
-`GET /health` lists active rooms and the LAN origins the server can advertise
-for QR joins. `GET /j/:room` redirects a phone to the client with the matching
-`mp`/room/config parameters. With a built client present (`npm run build`), `GET
+`GET /host` creates a new room code and redirects to the client as the host.
+`GET /j/:room` redirects a guest to the client with the matching
+`mp`/room/config parameters. `GET /health` lists active rooms and the LAN
+origins the server can advertise for joins. With a built client present (`npm run build`), `GET
 /` and `/assets/*` serve the game itself, so one URL covers load + join.
 
 Environment:
