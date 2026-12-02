@@ -71,11 +71,13 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&map=battlegro
 The server runs the only simulation; clients send commands and render
 snapshots.
 
-This is an early scaffold: FFA only, no lobby/countdown, and no prediction or
-interpolation yet. Tank damage and structure destruction are synced as grid
-deltas, and each human has a distinct colour, name, radar contact, and
-killfeed entry. See [`packages/server/README.md`](packages/server/README.md)
-for the protocol and current limits.
+This is an early scaffold: FFA only, no lobby/countdown, and local-tank
+prediction is not implemented yet. Remote tanks, shells, missiles, and the
+bomber are interpolated between snapshots while the local tank uses the newest
+snapshot. Tank damage and structure destruction are synced as grid deltas, and
+each human has a distinct colour, name, radar contact, and killfeed entry. See
+[`packages/server/README.md`](packages/server/README.md) for the protocol and
+current limits.
 
 ## Modes
 
@@ -188,8 +190,8 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **294** |
-| Client size | **180.4 KB gzipped** (budget 300 KB) |
+| Tests | **295** |
+| Client size | **180.8 KB gzipped** (budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

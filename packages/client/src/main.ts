@@ -1106,7 +1106,11 @@ function frame(now: number): void {
     if (gameStarted) {
       const consumed = mp.consume();
       if (consumed) {
-        mpStatus = applySnapshot(world, consumed.snapshot);
+        mpStatus = applySnapshot(world, consumed.snapshot, {
+          previous: consumed.previous,
+          alpha: consumed.alpha,
+          localTankId,
+        });
         mpPlayerMap = new Map(consumed.snapshot.players.map((p) => [p.id, p]));
         mpLocalPlayer = mpPlayerMap.get(localTankId) ?? null;
         const localColor = mpLocalPlayer?.color;

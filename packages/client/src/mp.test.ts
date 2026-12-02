@@ -16,6 +16,36 @@ function cellEq(
 }
 
 describe('multiplayer snapshot application', () => {
+  it('interpolates remote tanks and keeps the local tank current', () => {
+    const config: RoomConfig = {
+      seed: 42,
+      map: 'battleground',
+      ability: 'mines',
+      playerCount: 2,
+    };
+    const room = new Room(config);
+    room.join('ALPHA');
+    room.join('BRAVO');
+    const previous = room.step();
+    const next = JSON.parse(JSON.stringify(previous)) as typeof previous;
+    for (const tank of next.tanks) tank.x += 10;
+
+    const visual = createWorld(config.seed, config.map, config.ability, 'ffa', {
+      humanCount: 2,
+      ffaEdgeSpawns: true,
+    });
+    applySnapshot(visual, next, { previous, alpha: 0.5, localTankId: 0 });
+
+    const localFrom = previous.tanks.find((t) => t.id === 0)!;
+    const localNext = next.tanks.find((t) => t.id === 0)!;
+    const remoteFrom = previous.tanks.find((t) => t.id === 1)!;
+    const localTank = visual.tanks.find((t) => t.id === 0)!;
+    const remoteTank = visual.tanks.find((t) => t.id === 1)!;
+    expect(localTank.x).toBeCloseTo(localNext.x, 5);
+    expect(localTank.x).not.toBeCloseTo(localFrom.x + 5, 5);
+    expect(remoteTank.x).toBeCloseTo(remoteFrom.x + 5, 5);
+  });
+
   it('applies structure damage deltas so client holes match the host', () => {
     const config: RoomConfig = {
       seed: 7,

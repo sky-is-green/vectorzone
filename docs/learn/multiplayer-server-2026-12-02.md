@@ -63,6 +63,9 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=b
   changed cells are sent.
 - The client applies deltas directly to the visual world and bumps `grid.rev`
   so meshes rebuild exactly like single-player.
+- Snapshot application blends `previous` into `latest` with a frame-time alpha.
+  Tanks, shells, missiles, and the bomber interpolate; the local tank always
+  takes the latest values so aiming and driving stay responsive.
 
 ## Verification
 
@@ -71,13 +74,15 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=b
   no console errors.
 - Each tab's camera followed its own tank (`ALPHA` west, `BRAVO` east).
 - Input drove both tanks and fired visible shells on both clients.
-- **294 tests**, full `npm run check` green, **180.4 KB gzipped**.
+- **295 tests**, full `npm run check` green, **180.8 KB gzipped**.
 
 ## Current limits
 
 - FFA only; no multiplayer TDM.
 - Start-menu multiplayer join form; no countdown/ready-up, and the room starts on first join.
-- No prediction or interpolation yet.
+- Remote interpolation smooths tanks, shells, missiles, and the bomber between
+  snapshot arrivals; the local tank uses the newest snapshot. No local
+  movement prediction yet.
 - Tank/structure grid damage is synced with per-cell deltas (including full
   resets for spawned or replaced grids).
 - Powerups, abilities, artillery camera, and scanner beacons are only partly
@@ -87,5 +92,5 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=b
 ## Next
 
 1. Room discovery and server deployment (join form is in).
-2. Snapshot interpolation and local-tank prediction.
+2. Local-tank prediction for higher-latency links.
 3. TDM multiplayer and reconnect.

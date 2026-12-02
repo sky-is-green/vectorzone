@@ -16,6 +16,8 @@ All notable changes to VECTORZONE are recorded here.
 - Per-player colours and names in FFA, including radar contacts and killfeed.
 - Grid damage deltas for tank hulls, turrets, and structures, so multiplayer
   holes and destroyed cover match the host.
+- Snapshot interpolation for remote tanks, shells, missiles, and the bomber,
+  while the local tank stays on the newest snapshot.
 
 ### Changed
 

@@ -61,7 +61,9 @@ values. The first client creates the room; later clients join its free slots.
 - FFA only; TDM multiplayer is not implemented.
 - The start menu has a MULTIPLAYER FFA join form; there is no countdown or
   ready-up, and the room starts as soon as the first client joins.
-- No prediction or interpolation yet; snapshots arrive at 60 Hz for LAN play.
+- Remote tanks, shells, missiles, and the bomber are interpolated between
+  snapshots; the local tank renders from the newest snapshot. There is no
+  client-side movement prediction yet.
 - Grid damage deltas keep tank holes and destroyed structures in sync; shell
   impacts that only chip a block still resolve on the host first.
 - FFA players get distinct hull colours, radar contacts, names, and killfeed

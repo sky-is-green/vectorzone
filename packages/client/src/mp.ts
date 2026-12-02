@@ -42,7 +42,25 @@ export interface MpOptions {
 
 export interface MpConsumed {
   snapshot: Snapshot;
+  previous: Snapshot | null;
+  /** Blend factor between `previous` and `snapshot` at render time. */
+  alpha: number;
   events: Snapshot['events'];
+}
+
+export interface ApplySnapshotOptions {
+  previous?: Snapshot | null;
+  alpha?: number;
+  /** The locally controlled tank always uses the newest snapshot. */
+  localTankId?: number;
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+function lerpAngle(a: number, b: number, t: number): number {
+  const delta = Math.atan2(Math.sin(b - a), Math.cos(b - a));
+  return a + delta * t;
 }
 
 function visualTank(s: Snapshot['tanks'][number]): Tank {
@@ -112,7 +130,15 @@ function applyGridDelta(world: World, d: GridDelta): void {
 }
 
 /** Fold a host snapshot into the local visual world. */
-export function applySnapshot(world: World, snap: Snapshot): Map<number, TankStatus> {
+export function applySnapshot(
+  world: World,
+  snap: Snapshot,
+  options: ApplySnapshotOptions = {},
+): Map<number, TankStatus> {
+  const previous = options.previous ?? null;
+  const alpha = options.alpha ?? 1;
+  const localTankId = options.localTankId;
+  const previousTanks = previous ? new Map(previous.tanks.map((t) => [t.id, t])) : null;
   world.tick = snap.tick;
   world.phase = snap.phase;
   world.teamScores = [snap.teamScores[0], snap.teamScores[1]];
@@ -134,19 +160,27 @@ export function applySnapshot(world: World, snap: Snapshot): Map<number, TankSta
       if (at >= 0) world.tanks[at] = tank;
       else world.tanks.push(tank);
     }
-    tank.x = s.x;
-    tank.z = s.z;
-    tank.heading = s.heading;
+    const from = previousTanks?.get(s.id);
+    const blend = from && from.alive && s.alive && s.id !== localTankId ? alpha : 1;
+    tank.x = from ? lerp(from.x, s.x, blend) : s.x;
+    tank.z = from ? lerp(from.z, s.z, blend) : s.z;
+    tank.heading = from ? lerpAngle(from.heading, s.heading, blend) : s.heading;
     tank.speed = s.speed;
-    tank.turretYaw = s.turretYaw;
-    tank.gunPitch = s.gunPitch;
+    tank.turretYaw = from ? lerpAngle(from.turretYaw, s.turretYaw, blend) : s.turretYaw;
+    tank.gunPitch = from ? lerp(from.gunPitch, s.gunPitch, blend) : s.gunPitch;
     tank.alive = s.alive;
   }
   world.tanks = world.tanks.filter((t) => seen.has(t.id));
 
-  world.missiles = snap.missiles.map((m): Missile => ({
+  const previousMissiles = previous ? new Map(previous.missiles.map((m) => [m.id, m])) : null;
+  world.missiles = snap.missiles.map((m): Missile => {
+    const from = previousMissiles?.get(m.id);
+    const x = from ? lerp(from.x, m.x, alpha) : m.x;
+    const y = from ? lerp(from.y, m.y, alpha) : m.y;
+    const z = from ? lerp(from.z, m.z, alpha) : m.z;
+    return {
     id: m.id,
-    pos: [m.x, m.y, m.z],
+    pos: [x, y, z],
     dir: [m.dirX, 0, m.dirZ],
     speed: 0,
     age: 0,
@@ -165,12 +199,23 @@ export function applySnapshot(world: World, snap: Snapshot): Map<number, TankSta
     defenseShotsFired: 0,
     nextDefenseShotTick: 0,
     lastDefenseTick: 0,
-  }));
+    };
+  });
 
-  world.shells = snap.shells.map((sh): Shell => ({
-    id: sh.id, owner: sh.owner, pos: [sh.x, sh.y, sh.z], dir: [sh.dirX, sh.dirY, sh.dirZ],
-    budget: 1, alive: true,
-  }));
+  const previousShells = previous ? new Map(previous.shells.map((sh) => [sh.id, sh])) : null;
+  world.shells = snap.shells.map((sh): Shell => {
+    const from = previousShells?.get(sh.id);
+    return {
+      id: sh.id,
+      owner: sh.owner,
+      pos: from
+        ? [lerp(from.x, sh.x, alpha), lerp(from.y, sh.y, alpha), lerp(from.z, sh.z, alpha)]
+        : [sh.x, sh.y, sh.z],
+      dir: [sh.dirX, sh.dirY, sh.dirZ],
+      budget: 1,
+      alive: true,
+    };
+  });
   world.mines = snap.mines.map((m): Mine => ({
     id: m.id, owner: m.owner, x: m.x, z: m.z,
     armedTick: 0, untilTick: m.untilTick, armed: m.armed,
@@ -196,10 +241,17 @@ export function applySnapshot(world: World, snap: Snapshot): Map<number, TankSta
   world.lavaPools = snap.lavaPools.map((p): LavaPool => ({
     x: p.x, z: p.z, radius: p.radius, markerRadius: p.markerRadius, untilTick: p.untilTick,
   }));
+  const previousBomber = previous?.bomber ?? null;
   world.bomber = snap.bomber
     ? ({
         id: snap.bomber.id,
-        pos: [snap.bomber.x, snap.bomber.y, snap.bomber.z],
+        pos: previousBomber?.id === snap.bomber.id
+          ? [
+              lerp(previousBomber.x, snap.bomber.x, alpha),
+              lerp(previousBomber.y, snap.bomber.y, alpha),
+              lerp(previousBomber.z, snap.bomber.z, alpha),
+            ]
+          : [snap.bomber.x, snap.bomber.y, snap.bomber.z],
         dir: [snap.bomber.dirX, 0, snap.bomber.dirZ],
         speed: 0,
         hp: 1,
@@ -225,6 +277,9 @@ export class MpClient {
   playerId = 0;
   private ws: WebSocket | null = null;
   private latest: Snapshot | null = null;
+  private previous: Snapshot | null = null;
+  private latestAt = 0;
+  private intervalMs = 1000 / 60;
   private events: Snapshot['events'] = [];
   private seq = 0;
   onWelcome: ((playerId: number) => void) | null = null;
@@ -266,7 +321,17 @@ export class MpClient {
         this.playerId = msg.playerId;
         this.onWelcome?.(msg.playerId);
       } else if (msg.type === 'snapshot') {
+        const now = performance.now();
+        if (this.latest) {
+          const tickDelta = msg.snapshot.tick - this.latest.tick;
+          if (tickDelta > 0) {
+            const measured = (now - this.latestAt) / tickDelta;
+            this.intervalMs = Math.max(8, Math.min(200, measured));
+          }
+          this.previous = this.latest;
+        }
         this.latest = msg.snapshot;
+        this.latestAt = now;
         this.events.push(...msg.snapshot.events);
       } else if (msg.type === 'error') {
         this.onError?.(msg.message);
@@ -285,9 +350,13 @@ export class MpClient {
     if (!this.latest) return null;
     const snapshot = this.latest;
     const events = this.events;
-    this.latest = null;
+    const alpha = this.previous
+      ? Math.max(0, Math.min(1, (performance.now() - this.latestAt) / this.intervalMs))
+      : 1;
+    // Keep `previous`/`latest` for the next frame so the blend can advance
+    // between snapshot arrivals; events are delivered exactly once.
     this.events = [];
-    return { snapshot, events };
+    return { snapshot, previous: this.previous, alpha, events };
   }
 
   sendCommand(command: TankCommand): void {
