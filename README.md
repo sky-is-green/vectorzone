@@ -67,8 +67,9 @@ The host tab runs the authoritative simulation. PeerJS provides the public
 signaling handshake; once connected, commands and snapshots travel directly
 over a WebRTC data channel. The host must keep the tab open and active.
 
-This works across different home networks. Some strict/symmetric NATs still
-need a TURN relay, which is not bundled yet.
+This works across different home networks. STUN handles most NATs, with
+PeerJS's public TURN relay as a fallback; a small number of locked-down
+networks still fail.
 
 ### QR join
 

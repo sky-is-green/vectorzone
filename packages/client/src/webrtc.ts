@@ -25,7 +25,17 @@ export interface WebRtcOptions {
 }
 
 const ICE: RTCConfiguration = {
-  iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    // PeerJS's public TURN fallback for networks where STUN alone cannot
+    // establish a direct path. The relay sees encrypted DTLS metadata, not
+    // application payloads.
+    {
+      urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'],
+      username: 'peerjs',
+      credential: 'peerjsp',
+    },
+  ],
 };
 
 function hostId(code: string): string {

@@ -210,7 +210,7 @@ Netcode:
 - Client-side prediction + host reconciliation for your own tank; interpolation for everyone else.
 - The host tab must stay open and active.
 
-Known limit: a few symmetric-NAT setups can't punch through WebRTC. A TURN relay is the next reliability step; TURN relays cost money, so they are not bundled yet.
+Known limit: a few symmetric-NAT setups can't punch through WebRTC. PeerJS's public TURN relay is the fallback; self-hosted TURN is the next reliability step.
 
 ## 9. Modern touches (the "new era" list)
 
@@ -276,7 +276,7 @@ vectorzone/
 | Scope (destruction + MP + living arena is a lot) | Strict milestone order; vertical slice first; stretch shelf |
 | Draw-call explosion from blocks | Merged per-entity geometry + interior culling (designed in from M1) |
 | Multiplayer feel (lag, rubber-banding) | Prediction/reconciliation recipe; sim built command-driven from day one |
-| WebRTC NAT traversal fails for some peers | Free public STUN covers most homes; TURN relay is the next fallback |
+| WebRTC NAT traversal fails for some peers | Free public STUN + PeerJS TURN cover most homes; self-hosted TURN is the next fallback |
 | Blow-through readability | Occluded-wireframe base look (black faces) makes holes unmistakable |
 | IP: "Battlezone" is owned (Rebellion/Atari) | Original name (VECTORZONE), original code and procedural art, MIT-licensed; described only as "inspired by the classic Battlezone" |
 

@@ -34,4 +34,5 @@ session data is in the QR — only the game URL and the short room code.
 
 - The QR opens the public game URL, so the host and guest must both be able to
   load the game (GitHub Pages or the host's copy).
-- WebRTC NAT traversal is still STUN-only; strict networks need TURN.
+- WebRTC uses STUN plus PeerJS's public TURN fallback; a few locked-down
+  networks still fail.
