@@ -94,6 +94,56 @@ describe('multiplayer snapshot application', () => {
     expect(visual.abilities.get(0)).toEqual({ id: 'mines', charges: 1, cooldownUntil: 42 });
   });
 
+  it('rebuilds a late joiner from a full-grid snapshot', () => {
+    const config: RoomConfig = {
+      seed: 7,
+      map: 'classic',
+      ability: 'mines',
+      playerCount: 2,
+    };
+    const room = new Room(config);
+    room.join('ALPHA');
+    room.join('BRAVO');
+    room.step();
+    const target = room.world.tanks.find((t) => t.id === 1)!;
+    const pine = room.world.structures.find((s) => s.kind === 'pine')!;
+    room.world.pendingExplosions.push({
+      pos: [target.x, 1, target.z],
+      radius: 1,
+      damage: 100,
+      source: 'missile',
+      by: 0,
+    });
+    room.world.pendingExplosions.push({
+      pos: [pine.x, 0.5, pine.z],
+      radius: 7,
+      damage: 100,
+      source: 'volcano',
+    });
+    room.step();
+
+    const visual = createWorld(config.seed, config.map, config.ability, 'ffa', {
+      humanCount: 2,
+      ffaEdgeSpawns: true,
+    });
+    applySnapshot(visual, room.snapshot(true));
+
+    for (const hostTank of room.world.tanks) {
+      const clientTank = visual.tanks.find((t) => t.id === hostTank.id)!;
+      expect(clientTank.hull.cells.length).toBe(hostTank.hull.cells.length);
+      for (let i = 0; i < hostTank.hull.cells.length; i++) {
+        expect(cellEq(clientTank.hull.cells[i], hostTank.hull.cells[i] ?? null)).toBe(true);
+      }
+    }
+    for (const hostStruct of room.world.structures) {
+      const clientStruct = visual.structures.find((s) => s.id === hostStruct.id)!;
+      expect(clientStruct.grid.cells.length).toBe(hostStruct.grid.cells.length);
+      for (let i = 0; i < hostStruct.grid.cells.length; i++) {
+        expect(cellEq(clientStruct.grid.cells[i], hostStruct.grid.cells[i] ?? null)).toBe(true);
+      }
+    }
+  });
+
   it('applies structure damage deltas so client holes match the host', () => {
     const config: RoomConfig = {
       seed: 7,

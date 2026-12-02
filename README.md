@@ -193,8 +193,8 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **299** |
-| Client size | **182.8 KB gzipped** (budget 300 KB) |
+| Tests | **301** |
+| Client size | **183.0 KB gzipped** (budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

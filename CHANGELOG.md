@@ -25,6 +25,9 @@ All notable changes to VECTORZONE are recorded here.
 - Local artillery aiming camera and player-controlled bomber state in
   multiplayer, including bomber aim and ownership.
 - Powerup ownership tokens on the multiplayer scoreboard.
+- Automatic socket reconnect with in-place room rejoin.
+- Full-grid snapshots for late joins and reconnects, restoring damage and
+  destroyed structures immediately.
 
 ### Fixed
 

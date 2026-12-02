@@ -148,6 +148,7 @@ interface MpPrediction {
 let mpPrediction: MpPrediction | null = null;
 let mpPredictionAcc = 0;
 let mpPredictionTick = -1;
+let mpReconnecting = false;
 
 function resetMpPrediction(t: TankSnapshot): void {
   mpPrediction = {
@@ -194,6 +195,10 @@ function reconcileMpPrediction(pred: MpPrediction, auth: TankSnapshot): void {
 
 function updateLobbyStatus(): void {
   if (!mpLobbyStatus) return;
+  if (mpReconnecting) {
+    mpLobbyStatus.textContent = 'RECONNECTING…';
+    return;
+  }
   if (!mpLobby) {
     mpLobbyStatus.textContent = 'CONNECTING…';
     return;
@@ -1251,6 +1256,7 @@ if (!mpEnabled) {
     seed: mpSeed,
   });
   mp.onWelcome = (id) => {
+    mpReconnecting = false;
     localTankId = id;
     tank = world.tanks.find((t) => t.id === id) ?? world.tanks[0];
     renderLobby(mp?.lobby ?? null, 'CONNECTED');
@@ -1270,6 +1276,15 @@ if (!mpEnabled) {
     error.className = 'mp-lobby';
     error.textContent = `MULTIPLAYER ERROR: ${message}`;
     overlay.append(error);
+  };
+  mp.onClose = (willRetry) => {
+    if (!willRetry) return;
+    mpReconnecting = true;
+    mpPrediction = null;
+    gameStarted = false;
+    if (!overlay.isConnected) document.body.append(overlay);
+    renderLobby(null, 'CONNECTION LOST');
+    if (mpLobbyStatus) mpLobbyStatus.textContent = 'RECONNECTING…';
   };
 }
 

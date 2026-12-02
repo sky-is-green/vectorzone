@@ -98,6 +98,18 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=b
   ownership/aim now travel in the snapshot, enabling the correct camera and
   input mode in multiplayer.
 
+## Reconnect and late join
+
+- Sockets retry every 1.8 s after an unexpected close; a fatal protocol
+  mismatch stops the retry loop.
+- Rejoining the same room/name reuses a free human slot. The server sends
+  `started` and a full-grid snapshot so the client can rebuild tank/structure
+  damage instead of waiting for deltas it missed.
+- If every client left and the room was deleted, the retry creates a fresh
+  room and shows the lobby/countdown again.
+- The overlay shows `CONNECTION LOST` / `RECONNECTING…` while the socket is
+  down, then returns to play when the full snapshot arrives.
+
 ## Verification
 
 - Two-tab run: both clients reported the same two human tanks, same positions
@@ -107,7 +119,7 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=b
 - Input drove both tanks and fired visible shells on both clients.
 - Lobby run: one client waited at `WAITING FOR 1 PLAYER`; the second triggered a
   3-second countdown, then both clients entered the match on opposite edges.
-- **299 tests**, full `npm run check` green, **182.8 KB gzipped**.
+- **301 tests**, full `npm run check` green, **183.0 KB gzipped**.
 
 ## Current limits
 
@@ -126,9 +138,11 @@ http://localhost:5173/?mp=ws://localhost:8788&room=LOBBY&players=2&seed=42&map=b
   player-controlled bomber state are synced, but another player's artillery
   aiming overlay is not rendered.
 - Local/LAN only; no public server or WebRTC/PixelQR join flow yet.
+- The browser retries dropped sockets and rejoins the same room. A late joiner
+  gets a full-grid snapshot, so existing damage and structures are restored.
 
 ## Next
 
 1. Room discovery and public server deployment (join form is in).
-2. TDM multiplayer and reconnect.
+2. TDM multiplayer.
 3. Tune prediction for higher-latency links and collision cases.

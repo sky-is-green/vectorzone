@@ -127,6 +127,27 @@ describe('FFA room scaffold', () => {
     expect(p0.artilleryWatchUntil).toBe(0);
   });
 
+  it('can resend full grids to a late joiner', () => {
+    const r = room();
+    r.join('A');
+    r.join('B');
+    r.step();
+    const target = r.world.tanks.find((t) => t.id === 1)!;
+    r.world.pendingExplosions.push({
+      pos: [target.x, 1, target.z],
+      radius: 1,
+      damage: 100,
+      source: 'missile',
+      by: 0,
+    });
+    r.step();
+    const full = r.snapshot(true);
+    const tankDeltas = full.gridDeltas.filter((d) => d.kind === 'tank');
+    expect(tankDeltas.length).toBe(r.world.tanks.length * 2);
+    expect(tankDeltas.every((d) => d.reset !== undefined)).toBe(true);
+    expect(full.gridDeltas.filter((d) => d.kind === 'structure').every((d) => d.reset !== undefined)).toBe(true);
+  });
+
   it('serialises local artillery aim and player-controlled bomber state', () => {
     const r = room();
     r.join('A');

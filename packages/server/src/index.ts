@@ -156,6 +156,8 @@ function joinRoom(
   broadcastLobby(session);
   if (session.startedAt !== null) {
     send(socket, { type: 'started', tick: session.room.world.tick });
+    // The joining client skipped earlier grid deltas; resend every grid.
+    send(socket, { type: 'snapshot', snapshot: session.room.snapshot(true) });
   }
   console.log(`[room ${code}] ${info.name} joined as player ${info.id} (${session.room.playerCount}/${session.room.config.playerCount})`);
   return { session, client };

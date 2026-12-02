@@ -53,6 +53,10 @@ values. The first client creates the room; later clients join its free slots.
 - Snapshots include tanks, shells, missiles, mines, caltrops, fences, drones,
   telegraphs, lava pools, the bomber, scores, and sim events.
 - Commands are clamped and one-shot edges are consumed server-side.
+- A client joining a running room receives `started` plus a full-grid snapshot,
+  so late joins and reconnects rebuild the current battlefield.
+- The browser client retries a dropped socket every 1.8 s and rejoins the same
+  room/name; the lobby returns if the room has to be recreated.
 
 `GET /health` lists active rooms.
 

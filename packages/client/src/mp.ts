@@ -294,11 +294,14 @@ export class MpClient {
   private intervalMs = 1000 / 60;
   private events: Snapshot['events'] = [];
   private seq = 0;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private fatal = false;
   started = false;
   lobby: LobbyState | null = null;
   onWelcome: ((playerId: number) => void) | null = null;
   onLobby: ((lobby: LobbyState) => void) | null = null;
   onStarted: (() => void) | null = null;
+  onClose: ((willRetry: boolean) => void) | null = null;
   onError: ((message: string) => void) | null = null;
 
   constructor(options: MpOptions) {
@@ -314,13 +317,24 @@ export class MpClient {
   }
 
   private connect(): void {
+    if (this.reconnectTimer !== null) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     const ws = new WebSocket(this.url);
     this.ws = ws;
+    this.started = false;
+    this.lobby = null;
+    this.latest = null;
+    this.previous = null;
+    this.events = [];
     ws.addEventListener('open', () => {
+      if (this.ws !== ws) return;
       const join: ClientMessage = { type: 'join', version: PROTOCOL_VERSION, name: this.options.name };
       ws.send(JSON.stringify(join));
     });
     ws.addEventListener('message', (ev) => {
+      if (this.ws !== ws) return;
       let msg: ServerMessage;
       try {
         msg = JSON.parse(String(ev.data)) as ServerMessage;
@@ -329,6 +343,7 @@ export class MpClient {
       }
       if (msg.type === 'welcome') {
         if (msg.protocol !== PROTOCOL_VERSION) {
+          this.fatal = true;
           this.onError?.('PROTOCOL MISMATCH');
           ws.close();
           return;
@@ -360,9 +375,18 @@ export class MpClient {
       }
     });
     ws.addEventListener('close', () => {
+      if (this.ws !== ws) return;
       this.connected = false;
+      this.onClose?.(!this.fatal);
+      if (!this.fatal) {
+        this.reconnectTimer = setTimeout(() => {
+          this.reconnectTimer = null;
+          this.connect();
+        }, 1800);
+      }
     });
     ws.addEventListener('error', () => {
+      if (this.ws !== ws) return;
       this.onError?.('CONNECTION FAILED');
     });
   }

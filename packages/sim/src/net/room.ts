@@ -120,9 +120,17 @@ export class Room {
     grid: BlockGrid,
     part?: 'hull' | 'turret',
     structure?: { kind: import('../structure').StructureKind; x: number; z: number },
+    forceFull = false,
   ): GridDelta | null {
     const cells = this.gridCells(grid);
     const cached = this.gridCache.get(key);
+    if (forceFull) {
+      this.gridCache.set(key, { grid, cells });
+      return {
+        kind, id, part, structure,
+        reset: { size: [grid.size.x, grid.size.y, grid.size.z], cells },
+      };
+    }
     if (!cached) {
       this.gridCache.set(key, { grid, cells });
       if (kind === 'structure' && !this.initialStructures.has(id) && structure) {
@@ -157,24 +165,25 @@ export class Room {
     return changes.length ? { kind, id, part, changes } : null;
   }
 
-  private gridDeltas(): GridDelta[] {
+  private gridDeltas(forceFull = false): GridDelta[] {
     const out: GridDelta[] = [];
     for (const t of this.world.tanks) {
-      const hull = this.gridDelta(`t:${t.id}:hull`, 'tank', t.id, t.hull, 'hull');
+      const hull = this.gridDelta(`t:${t.id}:hull`, 'tank', t.id, t.hull, 'hull', undefined, forceFull);
       if (hull) out.push(hull);
-      const turret = this.gridDelta(`t:${t.id}:turret`, 'tank', t.id, t.turret, 'turret');
+      const turret = this.gridDelta(`t:${t.id}:turret`, 'tank', t.id, t.turret, 'turret', undefined, forceFull);
       if (turret) out.push(turret);
     }
     for (const s of this.world.structures) {
       const delta = this.gridDelta(`s:${s.id}`, 'structure', s.id, s.grid, undefined, {
         kind: s.kind, x: s.x, z: s.z,
-      });
+      }, forceFull);
       if (delta) out.push(delta);
     }
     return out;
   }
 
-  snapshot(): Snapshot {
+  /** Force full grid resets so a late joiner can rebuild the current match. */
+  snapshot(forceFullGrids = false): Snapshot {
     const w = this.world;
     // Player 0's legacy solo fields are authoritative for v1 code paths;
     // mirror them into the player record before serialising.
@@ -291,7 +300,7 @@ export class Room {
       lavaPools: w.lavaPools.map((p) => ({
         x: p.x, z: p.z, radius: p.radius, markerRadius: p.markerRadius, untilTick: p.untilTick,
       })),
-      gridDeltas: this.gridDeltas(),
+      gridDeltas: this.gridDeltas(forceFullGrids),
       bomber: w.bomber
         ? {
             id: w.bomber.id, x: w.bomber.pos[0], y: w.bomber.pos[1], z: w.bomber.pos[2],
