@@ -857,3 +857,21 @@ body.touch #stats {
 #touch-controls .touch-power.ready:disabled {
   opacity: 1;
 }
+
+#start-menu .mp-turn {
+  margin-top: 8px;
+  border-top: 1px solid rgba(57, 255, 107, 0.25);
+  padding-top: 6px;
+}
+
+#start-menu .mp-turn summary {
+  cursor: pointer;
+  text-align: center;
+  font-size: 9px;
+  letter-spacing: 1px;
+  opacity: 0.65;
+}
+
+#start-menu .mp-turn .mp-row {
+  margin-top: 6px;
+}

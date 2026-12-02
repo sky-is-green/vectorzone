@@ -31,6 +31,7 @@ All notable changes to VECTORZONE are recorded here.
   a short code, PeerJS handles signaling, and the host tab runs the shared sim.
 - Lazy-loaded WebRTC transport (~28 KB gz) and online host/join menu controls.
 - Public TURN fallback via short-lived Elixir WebRTC credentials, plus `relay=1` diagnostics.
+- Self-hosted coturn runner and optional TURN URL/credentials in the host/join flow.
 - Landscape mobile pass: fullscreen, dual analog sticks, fire/deploy/powerup
   buttons that stay disabled until the reward is earned,
   buttons, third-person `VIEW`, safe-area layout, and rotate-to-landscape hint.

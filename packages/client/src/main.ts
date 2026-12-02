@@ -112,6 +112,12 @@ const mpAbility: AbilityId =
   mpAbilityParam === 'scanner' || mpAbilityParam === 'shield' || mpAbilityParam === 'caltrops'
     ? mpAbilityParam
     : 'mines';
+const turnUrls = (params.get('turn') ?? '').split(',').map((u) => u.trim()).filter(Boolean);
+const turnUser = params.get('turnUser') ?? '';
+const turnPass = params.get('turnPass') ?? '';
+const mpTurn = turnUrls.length && turnUser && turnPass
+  ? { urls: turnUrls, username: turnUser, credential: turnPass }
+  : undefined;
 const mpSeed = params.get('seed')
   ? Math.abs(Math.floor(Number(params.get('seed')) || 0)) >>> 0
   : roomSeed(webrtcCode || mpRoom);
@@ -258,6 +264,10 @@ async function updateLobbyQr(): Promise<void> {
     url.searchParams.set('players', String(mpPlayers));
     url.searchParams.set('map', mpMap);
     url.searchParams.set('ability', mpAbility);
+    for (const key of ['turn', 'turnUser', 'turnPass', 'relay']) {
+      const value = params.get(key);
+      if (value) url.searchParams.set(key, value);
+    }
     mpQrUrl = url.toString();
     if (mpQrLinkInput) mpQrLinkInput.value = mpQrUrl;
     const { renderJoinQr } = await import('./qr');
@@ -1697,6 +1707,7 @@ if (!mpEnabled) {
         ability: mpAbility,
         seed: mpSeed,
         relayOnly: params.get('relay') === '1',
+        turn: mpTurn,
       };
       wireMp(webrtcMode === 'host' ? new HostSession(options) : new PeerClient(options));
     }).catch(() => {

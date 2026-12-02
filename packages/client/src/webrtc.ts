@@ -24,6 +24,8 @@ export interface WebRtcOptions {
   seed: number;
   /** Force TURN relay; useful for VPN/NAT diagnostics. */
   relayOnly?: boolean;
+  /** Self-hosted TURN; when present, the public dev relay is not fetched. */
+  turn?: { urls: string[]; username: string; credential: string };
 }
 
 const STUN: RTCIceServer = { urls: 'stun:stun.l.google.com:19302' };
@@ -34,7 +36,14 @@ let turnCache: { servers: RTCIceServer[]; until: number } | null = null;
  * restrictive/VPN networks. The relay sees DTLS metadata, not game payloads.
  * This public TURN service is a development fallback, not an SLA.
  */
-async function iceServers(): Promise<RTCIceServer[]> {
+async function iceServers(custom?: WebRtcOptions['turn']): Promise<RTCIceServer[]> {
+  if (custom && custom.urls.length && custom.username && custom.credential) {
+    return [STUN, {
+      urls: custom.urls,
+      username: custom.username,
+      credential: custom.credential,
+    }];
+  }
   const now = Date.now();
   if (turnCache && now < turnCache.until) return [STUN, ...turnCache.servers];
   try {
@@ -63,10 +72,10 @@ async function iceServers(): Promise<RTCIceServer[]> {
   }
 }
 
-async function peerConfig(relayOnly: boolean): Promise<RTCConfiguration> {
+async function peerConfig(options: WebRtcOptions): Promise<RTCConfiguration> {
   return {
-    iceServers: await iceServers(),
-    ...(relayOnly ? { iceTransportPolicy: 'relay' } : {}),
+    iceServers: await iceServers(options.turn),
+    ...(options.relayOnly ? { iceTransportPolicy: 'relay' } : {}),
   };
 }
 
@@ -167,7 +176,7 @@ export class HostSession extends MpSession {
   }
 
   private async createPeer(): Promise<void> {
-    const config = await peerConfig(this.options.relayOnly === true);
+    const config = await peerConfig(this.options);
     const peer = new Peer(hostId(this.options.code), { config });
     this.peer = peer;
     peer.on('open', () => { this.hostRetries = 0; });
@@ -402,7 +411,7 @@ export class PeerClient extends MpSession {
   private async connect(): Promise<void> {
     this.resetSession();
     if (this.connectTimer !== null) clearTimeout(this.connectTimer);
-    const config = await peerConfig(this.options.relayOnly === true);
+    const config = await peerConfig(this.options);
     this.connectTimer = setTimeout(() => {
       if (this.connected) return;
       this.onError?.('CONNECTION TIMED OUT — VPN/NAT MAY BLOCK WEBRTC');

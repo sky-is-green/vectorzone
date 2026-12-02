@@ -108,7 +108,7 @@ export function createStartMenu(
   onlineRow.className = 'mp-row';
   onlineRow.style.gridTemplateColumns = '1fr 1fr 0.7fr';
 
-  const field = (labelText: string, value: string, placeholder: string) => {
+  const field = (labelText: string, value: string, placeholder: string, target = onlineRow) => {
     const label = document.createElement('label');
     const span = document.createElement('span');
     span.textContent = labelText;
@@ -118,7 +118,7 @@ export function createStartMenu(
     input.placeholder = placeholder;
     input.spellcheck = false;
     label.append(span, input);
-    onlineRow.append(label);
+    target.append(label);
     return input;
   };
 
@@ -146,6 +146,32 @@ export function createStartMenu(
   playersLabel.append(playersSpan, playersSelect);
   onlineRow.append(playersLabel);
 
+  let savedTurn = '';
+  let savedTurnUser = '';
+  let savedTurnPass = '';
+  try {
+    savedTurn = localStorage.getItem('vectorzone-turn') || '';
+    savedTurnUser = localStorage.getItem('vectorzone-turn-user') || '';
+    savedTurnPass = localStorage.getItem('vectorzone-turn-pass') || '';
+  } catch {
+    /* private mode */
+  }
+
+  const turnBox = document.createElement('details');
+  turnBox.className = 'mp-turn';
+  const turnSummary = document.createElement('summary');
+  turnSummary.textContent = 'TURN / RELAY (OPTIONAL)';
+  const turnRow = document.createElement('div');
+  turnRow.className = 'mp-row';
+  turnRow.style.gridTemplateColumns = '1.4fr 0.8fr 0.8fr';
+  const turnUrlInput = field('TURN URL', savedTurn, 'turns:turn.example.com:5349?transport=tcp', turnRow);
+  const turnUserInput = field('USER', savedTurnUser, 'vz', turnRow);
+  const turnPassInput = field('PASS', savedTurnPass, 'secret', turnRow);
+  const turnNote = document.createElement('p');
+  turnNote.className = 'mp-note';
+  turnNote.textContent = 'Self-hosted TURN is shared in the join link/QR. Leave blank to use the public dev relay.';
+  turnBox.append(turnSummary, turnRow, turnNote);
+
   const onlineActions = document.createElement('div');
   onlineActions.className = 'mp-actions';
   const onlineHost = document.createElement('button');
@@ -172,6 +198,21 @@ export function createStartMenu(
     url.searchParams.set('players', playersSelect.value);
     url.searchParams.set('map', 'battleground');
     url.searchParams.set('ability', 'mines');
+    const turn = turnUrlInput.value.trim();
+    const turnUser = turnUserInput.value.trim();
+    const turnPass = turnPassInput.value;
+    if (turn && turnUser && turnPass) {
+      url.searchParams.set('turn', turn);
+      url.searchParams.set('turnUser', turnUser);
+      url.searchParams.set('turnPass', turnPass);
+      try {
+        localStorage.setItem('vectorzone-turn', turn);
+        localStorage.setItem('vectorzone-turn-user', turnUser);
+        localStorage.setItem('vectorzone-turn-pass', turnPass);
+      } catch {
+        /* private mode */
+      }
+    }
     return url.toString();
   };
   onlineHost.onclick = () => {
@@ -192,7 +233,7 @@ export function createStartMenu(
   const onlineNote = document.createElement('p');
   onlineNote.className = 'mp-note';
   onlineNote.textContent = 'Host keeps the tab open. WebRTC connects peers directly; some strict NATs still need a relay.';
-  online.append(onlineHead, onlineRow, onlineActions, onlineNote);
+  online.append(onlineHead, onlineRow, onlineActions, onlineNote, turnBox);
   panel.append(online);
 
   const hint = document.createElement('p');
