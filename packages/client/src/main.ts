@@ -1727,7 +1727,10 @@ function frame(now: number): void {
     const pu = mp ? mpLocalPlayer?.powerups : world.powerups;
     if (pu) {
       const ready = [pu.missile, pu.supertank, pu.bomber, pu.artillery];
-      touchPowerButtons.forEach((button, i) => button.classList.toggle('ready', ready[i]));
+      touchPowerButtons.forEach((button, i) => {
+        button.disabled = !ready[i];
+        button.classList.toggle('ready', ready[i]);
+      });
     }
     const runtime = world.abilities.get(localTankId);
     if (touchDeployButton) {

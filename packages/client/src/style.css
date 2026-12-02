@@ -846,3 +846,14 @@ canvas {
 body.touch #stats {
   display: none;
 }
+
+#touch-controls .touch-power:disabled {
+  opacity: 0.32;
+  border-color: rgba(57, 255, 107, 0.25);
+  color: rgba(57, 255, 107, 0.45);
+  box-shadow: none;
+}
+
+#touch-controls .touch-power.ready:disabled {
+  opacity: 1;
+}
