@@ -1,0 +1,339 @@
+/**
+ * Browser-hosted WebRTC rooms. The host tab owns the Room and simulation;
+ * guests connect through PeerJS signaling and then exchange protocol messages
+ * over a data channel.
+ */
+import Peer, { type DataConnection } from 'peerjs';
+import {
+  PROTOCOL_VERSION,
+  Room,
+  type ClientMessage,
+  type LobbyState,
+  type MapId,
+  type ServerMessage,
+  type AbilityId,
+} from '@vectorzone/sim';
+import { MpSession } from './mp';
+
+export interface WebRtcOptions {
+  code: string;
+  name: string;
+  players: number;
+  map: MapId;
+  ability: AbilityId;
+  seed: number;
+}
+
+const ICE: RTCConfiguration = {
+  iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+};
+
+function hostId(code: string): string {
+  return `vz${code.toUpperCase()}`;
+}
+
+function decodeData(data: unknown): string | null {
+  if (typeof data === 'string') return data;
+  if (data instanceof ArrayBuffer) return new TextDecoder().decode(data);
+  if (ArrayBuffer.isView(data)) {
+    return new TextDecoder().decode(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+  }
+  return null;
+}
+
+function peerError(err: unknown): string {
+  const e = err as { type?: string; message?: string };
+  if (e?.type === 'peer-unavailable') return 'HOST NOT FOUND';
+  if (e?.type === 'unavailable-id') return 'JOIN CODE IN USE';
+  if (e?.type === 'network') return 'SIGNALING SERVER UNREACHABLE';
+  return e?.message ?? e?.type ?? 'WEBRTC ERROR';
+}
+
+interface Guest {
+  conn: DataConnection;
+  playerId: number | null;
+  lastSeen: number;
+}
+
+export class HostSession extends MpSession {
+  readonly options: WebRtcOptions;
+  private readonly room: Room;
+  private readonly peer: Peer;
+  private readonly guests = new Map<string, Guest>();
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private countdownEndsAt: number | null = null;
+  private acc = 0;
+  private last = performance.now();
+
+  constructor(options: WebRtcOptions) {
+    super();
+    this.options = options;
+    this.room = new Room({
+      seed: options.seed,
+      map: options.map,
+      ability: options.ability,
+      playerCount: options.players,
+    });
+    this.room.join(options.name);
+    this.playerId = 0;
+    this.connected = true;
+    this.lobby = this.lobbyState();
+
+    queueMicrotask(() => {
+      this.onWelcome?.(0);
+      if (this.lobby) this.onLobby?.(this.lobby);
+    });
+
+    this.peer = new Peer(hostId(options.code), { config: ICE });
+    this.peer.on('connection', (conn) => this.accept(conn));
+    this.peer.on('error', (err) => this.onError?.(peerError(err)));
+    this.peer.on('disconnected', () => {
+      // Signaling can drop while data channels stay alive; reconnect quietly.
+      try { this.peer.reconnect(); } catch { /* ignore */ }
+    });
+
+    this.timer = setInterval(() => this.tick(), 1000 / 60);
+  }
+
+  private lobbyState(): LobbyState {
+    return {
+      players: this.room.listPlayers(),
+      capacity: this.room.config.playerCount,
+      countdownEndsAt: this.countdownEndsAt,
+    };
+  }
+
+  private emitLobby(): void {
+    this.lobby = this.lobbyState();
+    this.onLobby?.(this.lobby);
+    this.broadcast({ type: 'lobby', lobby: this.lobby });
+  }
+
+  private accept(conn: DataConnection): void {
+    const guest: Guest = { conn, playerId: null, lastSeen: performance.now() };
+    this.guests.set(conn.peer, guest);
+    conn.on('data', (data) => this.onData(guest, data));
+    conn.on('close', () => this.onGuestLeft(guest));
+    conn.on('error', () => this.onGuestLeft(guest));
+  }
+
+  private onData(guest: Guest, data: unknown): void {
+    const text = decodeData(data);
+    if (!text) return;
+    guest.lastSeen = performance.now();
+    let msg: ClientMessage;
+    try {
+      msg = JSON.parse(text) as ClientMessage;
+    } catch {
+      return;
+    }
+    if (msg.type === 'ping') return;
+    if (guest.playerId === null) {
+      if (msg.type !== 'join') {
+        this.send(guest.conn, { type: 'error', message: 'JOIN FIRST' });
+        return;
+      }
+      if (msg.version !== PROTOCOL_VERSION) {
+        this.send(guest.conn, { type: 'error', message: `PROTOCOL ${PROTOCOL_VERSION} REQUIRED` });
+        guest.conn.close();
+        return;
+      }
+      const info = this.room.join(String(msg.name ?? 'PLAYER'));
+      if (!info) {
+        this.send(guest.conn, { type: 'error', message: 'ROOM FULL' });
+        guest.conn.close();
+        return;
+      }
+      guest.playerId = info.id;
+      this.send(guest.conn, {
+        type: 'welcome',
+        protocol: PROTOCOL_VERSION,
+        playerId: info.id,
+        config: this.room.config,
+        players: this.room.listPlayers(),
+      });
+      this.broadcast({ type: 'playerJoined', player: info }, guest.conn);
+      this.maybeCountdown();
+      this.emitLobby();
+      if (this.started) {
+        this.send(guest.conn, { type: 'started', tick: this.room.world.tick });
+        this.send(guest.conn, { type: 'snapshot', snapshot: this.room.snapshot(true) });
+      }
+      return;
+    }
+    if (msg.type === 'input' && typeof msg.seq === 'number' && msg.command) {
+      this.room.setCommand(guest.playerId, msg.seq, msg.command);
+    } else if (msg.type === 'leave') {
+      guest.conn.close();
+    }
+  }
+
+  private onGuestLeft(guest: Guest): void {
+    if (!this.guests.delete(guest.conn.peer)) return;
+    if (guest.playerId !== null) {
+      this.room.leave(guest.playerId);
+      this.broadcast({ type: 'playerLeft', playerId: guest.playerId });
+      if (!this.started) {
+        this.countdownEndsAt = null;
+        this.emitLobby();
+      }
+    }
+  }
+
+  private maybeCountdown(): void {
+    if (this.started || this.countdownEndsAt !== null || !this.room.isFull) return;
+    this.countdownEndsAt = Date.now() + 3000;
+  }
+
+  private send(conn: DataConnection, msg: ServerMessage): void {
+    if (conn.open) conn.send(JSON.stringify(msg));
+  }
+
+  private broadcast(msg: ServerMessage, except?: DataConnection): void {
+    const payload = JSON.stringify(msg);
+    for (const guest of this.guests.values()) {
+      if (guest.conn === except) continue;
+      if (guest.conn.open) guest.conn.send(payload);
+    }
+  }
+
+  private sweepGuests(): void {
+    const now = performance.now();
+    for (const guest of [...this.guests.values()]) {
+      if (now - guest.lastSeen > 15000) {
+        guest.conn.close();
+        this.onGuestLeft(guest);
+      }
+    }
+  }
+
+  private tick(): void {
+    const now = performance.now();
+    const dt = Math.min(0.25, (now - this.last) / 1000);
+    this.last = now;
+    this.sweepGuests();
+    if (!this.started) {
+      if (this.countdownEndsAt !== null && Date.now() >= this.countdownEndsAt) {
+        this.started = true;
+        this.countdownEndsAt = null;
+        this.acc = 0;
+        this.lobby = this.lobbyState();
+        this.broadcast({ type: 'started', tick: this.room.world.tick });
+        this.onStarted?.();
+      }
+      return;
+    }
+    this.acc += dt;
+    let steps = 0;
+    while (this.acc >= 1 / 60 && steps < 5) {
+      const snap = this.room.step();
+      this.broadcast({ type: 'snapshot', snapshot: snap });
+      this.receiveSnapshot(snap);
+      this.acc -= 1 / 60;
+      steps++;
+    }
+  }
+
+  protected sendRaw(data: string): void {
+    let msg: ClientMessage;
+    try {
+      msg = JSON.parse(data) as ClientMessage;
+    } catch {
+      return;
+    }
+    if (msg.type === 'input' && typeof msg.seq === 'number' && msg.command) {
+      this.room.setCommand(this.playerId, msg.seq, msg.command);
+    }
+  }
+
+  protected closeRaw(): void {
+    if (this.timer !== null) clearInterval(this.timer);
+    this.timer = null;
+    this.connected = false;
+    this.peer.destroy();
+  }
+}
+
+export class PeerClient extends MpSession {
+  readonly options: WebRtcOptions;
+  private peer: Peer | null = null;
+  private conn: DataConnection | null = null;
+  private lastSnapshotAt = 0;
+  private watchdog: ReturnType<typeof setInterval> | null = null;
+  private heartbeat: ReturnType<typeof setInterval> | null = null;
+  private dead = false;
+
+  constructor(options: WebRtcOptions) {
+    super();
+    this.options = options;
+    this.connect();
+    this.heartbeat = setInterval(() => {
+      if (this.connected) this.sendRaw(JSON.stringify({ type: 'ping' }));
+    }, 2000);
+    this.watchdog = setInterval(() => {
+      if (this.dead || !this.started || !this.connected) return;
+      if (performance.now() - this.lastSnapshotAt > 3000) {
+        this.dead = true;
+        this.connected = false;
+        if (this.watchdog !== null) clearInterval(this.watchdog);
+        this.watchdog = null;
+        this.onError?.('HOST DISCONNECTED');
+      }
+    }, 1000);
+  }
+
+  protected handleMessage(msg: ServerMessage): void {
+    if (msg.type === 'snapshot') this.lastSnapshotAt = performance.now();
+    super.handleMessage(msg);
+  }
+
+  private connect(): void {
+    this.resetSession();
+    const peer = new Peer({ config: ICE });
+    this.peer = peer;
+    peer.on('open', () => {
+      const conn = peer.connect(hostId(this.options.code), { reliable: true });
+      this.conn = conn;
+      conn.on('open', () => {
+        const join: ClientMessage = {
+          type: 'join',
+          version: PROTOCOL_VERSION,
+          name: this.options.name,
+        };
+        conn.send(JSON.stringify(join));
+      });
+      conn.on('data', (data) => {
+        const text = decodeData(data);
+        if (!text) return;
+        let msg: ServerMessage;
+        try {
+          msg = JSON.parse(text) as ServerMessage;
+        } catch {
+          return;
+        }
+        this.handleMessage(msg);
+      });
+      conn.on('close', () => {
+        this.connected = false;
+        this.onClose?.(false);
+        this.onError?.('HOST DISCONNECTED');
+      });
+      conn.on('error', (err) => this.onError?.(peerError(err)));
+    });
+    peer.on('error', (err) => this.onError?.(peerError(err)));
+  }
+
+  protected sendRaw(data: string): void {
+    if (this.conn?.open) this.conn.send(data);
+  }
+
+  protected closeRaw(): void {
+    if (this.watchdog !== null) clearInterval(this.watchdog);
+    if (this.heartbeat !== null) clearInterval(this.heartbeat);
+    this.watchdog = null;
+    this.heartbeat = null;
+    this.conn?.close();
+    this.peer?.destroy();
+    this.connected = false;
+  }
+}

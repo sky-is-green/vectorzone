@@ -11,7 +11,7 @@ import type { PowerupId } from '../powerups';
 import type { BlockType } from '../grid';
 import type { StructureKind } from '../structure';
 
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 /** Stable room seed: everyone who joins the same code gets the same world. */
 export function roomSeed(code: string): number {
@@ -254,6 +254,7 @@ export interface Snapshot {
 export type ClientMessage =
   | { type: 'join'; version: number; name: string }
   | { type: 'input'; seq: number; command: TankCommand }
+  | { type: 'ping' }
   | { type: 'leave' };
 
 export type ServerMessage =

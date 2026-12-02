@@ -49,7 +49,25 @@ The original H.264 files are also in [`docs/media/`](docs/media/).
 
 ## Multiplayer (host-started FFA)
 
-The host runs the authoritative server on their own machine:
+### Online FFA (WebRTC)
+
+The host starts the room from the game itself — no server setup, no port
+forwarding:
+
+1. Open the game and click **HOST ONLINE** in the start menu.
+2. The lobby shows a short **JOIN CODE**.
+3. A friend opens the game, enters that code under **JOIN ONLINE**, and joins.
+
+The host tab runs the authoritative simulation. PeerJS provides the public
+signaling handshake; once connected, commands and snapshots travel directly
+over a WebRTC data channel. The host must keep the tab open.
+
+This works across different home networks. Some strict/symmetric NATs still
+need a TURN relay, which is not bundled; the LAN/self-host mode is the fallback.
+
+### LAN / self-host FFA
+
+The host can instead run the authoritative Node server on their own machine:
 
 ```bash
 npm run serve   # builds the client, then serves game + WebSocket on :8788
@@ -103,8 +121,7 @@ is also shown as selectable text.
 The QR is a standard code, so any phone camera or QR reader works. Both devices
 must be on the same network and able to reach port 8788. For internet joins,
 forward the port and set `PUBLIC_URL` to the host's public origin; otherwise
-use LAN only. Browser-host WebRTC is still the next step for no-port-forward
-play.
+use the WebRTC online mode above.
 
 This is an early scaffold: FFA only, with a pre-match lobby and countdown.
 Remote tanks, shells, missiles, and the bomber are interpolated between
@@ -228,7 +245,7 @@ and the tests execute it headlessly.
 | Check | Current |
 |---|---|
 | Tests | **308** |
-| Client size | **183.5 KB gzipped + 22.8 KB QR chunk** (budget 300 KB) |
+| Client size | **184.6 KB gzipped + 27.6 KB WebRTC + 22.8 KB QR chunks** (237.2 KB total, budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

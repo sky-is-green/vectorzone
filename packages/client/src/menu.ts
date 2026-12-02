@@ -99,11 +99,71 @@ export function createStartMenu(
   }
   panel.append(grid);
 
+  const online = document.createElement('div');
+  online.className = 'mp-block';
+  const onlineHead = document.createElement('div');
+  onlineHead.className = 'mp-head';
+  onlineHead.textContent = 'ONLINE FFA · WEBRTC · 2 PLAYERS';
+  const onlineCodeRow = document.createElement('div');
+  onlineCodeRow.className = 'mp-link-row';
+  const onlineCodeLabel = document.createElement('label');
+  const onlineCodeSpan = document.createElement('span');
+  onlineCodeSpan.textContent = 'JOIN CODE';
+  const onlineCodeInput = document.createElement('input');
+  onlineCodeInput.type = 'text';
+  onlineCodeInput.placeholder = 'ABCDE';
+  onlineCodeInput.spellcheck = false;
+  onlineCodeInput.maxLength = 8;
+  onlineCodeLabel.append(onlineCodeSpan, onlineCodeInput);
+  onlineCodeRow.append(onlineCodeLabel);
+  const onlineActions = document.createElement('div');
+  onlineActions.className = 'mp-actions';
+  const onlineHost = document.createElement('button');
+  onlineHost.type = 'button';
+  onlineHost.className = 'mp-join';
+  onlineHost.textContent = 'HOST ONLINE';
+  const onlineJoin = document.createElement('button');
+  onlineJoin.type = 'button';
+  onlineJoin.className = 'mp-join';
+  onlineJoin.textContent = 'JOIN ONLINE';
+  const onlineName = () => nameInput.value.trim().slice(0, 24) || 'PILOT';
+  const onlineUrl = (mode: 'host' | 'join', code: string): string => {
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.searchParams.set('webrtc', mode);
+    url.searchParams.set('code', code);
+    url.searchParams.set('name', onlineName());
+    url.searchParams.set('players', '2');
+    url.searchParams.set('map', 'battleground');
+    url.searchParams.set('ability', 'mines');
+    return url.toString();
+  };
+  onlineHost.onclick = () => {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    for (let i = 0; i < 5; i++) code += alphabet[Math.floor(Math.random() * alphabet.length)];
+    window.location.assign(onlineUrl('host', code));
+  };
+  onlineJoin.onclick = () => {
+    const code = onlineCodeInput.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+    if (code.length < 4) {
+      onlineCodeInput.focus();
+      return;
+    }
+    window.location.assign(onlineUrl('join', code));
+  };
+  onlineActions.append(onlineHost, onlineJoin);
+  const onlineNote = document.createElement('p');
+  onlineNote.className = 'mp-note';
+  onlineNote.textContent = 'Host keeps the tab open. WebRTC connects peers directly; some strict NATs still need a relay.';
+  online.append(onlineHead, onlineCodeRow, onlineActions, onlineNote);
+  panel.append(online);
+
   const mp = document.createElement('div');
   mp.className = 'mp-block';
   const mpHead = document.createElement('div');
   mpHead.className = 'mp-head';
-  mpHead.textContent = 'MULTIPLAYER FFA · BATTLEGROUND · 2 PLAYERS';
+  mpHead.textContent = 'LAN / SELF-HOST FFA · 2 PLAYERS';
   const mpRow = document.createElement('div');
   mpRow.className = 'mp-row';
 

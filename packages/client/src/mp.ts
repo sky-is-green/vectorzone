@@ -297,12 +297,11 @@ export function applySnapshot(
   return new Map(snap.tanks.map((t) => [t.id, t.status]));
 }
 
-export class MpClient {
-  readonly options: MpOptions;
-  readonly url: string;
+export abstract class MpSession {
   connected = false;
   playerId = 0;
-  private ws: WebSocket | null = null;
+  started = false;
+  lobby: LobbyState | null = null;
   private latest: Snapshot | null = null;
   private previous: Snapshot | null = null;
   private latestAt = 0;
@@ -311,35 +310,17 @@ export class MpClient {
   private seq = 0;
   private lastSentAt = 0;
   private pendingCommand: TankCommand | null = null;
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  private fatal = false;
-  started = false;
-  lobby: LobbyState | null = null;
   onWelcome: ((playerId: number) => void) | null = null;
   onLobby: ((lobby: LobbyState) => void) | null = null;
   onStarted: (() => void) | null = null;
   onClose: ((willRetry: boolean) => void) | null = null;
   onError: ((message: string) => void) | null = null;
 
-  constructor(options: MpOptions) {
-    this.options = options;
-    const url = new URL(options.server);
-    url.searchParams.set('room', options.room);
-    url.searchParams.set('players', String(options.players));
-    url.searchParams.set('map', options.map);
-    url.searchParams.set('ability', options.ability);
-    url.searchParams.set('seed', String(options.seed));
-    this.url = url.toString();
-    this.connect();
-  }
+  protected abstract sendRaw(data: string): void;
+  protected abstract closeRaw(): void;
 
-  private connect(): void {
-    if (this.reconnectTimer !== null) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
-    const ws = new WebSocket(this.url);
-    this.ws = ws;
+  protected resetSession(): void {
+    this.connected = false;
     this.started = false;
     this.lobby = null;
     this.latest = null;
@@ -347,68 +328,45 @@ export class MpClient {
     this.events = [];
     this.pendingCommand = null;
     this.lastSentAt = 0;
-    ws.addEventListener('open', () => {
-      if (this.ws !== ws) return;
-      const join: ClientMessage = { type: 'join', version: PROTOCOL_VERSION, name: this.options.name };
-      ws.send(JSON.stringify(join));
-    });
-    ws.addEventListener('message', (ev) => {
-      if (this.ws !== ws) return;
-      let msg: ServerMessage;
-      try {
-        msg = JSON.parse(String(ev.data)) as ServerMessage;
-      } catch {
+  }
+
+  protected receiveSnapshot(snapshot: Snapshot): void {
+    const now = performance.now();
+    if (this.latest) {
+      const tickDelta = snapshot.tick - this.latest.tick;
+      if (tickDelta > 0) {
+        // Server ticks are the stable clock; receive-time jitter should not
+        // change remote playback speed.
+        this.intervalMs = Math.max(8, Math.min(200, (tickDelta * 1000) / 60));
+      }
+      this.previous = this.latest;
+    }
+    this.latest = snapshot;
+    this.latestAt = now;
+    this.events.push(...snapshot.events);
+  }
+
+  protected handleMessage(msg: ServerMessage): void {
+    if (msg.type === 'welcome') {
+      if (msg.protocol !== PROTOCOL_VERSION) {
+        this.onError?.('PROTOCOL MISMATCH');
+        this.closeRaw();
         return;
       }
-      if (msg.type === 'welcome') {
-        if (msg.protocol !== PROTOCOL_VERSION) {
-          this.fatal = true;
-          this.onError?.('PROTOCOL MISMATCH');
-          ws.close();
-          return;
-        }
-        this.connected = true;
-        this.playerId = msg.playerId;
-        this.onWelcome?.(msg.playerId);
-      } else if (msg.type === 'lobby') {
-        this.lobby = msg.lobby;
-        this.onLobby?.(msg.lobby);
-      } else if (msg.type === 'started') {
-        this.started = true;
-        this.onStarted?.();
-      } else if (msg.type === 'snapshot') {
-        const now = performance.now();
-        if (this.latest) {
-          const tickDelta = msg.snapshot.tick - this.latest.tick;
-          if (tickDelta > 0) {
-            // Server ticks are the stable clock; receive-time jitter should not
-            // change remote playback speed.
-            this.intervalMs = Math.max(8, Math.min(200, (tickDelta * 1000) / 60));
-          }
-          this.previous = this.latest;
-        }
-        this.latest = msg.snapshot;
-        this.latestAt = now;
-        this.events.push(...msg.snapshot.events);
-      } else if (msg.type === 'error') {
-        this.onError?.(msg.message);
-      }
-    });
-    ws.addEventListener('close', () => {
-      if (this.ws !== ws) return;
-      this.connected = false;
-      this.onClose?.(!this.fatal);
-      if (!this.fatal) {
-        this.reconnectTimer = setTimeout(() => {
-          this.reconnectTimer = null;
-          this.connect();
-        }, 1800);
-      }
-    });
-    ws.addEventListener('error', () => {
-      if (this.ws !== ws) return;
-      this.onError?.('CONNECTION FAILED');
-    });
+      this.connected = true;
+      this.playerId = msg.playerId;
+      this.onWelcome?.(msg.playerId);
+    } else if (msg.type === 'lobby') {
+      this.lobby = msg.lobby;
+      this.onLobby?.(msg.lobby);
+    } else if (msg.type === 'started') {
+      this.started = true;
+      this.onStarted?.();
+    } else if (msg.type === 'snapshot') {
+      this.receiveSnapshot(msg.snapshot);
+    } else if (msg.type === 'error') {
+      this.onError?.(msg.message);
+    }
   }
 
   /** Consume the newest snapshot and all events collected since the last pull. */
@@ -426,7 +384,7 @@ export class MpClient {
   }
 
   sendCommand(command: TankCommand): void {
-    if (!this.connected || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    if (!this.connected) return;
     const pending = this.pendingCommand;
     const merged: TankCommand = {
       ...command,
@@ -445,6 +403,76 @@ export class MpClient {
     this.lastSentAt = now;
     this.pendingCommand = null;
     this.seq++;
-    this.ws.send(JSON.stringify({ type: 'input', seq: this.seq, command: merged }));
+    this.sendRaw(JSON.stringify({ type: 'input', seq: this.seq, command: merged }));
+  }
+}
+
+export class MpClient extends MpSession {
+  readonly options: MpOptions;
+  readonly url: string;
+  private ws: WebSocket | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private fatal = false;
+
+  constructor(options: MpOptions) {
+    super();
+    this.options = options;
+    const url = new URL(options.server);
+    url.searchParams.set('room', options.room);
+    url.searchParams.set('players', String(options.players));
+    url.searchParams.set('map', options.map);
+    url.searchParams.set('ability', options.ability);
+    url.searchParams.set('seed', String(options.seed));
+    this.url = url.toString();
+    this.connect();
+  }
+
+  private connect(): void {
+    if (this.reconnectTimer !== null) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    this.resetSession();
+    const ws = new WebSocket(this.url);
+    this.ws = ws;
+    ws.addEventListener('open', () => {
+      if (this.ws !== ws) return;
+      const join: ClientMessage = { type: 'join', version: PROTOCOL_VERSION, name: this.options.name };
+      ws.send(JSON.stringify(join));
+    });
+    ws.addEventListener('message', (ev) => {
+      if (this.ws !== ws) return;
+      let msg: ServerMessage;
+      try {
+        msg = JSON.parse(String(ev.data)) as ServerMessage;
+      } catch {
+        return;
+      }
+      this.handleMessage(msg);
+    });
+    ws.addEventListener('close', () => {
+      if (this.ws !== ws) return;
+      this.connected = false;
+      this.onClose?.(!this.fatal);
+      if (!this.fatal) {
+        this.reconnectTimer = setTimeout(() => {
+          this.reconnectTimer = null;
+          this.connect();
+        }, 1800);
+      }
+    });
+    ws.addEventListener('error', () => {
+      if (this.ws !== ws) return;
+      this.onError?.('CONNECTION FAILED');
+    });
+  }
+
+  protected sendRaw(data: string): void {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(data);
+  }
+
+  protected closeRaw(): void {
+    this.fatal = true;
+    this.ws?.close();
   }
 }

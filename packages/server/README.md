@@ -45,7 +45,7 @@ values. The first client creates the room; later clients join its free slots.
 
 ## Protocol
 
-- WebSocket, JSON, protocol version **4**.
+- WebSocket, JSON, protocol version **5**.
 - Client → server: `join`, `input` (`seq` + `TankCommand`), `leave`.
 - Server → client: `welcome`, `playerJoined`, `playerLeft`, `lobby`, `started`,
   `snapshot`, `matchEnd`, `error`.
@@ -93,5 +93,6 @@ Environment:
   the local artillery aiming camera, and player-controlled bomber state are
   synced. Powerup ownership appears on the scoreboard; another player's
   artillery aiming overlay is not rendered.
-- Local/LAN first. QR joins work for the self-host server on the same LAN;
-  browser-host WebRTC join codes and public hosting come later.
+- This Node server is the LAN/self-host fallback. Browser-host WebRTC rooms
+  live in the client and work across networks via PeerJS signaling + STUN;
+  no port forwarding is needed for the WebRTC path.

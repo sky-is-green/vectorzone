@@ -7,7 +7,7 @@ All notable changes to VECTORZONE are recorded here.
 ### Added
 
 - Host-authoritative Node `ws` room server running the shared simulation.
-- Protocol v4 snapshots for tanks, shells, missiles, mines, caltrops, fences,
+- Protocol v5 snapshots for tanks, shells, missiles, mines, caltrops, fences,
   drones, telegraphs, lava pools, storm state, volcano state, and the bomber.
 - Browser multiplayer client with per-player camera/HUD, command upload, and
   snapshot-driven visual world.
@@ -35,6 +35,9 @@ All notable changes to VECTORZONE are recorded here.
 - `GET /host` room creation and a `HOST FFA` menu action.
 - Shareable join links shown in the lobby, plus paste-a-link joining; remote
   pages default to the host they were served from instead of localhost.
+- Browser-hosted WebRTC FFA: host starts a room from the menu, guests join with
+  a short code, PeerJS handles signaling, and the host tab runs the shared sim.
+- Lazy-loaded WebRTC transport (~27.6 KB gz) and online host/join menu controls.
 - LAN sync fixes: missile pitch in attack mode, shells visible at the muzzle on
   their spawn tick, local projectile/fire effects anchored to the predicted
   muzzle, storm/volcano state in snapshots, 60 Hz command throttle, and static

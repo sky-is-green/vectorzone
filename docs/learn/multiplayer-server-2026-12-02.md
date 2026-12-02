@@ -8,7 +8,7 @@
 
 - Runs the shared `@vectorzone/sim` `Room` at 60 Hz.
 - 60 Hz snapshots for the first playable (interpolation comes later).
-- WebSocket join/input/leave handshake, protocol version **4**.
+- WebSocket join/input/leave handshake, protocol version **5**.
 - Room codes, 2–8 human slots, shared seed/map/ability.
 - Command sanitising and stale-sequence rejection stay in `Room`.
 - Snapshot aggregation keeps every sim event between broadcasts.

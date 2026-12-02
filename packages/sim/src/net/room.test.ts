@@ -28,7 +28,7 @@ describe('FFA room scaffold', () => {
 
   it('fills stable human slots and reports the lobby', () => {
     const r = room();
-    expect(PROTOCOL_VERSION).toBe(4);
+    expect(PROTOCOL_VERSION).toBe(5);
     expect(r.playerCount).toBe(0);
     const a = r.join('ALPHA');
     const b = r.join('BRAVO');
