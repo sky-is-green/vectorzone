@@ -120,12 +120,12 @@ const BEACON: string[][] = [
   ['...', '.G.', '...'],
 ];
 
-// Maze modules: 24 m long, 0.9 m thick, 3.6 m high. They are indestructible.
+// Maze modules: 18 m long, 0.9 m thick, 3.6 m high. They are indestructible.
 const MAZE_WALL_X: string[][] = Array.from({ length: 12 }, () => [
-  'H'.repeat(80), 'H'.repeat(80), 'H'.repeat(80),
+  'H'.repeat(60), 'H'.repeat(60), 'H'.repeat(60),
 ]);
 const MAZE_WALL_Z: string[][] = Array.from({ length: 12 }, () =>
-  Array(80).fill('HHH'),
+  Array(60).fill('HHH'),
 );
 
 export function structureGrid(kind: StructureKind): BlockGrid {

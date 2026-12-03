@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { createWorld, stepWorld } from './world';
 import { makeStructure, type Structure } from './structure';
 import { BLOCK_SIZE } from './grid';
-import { FFA_SPAWNS } from './spawn';
+import { MAZE_LAYOUT } from './maze-layout';
 import { createEnemyTank, type TankCommand } from './tank';
 import { createBrain } from './ai';
+import { MAZE_HALF, MAZE_SPAWNS } from './maps';
 
 const N: TankCommand = { throttle: 0, turn: 0, turretYaw: 0, gunPitch: 0, fire: false };
 
@@ -79,10 +80,35 @@ describe('MAZE map', () => {
     expect(w.structures).toHaveLength(maze.length);
   });
 
-  it('keeps all eight FFA edge spawns clear', () => {
+  it('is a braided maze with no dead ends', () => {
+    for (const cell of MAZE_LAYOUT.cells) {
+      const exits = Number(cell.n) + Number(cell.e) + Number(cell.s) + Number(cell.w);
+      expect(exits).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it('has exactly one west and one east entrance', () => {
     const w = createWorld(3, 'maze');
-    for (const p of FFA_SPAWNS) {
+    const west = w.structures.filter((s) => s.kind === 'mazeWallZ' && Math.abs(s.x + MAZE_HALF) < 0.1);
+    const east = w.structures.filter((s) => s.kind === 'mazeWallZ' && Math.abs(s.x - MAZE_HALF) < 0.1);
+    expect(west).toHaveLength(MAZE_LAYOUT.n - 1);
+    expect(east).toHaveLength(MAZE_LAYOUT.n - 1);
+    expect(west.some((s) => Math.abs(s.z) < 0.1)).toBe(false);
+    expect(east.some((s) => Math.abs(s.z) < 0.1)).toBe(false);
+  });
+
+  it('spawns players outside the maze in sealed entry corridors', () => {
+    const w = createWorld(3, 'maze');
+    for (const p of w.spawns) {
+      expect(Math.abs(p.x)).toBeGreaterThan(MAZE_HALF);
       expect(blocked(w, p.x, p.z, 2.5), `spawn ${p.x},${p.z}`).toBe(false);
+      expect(walkable(w, p, { x: 0, z: 0 }), `path from ${p.x},${p.z}`).toBe(true);
+    }
+    for (const side of [-1, 1]) {
+      const back = w.structures.find(
+        (s) => s.kind === 'mazeWallZ' && Math.abs(s.x - side * (MAZE_HALF + 36)) < 0.1 && Math.abs(s.z) < 0.1,
+      );
+      expect(back).toBeDefined();
     }
   });
 
@@ -116,10 +142,10 @@ describe('MAZE map', () => {
     expect(tank.z).toBeLessThan(30);
   });
 
-  it('keeps every FFA spawn connected through the corridors', () => {
+  it('connects the west and east entry corridors through the maze', () => {
     const w = createWorld(3, 'maze');
-    for (const p of FFA_SPAWNS.slice(1)) {
-      expect(walkable(w, FFA_SPAWNS[0], p), `spawn ${p.x},${p.z}`).toBe(true);
+    for (const p of w.spawns.slice(1)) {
+      expect(walkable(w, w.spawns[0], p), `spawn ${p.x},${p.z}`).toBe(true);
     }
   });
 
@@ -173,5 +199,33 @@ describe('AI pathfinding', () => {
     for (let i = 0; i < 1400; i++) stepWorld(w, []);
     expect(tank.x).toBeGreaterThan(25);
     expect(liveCells(wall)).toBe(before);
+  });
+
+  it('chases a minimap ping from a sealed spawn corridor into the maze', () => {
+    const w = createWorld(11, 'maze');
+    const ai = createEnemyTank(1, 'super', MAZE_SPAWNS[0].x, MAZE_SPAWNS[0].z, MAZE_SPAWNS[0].heading);
+    const target = createEnemyTank(2, 'slow', 0, 0, 0);
+    ai.spawnTick = -1000;
+    target.spawnTick = -1000;
+    w.tanks = [ai, target];
+    w.brains.clear();
+    w.brains.set(1, createBrain('super'));
+    w.players.clear();
+    w.awareness.clear();
+    w.awareness.set(1, new Map([[2, {
+      x: 0, z: 0, heading: 0, turretYaw: 0, tick: w.tick, source: 'ping',
+    }]]));
+    w.nextSpawnTick = 1e9;
+    w.nextSuperTick = 1e9;
+    w.nextMissileTick = 1e9;
+    w.nextBomberTick = 1e9;
+    w.nextStormTick = 1e9;
+    w.nextMeteorTick = 1e9;
+    let closest = Infinity;
+    for (let i = 0; i < 4000; i++) {
+      stepWorld(w, []);
+      closest = Math.min(closest, Math.hypot(ai.x, ai.z));
+    }
+    expect(closest).toBeLessThan(45);
   });
 });

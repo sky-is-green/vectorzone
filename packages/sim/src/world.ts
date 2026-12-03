@@ -79,7 +79,7 @@ import {
   type Mine,
 } from './abilities';
 import { fenceAlive, fenceHitT, fencePush, type Fence } from './fence';
-import { MAPS, type MapId, type SkyProfile } from './maps';
+import { MAPS, type MapId, type MapSpawn, type SkyProfile } from './maps';
 import { stepSky } from './sky';
 import { MATCH_TICKS } from './combat';
 
@@ -202,6 +202,8 @@ export interface PlayerState {
 export interface World {
   readonly seed: number;
   readonly mapId: MapId;
+  /** FFA spawn candidates, map-specific when defined. */
+  readonly spawns: MapSpawn[];
   mode: 'ffa' | 'tdm';
   tick: number;
   rng: Rng;
@@ -594,25 +596,35 @@ export function createWorld(
   options: { denseForest?: boolean; ffaEdgeSpawns?: boolean; humanCount?: number } = {},
 ): World {
   const def = MAPS[map];
-  const humanCount = Math.max(1, Math.min(FFA_SPAWNS.length, Math.floor(options.humanCount ?? 1)));
+  const mapSpawns: MapSpawn[] = def.spawns ?? FFA_SPAWNS.map((p) => ({
+    x: p.x,
+    z: p.z,
+    heading: Math.atan2(-p.x, -p.z),
+  }));
+  const humanCount = Math.max(1, Math.min(mapSpawns.length, Math.floor(options.humanCount ?? 1)));
   const multiplayer = humanCount > 1;
   const forestTdm = mode === 'tdm' && map === 'classic';
   const ffaEdgeSpawns = mode === 'ffa' &&
     (map === 'battleground' || map === 'maze' || options.ffaEdgeSpawns === true || multiplayer);
   // Forest TDM keeps only trees from the map; fixed bases and neutral mines
-  // are added separately.
-  const placements = forestTdm ? def.placements.filter((p) => p.kind === 'pine') : def.placements;
+  // are added separately. Maze spawn corridors are FFA-only; TDM bases own the
+  // outside and connect straight to the maze entrances.
+  const rawPlacements = forestTdm ? def.placements.filter((p) => p.kind === 'pine') : def.placements;
+  const placements = mode === 'tdm'
+    ? rawPlacements.filter((p) => !p.ffaSpawnOnly)
+    : rawPlacements;
   const bases = mode === 'tdm' ? TDM_BASES.map((b) => ({ ...b })) : [];
   const start = bases[0];
-  const ffaStart = FFA_SPAWNS[0];
+  const ffaStart = mapSpawns[0];
   const spawnX = start ? start.spawnX : ffaEdgeSpawns ? ffaStart.x : 0;
   const spawnZ = start ? start.spawnZ : ffaEdgeSpawns ? ffaStart.z : 0;
   const heading = start
     ? Math.atan2(start.stages[0].x - start.spawnX, start.stages[0].z - start.spawnZ)
-    : ffaEdgeSpawns ? Math.atan2(-spawnX, -spawnZ) : 0;
+    : ffaEdgeSpawns ? ffaStart.heading : 0;
   const w: World = {
     seed,
     mapId: map,
+    spawns: mapSpawns,
     mode,
     tick: 0,
     rng: createRng(seed),
@@ -629,8 +641,8 @@ export function createWorld(
         return createTank(i, x, z, team === 0 ? Math.PI / 2 : -Math.PI / 2, team, true);
       }
       if (i === 0) return createTank(0, spawnX, spawnZ, heading, 0, true);
-      const spawn = FFA_SPAWNS[i];
-      return createTank(i, spawn.x, spawn.z, Math.atan2(-spawn.x, -spawn.z), 0, true);
+      const spawn = mapSpawns[i];
+      return createTank(i, spawn.x, spawn.z, spawn.heading, 0, true);
     }),
     players: new Map<number, PlayerState>(),
     multiplayer,

@@ -602,14 +602,7 @@ function stepMissiles(w: World): void {
         }
       }
       if (m.mode === 'attack') {
-        // Hold altitude a little longer over ground targets. A shallow dive
-        // from acquisition range clips maze walls and tall cover; a late,
-        // steep terminal dive clears them and still lands on the target.
-        const diveRange = 20 + m.scale * 6;
-        const aimY = m.targetKind === 'tank' && horizontal > diveRange
-          ? Math.max(m.pos[1], 12)
-          : targetPos[1];
-        const want = norm([targetPos[0] - m.pos[0], aimY - m.pos[1], targetPos[2] - m.pos[2]]);
+        const want = norm([targetPos[0] - m.pos[0], targetPos[1] - m.pos[1], targetPos[2] - m.pos[2]]);
         m.dir = turnDir(m.dir, want, m.turnRate / 60);
       }
     }

@@ -518,9 +518,14 @@ function makeChunkView(
 function makeStructureBody(
   grid: typeof tank.hull,
   lineMat: LineMaterial,
+  singleChunk = false,
 ): StructureBody {
   const group = new THREE.Group();
-  const chunks = structureChunks(grid.size).map((bounds) => {
+  const full: CellBounds = {
+    x0: 0, y0: 0, z0: 0,
+    x1: grid.size.x - 1, y1: grid.size.y - 1, z1: grid.size.z - 1,
+  };
+  const chunks = (singleChunk ? [full] : structureChunks(grid.size)).map((bounds) => {
     const c = makeChunkView(grid, bounds, lineMat);
     group.add(c.group);
     return c;
@@ -601,7 +606,8 @@ const structureMat = (kind: string): LineMaterial =>
     : kind === 'scan' || kind === 'beacon' ? scanEdgeMat
       : objectEdgeMat;
 for (const s of world.structures) {
-  const b = makeStructureBody(s.grid, structureMat(s.kind));
+  // Indestructible maze walls never rebuild, so keep each wall in one chunk.
+  const b = makeStructureBody(s.grid, structureMat(s.kind), s.indestructible === true);
   b.group.position.set(s.x, 0, s.z);
   scene.add(b.group);
   structureBodies.set(s.id, b);
@@ -2115,7 +2121,7 @@ function frame(now: number): void {
     let b = structureBodies.get(s.id);
     if (!b) {
       // eruption rock clusters arrive mid-match: create their body on first sight
-      b = makeStructureBody(s.grid, structureMat(s.kind));
+      b = makeStructureBody(s.grid, structureMat(s.kind), s.indestructible === true);
       b.group.position.set(s.x, 0, s.z);
       scene.add(b.group);
       structureBodies.set(s.id, b);

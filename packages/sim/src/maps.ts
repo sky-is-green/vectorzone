@@ -3,6 +3,7 @@
  * and MAZE is a fixed indestructible corridor layout for pathfinding and duels.
  */
 import { SOLID_PLACEMENTS } from './arena';
+import { MAZE_LAYOUT } from './maze-layout';
 import type { StructureKind } from './structure';
 import type { Fence } from './fence';
 
@@ -13,6 +14,14 @@ export interface Placement {
   x: number;
   z: number;
   indestructible?: boolean;
+  /** MAZE spawn corridor walls are omitted in TDM, where bases own the outside. */
+  ffaSpawnOnly?: boolean;
+}
+
+export interface MapSpawn {
+  x: number;
+  z: number;
+  heading: number;
 }
 
 export interface SkyProfile {
@@ -27,6 +36,8 @@ export interface MapDef {
   placements: Placement[];
   fences: Fence[];
   sky: SkyProfile;
+  /** Fixed FFA spawn list; falls back to the shared perimeter spawns. */
+  spawns?: MapSpawn[];
 }
 
 const solids = (): Placement[] =>
@@ -35,34 +46,56 @@ const solids = (): Placement[] =>
 const fence = (id: number, ax: number, az: number, bx: number, bz: number, pa: number, pb: number): Fence =>
   ({ id, ax, az, bx, bz, pylonA: pa, pylonB: pb, height: 2.4 });
 
+const MAZE_PITCH = 18;
+export const MAZE_HALF = (MAZE_LAYOUT.n * MAZE_PITCH) / 2;
+const MAZE_MID = Math.floor(MAZE_LAYOUT.n / 2);
+const CELL = (i: number): number => (i - (MAZE_LAYOUT.n - 1) / 2) * MAZE_PITCH;
+const EDGE = (i: number): number => (i + 0.5 - (MAZE_LAYOUT.n - 1) / 2) * MAZE_PITCH;
+
+/** Braided 7x7 maze with sealed west/east spawn corridors. */
 const mazePlacements = (): Placement[] => {
   const out: Placement[] = [];
-  const wall = (kind: 'mazeWallX' | 'mazeWallZ', x: number, z: number): void => {
-    out.push({ kind, x, z, indestructible: true });
+  const wall = (kind: 'mazeWallX' | 'mazeWallZ', x: number, z: number, ffaSpawnOnly = false): void => {
+    out.push({ kind, x, z, indestructible: true, ffaSpawnOnly });
   };
-  // Four staggered long walls per axis leave a coarse, connected maze. The
-  // outer modules stop short of the eight FFA edge spawns.
-  const vertical: [number, number[]][] = [
-    [-120, [-140, -60, 60, 140]],
-    [-40, [-108, -36, 36, 108]],
-    [40, [-140, -60, 60, 140]],
-    [120, [-96, -36, 36, 96]],
-  ];
-  for (const [x, zs] of vertical) for (const z of zs) wall('mazeWallZ', x, z);
-  const horizontal: [number, number[]][] = [
-    [-120, [-96, 0, 96]],
-    [-40, [-60, 60]],
-    [40, [-60, 60]],
-    [120, [-96, 0, 96]],
-  ];
-  for (const [z, xs] of horizontal) for (const x of xs) wall('mazeWallX', x, z);
-  // Staggered centre block: no straight lane across the arena, but every
-  // corridor stays wide enough for two tanks to pass.
-  wall('mazeWallX', 0, 0);
-  wall('mazeWallZ', -30, 18);
-  wall('mazeWallZ', 30, -18);
+  const n = MAZE_LAYOUT.n;
+
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const cell = MAZE_LAYOUT.cells[r * n + c];
+      // Internal walls: only east and north so each boundary is emitted once.
+      if (c < n - 1 && !cell.e) wall('mazeWallZ', EDGE(c), CELL(r));
+      if (r < n - 1 && !cell.n) wall('mazeWallX', CELL(c), EDGE(r));
+      // Outer boundary, with one opening at the middle west and east cells.
+      if (c === 0 && r !== MAZE_MID && !cell.w) wall('mazeWallZ', -MAZE_HALF, CELL(r));
+      if (c === n - 1 && r !== MAZE_MID && !cell.e) wall('mazeWallZ', MAZE_HALF, CELL(r));
+      if (r === 0 && !cell.s) wall('mazeWallX', CELL(c), -MAZE_HALF);
+      if (r === n - 1 && !cell.n) wall('mazeWallX', CELL(c), MAZE_HALF);
+    }
+  }
+
+  // Sealed spawn corridors, 24 m wide, joined to the two maze entrances. In
+  // TDM the mirrored bases replace these outside rooms.
+  for (const side of [-1, 1]) {
+    for (const offset of [9, 27]) {
+      wall('mazeWallX', side * (MAZE_HALF + offset), -9, true);
+      wall('mazeWallX', side * (MAZE_HALF + offset), 9, true);
+    }
+    wall('mazeWallZ', side * (MAZE_HALF + 36), 0, true);
+  }
   return out;
 };
+
+export const MAZE_SPAWNS: MapSpawn[] = [
+  { x: -93, z: 0, heading: Math.PI / 2 },
+  { x: 93, z: 0, heading: -Math.PI / 2 },
+  { x: -93, z: -4, heading: Math.PI / 2 },
+  { x: 93, z: -4, heading: -Math.PI / 2 },
+  { x: -93, z: 4, heading: Math.PI / 2 },
+  { x: 93, z: 4, heading: -Math.PI / 2 },
+  { x: -87, z: 0, heading: Math.PI / 2 },
+  { x: 87, z: 0, heading: -Math.PI / 2 },
+];
 
 export const MAPS: Record<MapId, MapDef> = {
   classic: {
@@ -101,6 +134,7 @@ export const MAPS: Record<MapId, MapDef> = {
     placements: mazePlacements(),
     fences: [],
     sky: { storm: false, meteors: false, volcano: false },
+    spawns: MAZE_SPAWNS,
   },
 };
 

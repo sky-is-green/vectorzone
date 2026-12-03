@@ -47,11 +47,11 @@ export const FFA_SPAWNS = [
   { x: 120, z: 120 },
 ] as const;
 
-/** Pick a clear edge spawn, farthest from living tanks when possible. */
+/** Pick a clear spawn, farthest from living tanks when possible. */
 export function ffaSpawnPoint(w: World): SpawnPoint {
   let best: SpawnPoint | null = null;
   let bestScore = -Infinity;
-  for (const p of FFA_SPAWNS) {
+  for (const p of w.spawns) {
     let clear = true;
     for (const s of w.structures) {
       if (!s.grid.cells.some((c) => c)) continue;
@@ -78,12 +78,9 @@ export function ffaSpawnPoint(w: World): SpawnPoint {
     }
     if (score > bestScore) {
       bestScore = score;
-      best = { x: p.x, z: p.z, heading: Math.atan2(-p.x, -p.z) };
+      best = { x: p.x, z: p.z, heading: p.heading };
     }
   }
-  return best ?? {
-    x: FFA_SPAWNS[0].x,
-    z: FFA_SPAWNS[0].z,
-    heading: Math.atan2(-FFA_SPAWNS[0].x, -FFA_SPAWNS[0].z),
-  };
+  const fallback = w.spawns[0] ?? { x: 0, z: 0, heading: 0 };
+  return best ?? fallback;
 }

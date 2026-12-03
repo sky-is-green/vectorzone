@@ -16,7 +16,7 @@ asset downloads.
   share a short join code; peers connect across networks with no port
   forwarding.
 - **Three maps.** FOREST's dense pines, BATTLEGROUND's open hazard field, and
-  MAZE's fixed indestructible corridors.
+  MAZE's braided indestructible corridors and sealed entry corridors.
 - **A living arena.** Volcano, lava, neutral mines, caltrops, collapsing
   structures, and persistent debris.
 - **Information-limited combat.** Radar contacts come from gunfire, proximity,
@@ -27,7 +27,7 @@ asset downloads.
 - **A full kill-streak ladder.** Missile strike, supertank, player-flown
   bomber, and a once-per-match top-down artillery bombard.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
-  and covered by 321 tests.
+  and covered by 323 tests.
 
 ## Play
 
@@ -126,7 +126,7 @@ name, radar contact, killfeed entry, and scoreboard row.
 |---|---|
 | **FOREST** | Dense pines, tight sightlines, base walls, and forest cover. |
 | **BATTLEGROUND** | Open ground with no trees or random structures. FFA scatters neutral mines and caltrop fields across the arena; TDM keeps a central hazard set and adds only the fixed bases and gates. |
-| **MAZE** | Fixed indestructible walls in a coarse, connected corridor layout. No hazards; TDM adds the standard mirrored bases around the maze. |
+| **MAZE** | Braided 7x7 CQB maze with indestructible walls and no dead ends. Sealed west/east spawn corridors feed the only two entrances; TDM places the mirrored bases outside them. |
 
 FFA spawns at the arena perimeter. Hazard fields are kept clear of every spawn.
 
@@ -225,8 +225,8 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **321** |
-| Client size | **189.3 KB gzipped + 29.1 KB WebRTC + 22.8 KB QR chunks** (244.3 KB total, budget 300 KB) |
+| Tests | **323** |
+| Client size | **189.9 KB gzipped + 29.1 KB WebRTC + 22.8 KB QR chunks** (244.9 KB total, budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |
