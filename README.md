@@ -30,7 +30,7 @@ asset downloads.
 - **A full kill-streak ladder.** Missile strike, supertank, player-flown
   bomber, and a once-per-match top-down artillery bombard.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
-  and covered by 331 tests.
+  and covered by 332 tests.
 
 ## Play
 
@@ -182,7 +182,7 @@ All three controls are also available in **OPTIONS** as `director cam`, `directo
 | Ability | Effect |
 |---|---|
 | **Mine Layer** | Lays armed pressure mines behind the tank. Mines detonate on enemy contact and can be shot. |
-| **Scanner Beacon** | A destructible beacon that reveals enemies through cover every 2 s inside its radius. |
+| **Scanner Beacon** | A destructible relay that reveals enemies through cover to the whole team every 1.5 s within 90 m. |
 | **Shield Emitter** | A temporary 6 m energy fence that blocks shells and tanks, while its owner can pass and shoot through. |
 | **Caltrops** | A temporary hazard field that slows tanks and chews treads. |
 
@@ -252,8 +252,8 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **331** |
-| Client size | **192.3 KB gzipped + 29.1 KB WebRTC + 22.8 KB QR chunks** (247.3 KB total, budget 300 KB) |
+| Tests | **332** |
+| Client size | **192.6 KB gzipped + 29.1 KB WebRTC + 22.8 KB QR chunks** (247.6 KB total, budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

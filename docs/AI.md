@@ -197,7 +197,9 @@ Every knob is per-map/per-mode tunable data — the "tone it down" dial is a con
   routes. On MAZE, a fading ping keeps its last-known investigate route alive
   long enough for the AI to cross the maze. Combat stuck detection still
   triggers a short clear escape without dropping engage mode.
-- **TDM objectives** override random patrol. Unsatisfied AI drive to the enemy's current capture stage, hold inside the circle, and break the nearest gate pylon when the energy gate still blocks the route. Gate pylons are aimed at by live cell, so repeated shots walk through the remaining generator blocks. Long-range contacts do not freeze an advance, and a nearby gate pylon takes firing priority while it stands.
+- **TDM objectives** override random patrol. Unsatisfied AI drive to the enemy's current capture stage and hold inside the circle. Visible enemies switch them back to tactical cover/range/orbit behaviour; the objective resumes once the fight clears. Gate pylons are attacked only when the AI is free to siege, aimed at by live cell so repeated shots walk through the remaining generator blocks.
+- **Approach lanes** give each tank a stable lateral offset, and a small ally-avoidance nudge breaks up nose-to-tail convoys after they leave base.
+- **AI abilities** are conditional: scanners go down before contact, shields under fire, and mines/caltrops at close range or while breaking away.
 - **Pressure memory** records only shots that hit or pass near a tank, per attacker. AI never reads another brain's target choice, preserving the shared imperfect-information rule.
 - **Debug overlay** (toggle): intent lines, LOS rays, aim cones, memory ghosts. Invaluable for tuning, and a great learning window into how the AI thinks.
 

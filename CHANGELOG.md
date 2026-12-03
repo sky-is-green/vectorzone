@@ -49,6 +49,12 @@ All notable changes to VECTORZONE are recorded here.
   OPTIONS.
 - AI rechecks line of sight at the shot, so a target slipping behind cover
   between perception ticks cannot be shot through the wall.
+- AI combat returns to tactical cover, range-closing, and orbiting instead of
+  advancing blind while firing; objective movement resumes after the fight.
+- AI approach lanes and local ally separation break up convoys after the base.
+- Scanner reworked into a team-wide 90 m through-cover sweep; AI uses it before
+  contact rather than during a confirmed brawl. Mines, caltrops, and shields now
+  deploy on tactical conditions instead of a flat random roll.
 - New MAZE map: braided 7x7 indestructible CQB maze with no dead ends, twelve
   sealed one-player spawn corridors, three entrances per side, and A* navigation
   for AI chases. TDM closes the extra entrances and uses the mirrored T-bases as

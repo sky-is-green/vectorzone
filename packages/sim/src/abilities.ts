@@ -56,8 +56,8 @@ export const CALTROPS_SLOW = 0.97;
 
 export const SCANNER_CHARGES = 1;
 export const SCANNER_LIFE_TICKS = 1800;
-export const SCANNER_RADIUS = 45;
-export const SCANNER_PING_TICKS = 120;
+export const SCANNER_RADIUS = 90;
+export const SCANNER_PING_TICKS = 90;
 
 export const SHIELD_CHARGES = 1;
 export const SHIELD_HITS = 3;
@@ -98,7 +98,7 @@ export const ABILITIES: AbilitySpec[] = [
     id: 'scanner',
     label: 'Scanner Beacon',
     code: 'SCAN',
-    description: 'Deploy a destructible local scanner pulse.',
+    description: 'Deploy a destructible team scanner pulse that reveals enemies through cover.',
   },
   {
     id: 'shield',

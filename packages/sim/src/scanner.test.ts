@@ -50,10 +50,10 @@ describe('scanner beacon', () => {
     enemy.spawnTick = w.tick - 300;
     w.tanks.push(enemy);
 
-    for (let i = 0; i < 118; i++) stepWorld(w, [neutralCommand()]);
+    for (let i = 0; i < 88; i++) stepWorld(w, [neutralCommand()]);
     expect(w.awareness.get(0)?.has(1) ?? false).toBe(false);
 
-    stepWorld(w, [neutralCommand()]); // tick 120: beacon ping
+    stepWorld(w, [neutralCommand()]); // tick 90: beacon ping
     expect(w.events.some((e) => e.kind === 'scanPing' && e.owner === 0)).toBe(true);
     expect(w.awareness.get(0)?.has(1)).toBe(true);
   });
@@ -62,11 +62,29 @@ describe('scanner beacon', () => {
     const w = quietWorld();
     deploy(w);
     w.structures.push(makeStructure(501, 'tower', 0, 20));
-    const enemy = createTank(1, 0, 60, 0); // 64.2 m from the beacon
+    const enemy = createTank(1, 0, 100, 0); // 104.2 m from the beacon
     enemy.spawnTick = w.tick - 300;
     w.tanks.push(enemy);
-    for (let i = 0; i < 120; i++) stepWorld(w, [neutralCommand()]);
+    for (let i = 0; i < 90; i++) stepWorld(w, [neutralCommand()]);
     expect(w.awareness.get(0)?.has(1) ?? false).toBe(false);
+  });
+
+  it('shares the TDM scan with living teammates', () => {
+    const w = quietWorld();
+    const t = w.tanks[0];
+    t.x = 0;
+    t.z = 0;
+    t.heading = 0;
+    deploy(w);
+    w.mode = 'tdm';
+    w.structures.push(makeStructure(502, 'tower', 0, 20));
+    const ally = createTank(2, -10, 0, 0, 0);
+    const enemy = createTank(3, 30, 0, 0, 1);
+    ally.spawnTick = w.tick - 300;
+    enemy.spawnTick = w.tick - 300;
+    w.tanks.push(ally, enemy);
+    for (let i = 0; i < 90; i++) stepWorld(w, [neutralCommand()]);
+    expect(w.awareness.get(ally.id)?.has(enemy.id)).toBe(true);
   });
 
   it('expires by clearing its grid', () => {
@@ -77,18 +95,18 @@ describe('scanner beacon', () => {
     expect(beacon.grid.cells.some((c) => c)).toBe(false);
   });
 
-  it('lets an engaged AI tank deploy a scanner without player input', () => {
+  it('lets an advancing AI tank deploy a scanner before contact', () => {
     const w = quietWorld();
     w.nextSpawnTick = 1;
     stepWorld(w, [neutralCommand()]);
     const ai = w.tanks.find((t) => t.id !== 0)!;
+    w.tanks = [ai];
     const brain = w.brains.get(ai.id)!;
     w.abilities.set(ai.id, createAbilityRuntime('scanner'));
     w.nextSpawnTick = 1e9;
-    w.tanks[0].x = ai.x;
-    w.tanks[0].z = ai.z + 20;
-    brain.mode = 'engage';
-    brain.targetId = 0;
+    brain.mode = 'patrol';
+    brain.targetId = null;
+    w.awareness.clear();
     ai.cooldown = 1e9;
     let deployed = false;
     for (let i = 0; i < 1800 && !deployed; i++) {

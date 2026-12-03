@@ -189,16 +189,22 @@ export function stepAwareness(w: World): void {
     }
   }
 
-  // Deployed scanner beacons reveal only to their owner, even through cover.
+  // Deployed scanner beacons reveal through cover. In TDM the whole deploying
+  // team shares the sweep; in FFA only the owner gets the private pulse.
   if (w.tick % SCANNER_PING_TICKS === 0) {
     for (const b of w.structures) {
       if (b.kind !== 'beacon' || b.owner === undefined || !b.grid.cells.some(Boolean)) continue;
       const owner = w.tanks.find((t) => t.id === b.owner && t.alive);
       if (!owner) continue;
+      const allies = w.mode === 'tdm'
+        ? w.tanks.filter((a) => a.alive && a.team === owner.team)
+        : [owner];
       for (const t of w.tanks) {
-        if (t.id === owner.id || !hostile(owner, t) || !targetable(w, t)) continue;
-        if (Math.hypot(t.x - b.x, t.z - b.z) <= SCANNER_RADIUS) {
-          refresh(w, owner, t, 'ping');
+        if (!targetable(w, t)) continue;
+        if (Math.hypot(t.x - b.x, t.z - b.z) > SCANNER_RADIUS) continue;
+        for (const ally of allies) {
+          if (ally.id === t.id || !hostile(ally, t)) continue;
+          refresh(w, ally, t, 'ping');
         }
       }
       w.events.push({ kind: 'scanPing', owner: b.owner, pos: [b.x, 0.5, b.z] });

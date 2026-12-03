@@ -139,6 +139,9 @@ const wrap = (a: number): number => {
 const dist2 = (a: { x: number; z: number }, b: { x: number; z: number }): number =>
   Math.hypot(a.x - b.x, a.z - b.z);
 
+/** Stable per-tank approach lane so allies do not drive nose-to-tail. */
+const aiLane = (t: Tank): number => ((t.id * 37) % 9) - 4; // -4..4
+
 const NAV_RADIUS = 2.4;
 
 type NavStructure = World['structures'][number];
@@ -188,12 +191,42 @@ function pathClear(
   return true;
 }
 
+/** Offset a waypoint sideways by this tank's lane, when the offset is clear. */
+function lanePoint(w: World, t: Tank, from: Point, to: Point): Point {
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  const len = Math.hypot(dx, dz);
+  if (len < 1e-3) return to;
+  const lane = aiLane(t) * 1.1;
+  const p = {
+    x: to.x + (-dz / len) * lane,
+    z: to.z + (dx / len) * lane,
+  };
+  return pathClear(w, from, p) ? p : to;
+}
+
+/** Nudge the nose away from an allied tank directly ahead. */
+function allyAvoid(w: World, t: Tank): number {
+  let steer = 0;
+  for (const o of w.tanks) {
+    if (o.id === t.id || !o.alive || o.team !== t.team) continue;
+    const dx = o.x - t.x;
+    const dz = o.z - t.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.1 || d > 7) continue;
+    const rel = wrap(Math.atan2(dx, dz) - t.heading);
+    if (Math.abs(rel) >= 0.8) continue;
+    steer += rel > 0 ? -0.35 : 0.35;
+  }
+  return clamp(steer, -0.5, 0.5);
+}
+
 /** Choose a near-clear heading when the direct path is blocked. */
 function steerToward(w: World, t: Tank, goal: Point, throttle: number, cmd: TankCommand): void {
   const desired = angTo(t, goal);
   const structures = liveStructures(w);
   if (pathClear(w, t, goal, NAV_RADIUS, structures)) {
-    const dh = wrap(desired - t.heading);
+    const dh = wrap(desired + allyAvoid(w, t) - t.heading);
     cmd.turn = Math.abs(dh) < 0.025 ? 0 : clamp(dh * 1.6, -1, 1);
     cmd.throttle = Math.abs(dh) > 1.1 ? Math.min(throttle, 0.2) : throttle;
     return;
@@ -462,7 +495,7 @@ function followPath(
     brain.pathTick = w.tick;
   }
   while (brain.path.length && dist2(t, brain.path[0]) < 2.5) brain.path.shift();
-  steerToward(w, t, brain.path[0] ?? goal, throttle, cmd);
+  steerToward(w, t, lanePoint(w, t, t, brain.path[0] ?? goal), throttle, cmd);
 }
 
 function newPatrolGoal(w: World, t: Tank): { x: number; z: number } {
@@ -648,9 +681,10 @@ function tdmObjective(w: World, t: Tank): AiObjective | null {
       };
     }
   }
+  const lane = aiLane(t) * 1.2;
   return {
     x: stage.x,
-    z: stage.z,
+    z: stage.z + lane,
     holdRadius: Math.max(2.5, stage.radius * 0.6),
     siegeId: null,
     aim: null,
@@ -842,14 +876,11 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
     brain.patrolGoal = null;
   }
   const siegeAim = brain.objective && brain.objective.siegeId !== null ? brain.objective.aim : null;
-  const siegeLock = !!siegeAim && dist2(t, siegeAim) < 48;
-  const siege = siegeLock || (brain.mode === 'patrol' && !!brain.objective && brain.objective.siegeId !== null);
+  const siege = brain.mode === 'patrol' && !!brain.objective && brain.objective.siegeId !== null;
 
   const turretDead = countType(t.turret, 'gun') === 0;
   const attackers = observedAttackerPoints(w, t);
-  // TDM attackers keep pressing the objective instead of breaking off every
-  // time two defenders shoot at them.
-  const outnumbered = attackers.length > 1 && !(w.mode === 'tdm' && brain.objective);
+  const outnumbered = attackers.length > 1;
   const threat = w.threats.get(t.id);
   const underFire = threat !== undefined && w.tick - threat.tick < 90;
   brain.debug.outnumbered = outnumbered;
@@ -937,68 +968,52 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
     brain.fleeGoal = null;
     const d = dist2(t, target);
 
-    // At an enemy gate, the generator is the mission even while defenders
-    // shoot. Other fights fall back to normal cover/orbit behavior.
-    const objective = brain.objective;
-    if (siegeLock && objective?.siegeId !== null && objective?.aim) {
-      goal = dist2(t, objective) <= objective.holdRadius ? null : objective;
-      throttle = 0.8;
-      brain.aim = objective.aim;
-      brain.aimY = objective.aim.y;
-    } else if (w.mode === 'tdm' && brain.objective) {
-      // In TDM the capture point remains the mission. Keep advancing while
-      // trading long-range fire; only switch to cover/orbit when the fight is
-      // close enough to actually contest the route.
-      goal = brain.objective;
-      throttle = 0.75;
-    } else {
-      // Cache both successes and failures. Under fire shortens the interval but
-      // never turns the search into a per-tick all-structures scan.
-      const coverGone =
-        brain.coverStructureId !== null &&
-        !w.structures.some((s) => s.id === brain.coverStructureId && s.grid.cells.some((c) => c));
-      if (coverGone || w.tick >= brain.nextCoverSeekTick) {
-        const cover = findCoverGoal(w, t, target, K.range, attackers);
-        brain.coverGoal = cover ? { x: cover.x, z: cover.z } : null;
-        brain.coverStructureId = cover?.structureId ?? null;
-        brain.nextCoverSeekTick = w.tick + (underFire ? 45 : 90);
-      }
+    // Tactical combat: use cover, close or open the range, or orbit. The
+    // capture objective only takes over again after the fight is resolved.
+    const coverGone =
+      brain.coverStructureId !== null &&
+      !w.structures.some((s) => s.id === brain.coverStructureId && s.grid.cells.some((c) => c));
+    if (coverGone || w.tick >= brain.nextCoverSeekTick) {
+      const cover = findCoverGoal(w, t, target, K.range, attackers);
+      brain.coverGoal = cover ? { x: cover.x, z: cover.z } : null;
+      brain.coverStructureId = cover?.structureId ?? null;
+      brain.nextCoverSeekTick = w.tick + (underFire ? 45 : 90);
+    }
 
-      if (brain.coverGoal && dist2(t, brain.coverGoal) < 3) {
-        goal = brain.coverGoal;
-        throttle = 0;
-      } else if (underFire && brain.coverGoal) {
-        goal = brain.coverGoal;
-        throttle = 0.7;
-      } else if (d > K.range[1]) {
-        // close distance to tighten the shot
-        brain.coverGoal = null;
-        goal = target;
-        throttle = 0.65;
-      } else if (d < K.range[0]) {
-        // too close: restore the band
-        brain.coverGoal = null;
-        const away = Math.atan2(t.x - target.x, t.z - target.z);
-        goal = { x: clamp(t.x + Math.sin(away) * 25, -190, 190), z: clamp(t.z + Math.cos(away) * 25, -190, 190) };
-        throttle = 0.55;
-      } else if (brain.coverGoal) {
-        // fire from beside cover, with LOS already verified by the search
-        goal = brain.coverGoal;
-        throttle = 0.45;
-      } else {
-        // no cover nearby: smooth circle at the preferred range
-        if (brain.orbitAngle === null) brain.orbitAngle = angTo(target, t);
-        if (w.tick >= brain.nextOrbitTick) {
-          brain.orbitAngle += brain.orbitDirection * 0.16;
-          brain.nextOrbitTick = w.tick + 30;
-        }
-        const radius = (K.range[0] + K.range[1]) / 2;
-        goal = {
-          x: clamp(target.x + Math.sin(brain.orbitAngle) * radius, -190, 190),
-          z: clamp(target.z + Math.cos(brain.orbitAngle) * radius, -190, 190),
-        };
-        throttle = underFire ? 0.5 : 0.35;
+    if (brain.coverGoal && dist2(t, brain.coverGoal) < 3) {
+      goal = brain.coverGoal;
+      throttle = 0;
+    } else if (underFire && brain.coverGoal) {
+      goal = brain.coverGoal;
+      throttle = 0.7;
+    } else if (d > K.range[1]) {
+      // close distance to tighten the shot
+      brain.coverGoal = null;
+      goal = target;
+      throttle = 0.65;
+    } else if (d < K.range[0]) {
+      // too close: restore the band
+      brain.coverGoal = null;
+      const away = Math.atan2(t.x - target.x, t.z - target.z);
+      goal = { x: clamp(t.x + Math.sin(away) * 25, -190, 190), z: clamp(t.z + Math.cos(away) * 25, -190, 190) };
+      throttle = 0.55;
+    } else if (brain.coverGoal) {
+      // fire from beside cover, with LOS already verified by the search
+      goal = brain.coverGoal;
+      throttle = 0.45;
+    } else {
+      // no cover nearby: smooth circle at the preferred range
+      if (brain.orbitAngle === null) brain.orbitAngle = angTo(target, t);
+      if (w.tick >= brain.nextOrbitTick) {
+        brain.orbitAngle += brain.orbitDirection * 0.16;
+        brain.nextOrbitTick = w.tick + 30;
       }
+      const radius = (K.range[0] + K.range[1]) / 2;
+      goal = {
+        x: clamp(target.x + Math.sin(brain.orbitAngle) * radius, -190, 190),
+        z: clamp(target.z + Math.cos(brain.orbitAngle) * radius, -190, 190),
+      };
+      throttle = underFire ? 0.5 : 0.35;
     }
   }
 

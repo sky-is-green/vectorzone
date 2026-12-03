@@ -1274,7 +1274,7 @@ function deployMine(w: World, t: Tank): void {
   });
 }
 
-/** AI tanks occasionally use their equipped ground ability near a target. */
+/** AI tanks use abilities with a purpose instead of a flat random roll. */
 function stepAiAbilities(w: World): void {
   if (w.tick % 60 !== 0) return;
   for (const t of w.tanks) {
@@ -1283,17 +1283,39 @@ function stepAiAbilities(w: World): void {
     if (!ability || ability.charges <= 0 || w.tick < ability.cooldownUntil) continue;
     if (ability.id !== 'mines' && ability.id !== 'caltrops' && ability.id !== 'scanner' && ability.id !== 'shield') continue;
     const brain = w.brains.get(t.id);
-    if (!brain || brain.targetId === null) continue;
-    if (brain.mode !== 'engage' && brain.mode !== 'reposition') continue;
+    if (!brain) continue;
+
+    // Scanner is information, so use it before contact or while searching,
+    // never in the middle of a confirmed close-range brawl.
+    if (ability.id === 'scanner') {
+      const live = w.structures.some(
+        (s) => s.kind === 'beacon' && s.owner === t.id && s.grid.cells.some(Boolean),
+      );
+      if (live || (brain.mode === 'engage' && brain.debug.los)) continue;
+      if (w.tick % 600 !== 0) continue;
+      deployScanner(w, t);
+      continue;
+    }
+
+    if (brain.targetId === null) continue;
     const target = w.tanks.find((x) => x.id === brain.targetId);
     if (!target || !target.alive) continue;
     const d = Math.hypot(target.x - t.x, target.z - t.z);
-    if (d < 10 || d > 45) continue;
-    if (w.rng.next() > 0.18) continue;
-    if (ability.id === 'caltrops') deployCaltrops(w, t);
-    else if (ability.id === 'scanner') deployScanner(w, t);
-    else if (ability.id === 'shield') deployShield(w, t);
-    else deployMine(w, t);
+    if (d < 8 || d > 55) continue;
+    const threat = w.threats.get(t.id);
+    const underFire = threat !== undefined && w.tick - threat.tick < 120;
+
+    if (ability.id === 'shield') {
+      // Prefer a shield when trading fire, but still use it in a close engage.
+      if (!underFire && brain.mode !== 'engage') continue;
+      deployShield(w, t);
+    } else if (ability.id === 'caltrops') {
+      if (d > 35 || (brain.mode !== 'engage' && brain.mode !== 'reposition' && !underFire)) continue;
+      deployCaltrops(w, t);
+    } else {
+      if (d > 38 || (brain.mode !== 'engage' && brain.mode !== 'reposition' && !underFire)) continue;
+      deployMine(w, t);
+    }
   }
 }
 
