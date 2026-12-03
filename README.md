@@ -27,7 +27,7 @@ asset downloads.
 - **A full kill-streak ladder.** Missile strike, supertank, player-flown
   bomber, and a once-per-match top-down artillery bombard.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
-  and covered by 325 tests.
+  and covered by 326 tests.
 
 ## Play
 
@@ -126,7 +126,7 @@ name, radar contact, killfeed entry, and scoreboard row.
 |---|---|
 | **FOREST** | Dense pines, tight sightlines, base walls, and forest cover. |
 | **BATTLEGROUND** | Open ground with no trees or random structures. FFA scatters neutral mines and caltrop fields across the arena; TDM keeps a central hazard set and adds only the fixed bases and gates. |
-| **MAZE** | Braided 7x7 CQB maze with indestructible walls and no dead ends. Twelve sealed one-player spawn corridors, three per side, each feed a single maze entrance. TDM uses a closed, longer-route layout: sealed connectors join the two maze entrances to the T-base gates, so the bases remain the only spawn rooms. |
+| **MAZE** | Braided 7x7 CQB maze with indestructible walls and no dead ends. Twelve sealed one-player spawn corridors, three per side, each feed a single maze entrance. TDM uses a closed layout with two edge-disjoint routes: sealed connectors join the maze entrances to the T-base gates, so the bases remain the only spawn rooms. |
 
 FFA spawns at the arena perimeter. Hazard fields are kept clear of every spawn.
 
@@ -225,7 +225,7 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **325** |
+| Tests | **326** |
 | Client size | **190.3 KB gzipped + 29.1 KB WebRTC + 22.8 KB QR chunks** (245.3 KB total, budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |

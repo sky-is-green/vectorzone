@@ -43,8 +43,9 @@ All notable changes to VECTORZONE are recorded here.
   sealed one-player spawn corridors, three entrances per side, and A* navigation
   for AI chases. TDM closes the extra entrances and uses the mirrored T-bases as
   the only spawn rooms, joined to the maze by sealed connector corridors. Its
-  maze seed gives the two base entrances a long 34-step route with no four-way
-  rooms, so the middle and enemy base are not easy to spot.
+  maze seed gives the two base entrances two edge-disjoint routes, a 22-step
+  shortest line that avoids the centre, and no four-way rooms, so reaching the
+  middle does not reveal the enemy base.
 - Lobby ready-up and countdown, host settings for mode/map/ability/capacity, and rehost.
 - Host capacity selector (2–8 players), touch controls for phones/tablets,
   `DIRECT`/`RELAY` + RTT diagnostics, host-tab background warning, multiplayer

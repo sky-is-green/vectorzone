@@ -83,6 +83,7 @@ export function buildMazeLayout(n = 7, seed = 0x51ace): MazeLayout {
 
 export const MAZE_LAYOUT: MazeLayout = buildMazeLayout(7);
 
-/** TDM seed chosen so the two base entrances are a long, winding 34-step
- * route apart with no four-way open rooms. */
-export const MAZE_TDM_LAYOUT: MazeLayout = buildMazeLayout(7, 1216);
+/** TDM seed chosen so the two base entrances have two edge-disjoint routes,
+ * a 22-step shortest path, no four-way rooms, and a centre the shortest route
+ * avoids. */
+export const MAZE_TDM_LAYOUT: MazeLayout = buildMazeLayout(7, 1217);

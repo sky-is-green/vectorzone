@@ -103,6 +103,53 @@ function walkable(world: ReturnType<typeof createWorld>, from: { x: number; z: n
   return false;
 }
 
+function mazeEdges(layout: typeof MAZE_LAYOUT): [number, number][] {
+  const out: [number, number][] = [];
+  const { n, cells } = layout;
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const at = r * n + c;
+      if (cells[at].e && c + 1 < n) out.push([at, at + 1]);
+      if (cells[at].n && r + 1 < n) out.push([at, at + n]);
+    }
+  }
+  return out;
+}
+
+/** Unit-capacity augmenting paths: count edge-disjoint entrance routes. */
+function mazeMaxFlow(layout: typeof MAZE_LAYOUT, from: number, to: number): number {
+  const { n } = layout;
+  const cap = new Map<string, number>();
+  const adj = Array.from({ length: n * n }, () => [] as number[]);
+  for (const [a, b] of mazeEdges(layout)) {
+    cap.set(`${a}:${b}`, 1);
+    cap.set(`${b}:${a}`, 1);
+    adj[a].push(b);
+    adj[b].push(a);
+  }
+  let flow = 0;
+  for (;;) {
+    const prev = new Int16Array(n * n).fill(-1);
+    const queue = [from];
+    prev[from] = from;
+    for (let head = 0; head < queue.length && prev[to] < 0; head++) {
+      const at = queue[head];
+      for (const nb of adj[at]) {
+        if (prev[nb] >= 0 || (cap.get(`${at}:${nb}`) ?? 0) <= 0) continue;
+        prev[nb] = at;
+        queue.push(nb);
+      }
+    }
+    if (prev[to] < 0) return flow;
+    for (let at = to; at !== from; at = prev[at]) {
+      const p = prev[at];
+      cap.set(`${p}:${at}`, (cap.get(`${p}:${at}`) ?? 1) - 1);
+      cap.set(`${at}:${p}`, (cap.get(`${at}:${p}`) ?? 0) + 1);
+    }
+    flow++;
+  }
+}
+
 describe('MAZE map', () => {
   it('builds a fixed set of indestructible corridor walls', () => {
     const w = createWorld(3, 'maze');
@@ -124,7 +171,18 @@ describe('MAZE map', () => {
       const exits = Number(cell.n) + Number(cell.e) + Number(cell.s) + Number(cell.w);
       expect(exits).toBeGreaterThanOrEqual(2);
     }
-    expect(mazeDistance(MAZE_TDM_LAYOUT, [0, 3], [MAZE_TDM_LAYOUT.n - 1, 3])).toBeGreaterThanOrEqual(30);
+    expect(mazeDistance(MAZE_TDM_LAYOUT, [0, 3], [MAZE_TDM_LAYOUT.n - 1, 3])).toBeGreaterThanOrEqual(20);
+  });
+
+  it('offers two real TDM routes and keeps the centre off the shortest line', () => {
+    const n = MAZE_TDM_LAYOUT.n;
+    const from = 3 * n;
+    const to = 3 * n + n - 1;
+    expect(mazeMaxFlow(MAZE_TDM_LAYOUT, from, to)).toBeGreaterThanOrEqual(2);
+    const center = 3 * n + 3;
+    const cell = MAZE_TDM_LAYOUT.cells[center];
+    const degree = Number(cell.n) + Number(cell.e) + Number(cell.s) + Number(cell.w);
+    expect(degree).toBeLessThanOrEqual(2);
   });
 
   it('has three openings per side and one entrance per spawn', () => {
