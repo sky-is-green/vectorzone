@@ -362,6 +362,39 @@ describe('AI pathfinding', () => {
     expect(liveCells(wall)).toBe(before);
   });
 
+  it('pathfinds from the west T-base through the TDM maze', () => {
+    const w = createWorld(12, 'maze', 'mines', 'tdm', { humanCount: 1 });
+    const base = w.bases.find((b) => b.team === 0)!;
+    const ai = createEnemyTank(1, 'super', base.spawnX, base.spawnZ, 0, 0);
+    const target = createEnemyTank(2, 'slow', 0, 0, 0, 1);
+    ai.spawnTick = -1000;
+    target.spawnTick = -1000;
+    w.tick = 10;
+    w.tanks = [ai, target];
+    w.brains.clear();
+    w.brains.set(1, createBrain('super'));
+    w.players.clear();
+    w.awareness.clear();
+    w.awareness.set(1, new Map([[2, {
+      x: 0, z: 0, heading: 0, turretYaw: 0, tick: w.tick, source: 'ping',
+    }]]));
+    w.nextSpawnTick = 1e9;
+    w.nextSuperTick = 1e9;
+    w.nextMissileTick = 1e9;
+    w.nextBomberTick = 1e9;
+    w.nextStormTick = 1e9;
+    w.nextMeteorTick = 1e9;
+    let closest = Infinity;
+    let enteredMaze = false;
+    for (let i = 0; i < 8000; i++) {
+      stepWorld(w, []);
+      closest = Math.min(closest, Math.hypot(ai.x, ai.z));
+      if (Math.abs(ai.x) <= MAZE_TDM_HALF && Math.abs(ai.z) <= MAZE_TDM_HALF) enteredMaze = true;
+    }
+    expect(enteredMaze).toBe(true);
+    expect(closest).toBeLessThan(60);
+  });
+
   it('chases a minimap ping from a sealed spawn corridor into the maze', () => {
     const w = createWorld(11, 'maze');
     const ai = createEnemyTank(1, 'super', MAZE_SPAWNS[0].x, MAZE_SPAWNS[0].z, MAZE_SPAWNS[0].heading);

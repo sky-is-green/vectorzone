@@ -27,7 +27,7 @@ asset downloads.
 - **A full kill-streak ladder.** Missile strike, supertank, player-flown
   bomber, and a once-per-match top-down artillery bombard.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
-  and covered by 326 tests.
+  and covered by 327 tests.
 
 ## Play
 
@@ -225,7 +225,7 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **326** |
+| Tests | **327** |
 | Client size | **190.4 KB gzipped + 29.1 KB WebRTC + 22.8 KB QR chunks** (245.4 KB total, budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
