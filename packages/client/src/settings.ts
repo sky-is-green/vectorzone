@@ -19,6 +19,9 @@ export interface Settings {
   mode: GameMode;
   ability: AbilityId;
   devMode: boolean;
+  director: boolean;
+  directorFirstPerson: boolean;
+  showUi: boolean;
   volMaster: number;
   volSfx: number;
 }
@@ -36,6 +39,9 @@ export const DEFAULT_SETTINGS: Settings = {
   mode: 'ffa',
   ability: 'mines',
   devMode: false,
+  director: false,
+  directorFirstPerson: false,
+  showUi: true,
   volMaster: 0.8,
   volSfx: 0.8,
 };
@@ -233,6 +239,36 @@ export function buildPanel(
     commit();
   };
   row('dev mode', dev);
+
+  const director = document.createElement('input');
+  director.type = 'checkbox';
+  director.id = 'setting-director';
+  director.checked = s.director;
+  director.onchange = () => {
+    s.director = director.checked;
+    commit();
+  };
+  row('director cam', director);
+
+  const firstPerson = document.createElement('input');
+  firstPerson.type = 'checkbox';
+  firstPerson.id = 'setting-director-first';
+  firstPerson.checked = s.directorFirstPerson;
+  firstPerson.onchange = () => {
+    s.directorFirstPerson = firstPerson.checked;
+    commit();
+  };
+  row('director 1P', firstPerson);
+
+  const ui = document.createElement('input');
+  ui.type = 'checkbox';
+  ui.id = 'setting-ui';
+  ui.checked = s.showUi;
+  ui.onchange = () => {
+    s.showUi = ui.checked;
+    commit();
+  };
+  row('ui', ui);
 
   const vm = document.createElement('input');
   vm.type = 'range';

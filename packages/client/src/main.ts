@@ -117,6 +117,8 @@ if (demoMode) {
   settings.map = demoMap;
   settings.mode = demoModeName;
   settings.ability = 'mines';
+  settings.director = true;
+  settings.directorFirstPerson = false;
 }
 const webrtcMode = params.get('webrtc');
 const webrtcCode = (params.get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
@@ -1362,8 +1364,9 @@ function applySettings(s: Settings): void {
   u.uSafe.value = s.safe ? 1 : 0;
   faceMat.visible = !s.wireframe;
   rubbleMat.visible = !s.wireframe;
-  stats.style.display = s.devMode ? '' : 'none';
+  stats.style.display = s.showUi && s.devMode ? '' : 'none';
   debugAi = s.devMode;
+  applyUiVisibility();
 }
 const optionsToggle = document.createElement('button');
 optionsToggle.id = 'options-toggle';
@@ -1377,6 +1380,131 @@ applySettings(settings);
 // During a bomber run C switches between chase and under-belly bombsight.
 let chase = false;
 let underBomber = false;
+
+// Director camera: no-clip free flight for promo recording.
+const directorCam = {
+  active: false,
+  pos: new THREE.Vector3(),
+  yaw: 0,
+  pitch: 0,
+  keys: new Set<string>(),
+  dragging: false,
+};
+const DIRECTOR_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight']);
+
+function initDirectorCamera(): void {
+  directorCam.active = true;
+  directorCam.pos.copy(camera.position);
+  const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
+  directorCam.yaw = e.y;
+  directorCam.pitch = e.x;
+}
+
+function updateDirectorCamera(dt: number): void {
+  if (!directorCam.active) initDirectorCamera();
+  const speed = (directorCam.keys.has('ShiftLeft') || directorCam.keys.has('ShiftRight') ? 70 : 22) * dt;
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(directorCam.pitch, directorCam.yaw, 0, 'YXZ'));
+  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+  forward.y = 0;
+  if (forward.lengthSq() < 1e-4) forward.set(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), directorCam.yaw);
+  forward.normalize();
+  const right = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), directorCam.yaw);
+  if (directorCam.keys.has('KeyW')) directorCam.pos.addScaledVector(forward, speed);
+  if (directorCam.keys.has('KeyS')) directorCam.pos.addScaledVector(forward, -speed);
+  if (directorCam.keys.has('KeyD')) directorCam.pos.addScaledVector(right, speed);
+  if (directorCam.keys.has('KeyA')) directorCam.pos.addScaledVector(right, -speed);
+  if (directorCam.keys.has('KeyE')) directorCam.pos.y += speed;
+  if (directorCam.keys.has('KeyQ')) directorCam.pos.y -= speed;
+  camera.position.copy(directorCam.pos);
+  camera.quaternion.copy(q);
+}
+
+function applyUiVisibility(): void {
+  const show = settings.showUi;
+  if (hud.canvas) hud.canvas.style.display = show ? '' : 'none';
+  const alerts = document.getElementById('alerts');
+  if (alerts) alerts.style.display = show ? '' : 'none';
+  if (hud.selfDestructButton) hud.selfDestructButton.style.display = show ? '' : 'none';
+  if (typeof optionsToggle !== 'undefined') optionsToggle.style.display = show ? '' : 'none';
+  if (typeof optionsPanel !== 'undefined' && !show) optionsPanel.classList.remove('open');
+  if (typeof touchRoot !== 'undefined') touchRoot.hidden = !show || !gameStarted || world.phase === 'over';
+  stats.style.display = show && settings.devMode ? '' : 'none';
+}
+
+function syncDirectorCheckboxes(): void {
+  const d = document.getElementById('setting-director') as HTMLInputElement | null;
+  const f = document.getElementById('setting-director-first') as HTMLInputElement | null;
+  const u = document.getElementById('setting-ui') as HTMLInputElement | null;
+  if (d) d.checked = settings.director;
+  if (f) f.checked = settings.directorFirstPerson;
+  if (u) u.checked = settings.showUi;
+}
+
+function toggleUi(): void {
+  settings.showUi = !settings.showUi;
+  saveSettings(settings);
+  syncDirectorCheckboxes();
+  applyUiVisibility();
+}
+
+function toggleDirectorFirstPerson(): void {
+  if (!demoMode || !settings.director) return;
+  settings.directorFirstPerson = !settings.directorFirstPerson;
+  saveSettings(settings);
+  syncDirectorCheckboxes();
+  if (settings.directorFirstPerson && document.pointerLockElement) document.exitPointerLock();
+}
+
+function isTypingTarget(e: KeyboardEvent): boolean {
+  const t = e.target as HTMLElement | null;
+  const tag = t?.tagName;
+  return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+}
+
+window.addEventListener('keydown', (e) => {
+  if (isTypingTarget(e)) return;
+  if (e.code === 'KeyU') {
+    toggleUi();
+    return;
+  }
+  if (e.code === 'KeyV') {
+    toggleDirectorFirstPerson();
+    return;
+  }
+  if (demoMode && settings.director && !settings.directorFirstPerson && DIRECTOR_KEYS.has(e.code)) {
+    directorCam.keys.add(e.code);
+    e.preventDefault();
+  }
+});
+window.addEventListener('keyup', (e) => {
+  directorCam.keys.delete(e.code);
+});
+window.addEventListener('blur', () => directorCam.keys.clear());
+
+renderer.domElement.addEventListener('click', () => {
+  if (!demoMode || !settings.director || settings.directorFirstPerson) return;
+  void renderer.domElement.requestPointerLock?.();
+});
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (!demoMode || !settings.director || settings.directorFirstPerson) return;
+  directorCam.dragging = true;
+  try { renderer.domElement.setPointerCapture(e.pointerId); } catch { /* synthetic/lost pointer */ }
+});
+window.addEventListener('pointerup', () => { directorCam.dragging = false; });
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (!demoMode || !settings.director || settings.directorFirstPerson || !directorCam.dragging) return;
+  if (document.pointerLockElement === renderer.domElement) return;
+  const sens = 0.0025;
+  directorCam.yaw -= e.movementX * sens;
+  directorCam.pitch = Math.max(-1.5, Math.min(1.5, directorCam.pitch - e.movementY * sens));
+});
+document.addEventListener('mousemove', (e) => {
+  if (!demoMode || !settings.director || settings.directorFirstPerson) return;
+  if (document.pointerLockElement !== renderer.domElement) return;
+  const sens = 0.0022;
+  directorCam.yaw -= e.movementX * sens;
+  directorCam.pitch = Math.max(-1.5, Math.min(1.5, directorCam.pitch - e.movementY * sens));
+});
 
 // minimap zoom: wheel or [ / ], persisted for the session.
 const RADAR_STORAGE_KEY = 'vectorzone-radar-range';
@@ -1925,6 +2053,10 @@ function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.25);
   last = now;
   accumulator += dt;
+  if ((!demoMode || !settings.director) && directorCam.active) {
+    directorCam.active = false;
+    directorCam.keys.clear();
+  }
   let cmd = readCommand();
   if (demoMode) {
     const demo = world.tanks.find((t) => t.id === localTankId);
@@ -1938,7 +2070,7 @@ function frame(now: number): void {
       hud.alert('HOST TAB WAS BACKGROUNDED — GUESTS MAY HAVE LAGGED');
     }
   }
-  if (touchRoot) touchRoot.hidden = !gameStarted || world.phase === 'over';
+  if (touchRoot) touchRoot.hidden = !settings.showUi || !gameStarted || world.phase === 'over';
   if (touchEnabled) {
     const pu = mp ? mpLocalPlayer?.powerups : world.powerups;
     if (pu) {
@@ -2830,7 +2962,18 @@ function frame(now: number): void {
   artilleryCamActive = false;
 
   // camera = rigid gun mount (see GUN_EYE above); debug override stays world-space
-  if (debug.cam) {
+  if (demoMode && settings.director && (!settings.directorFirstPerson || !tank.alive)) {
+    updateDirectorCamera(dt);
+    sceneFog.near = 300;
+    sceneFog.far = 1200;
+  } else if (demoMode && settings.director && settings.directorFirstPerson) {
+    GUN_EYE.set(0, tank.turret.size.y * BLOCK_SIZE + 0.25, -0.9);
+    turret.group.updateWorldMatrix(true, false);
+    camera.position.copy(GUN_EYE).applyMatrix4(turret.group.matrixWorld);
+    camera.quaternion
+      .setFromRotationMatrix(turret.group.matrixWorld)
+      .multiply(Q_HALF_TURN);
+  } else if (debug.cam) {
     camera.position.set(...debug.cam.p);
     camera.lookAt(...debug.cam.l);
   } else if (artilleryView) {
@@ -2896,7 +3039,7 @@ function frame(now: number): void {
       .setFromRotationMatrix(turret.group.matrixWorld)
       .multiply(Q_HALF_TURN);
   }
-  if (settings.shake && shakeAmp > 0.001 && deathCam?.stage !== 'killer') {
+  if (settings.shake && !(demoMode && settings.director && !settings.directorFirstPerson) && shakeAmp > 0.001 && deathCam?.stage !== 'killer') {
     camera.position.x += (Math.random() - 0.5) * shakeAmp;
     camera.position.y += (Math.random() - 0.5) * shakeAmp;
     camera.position.z += (Math.random() - 0.5) * shakeAmp;

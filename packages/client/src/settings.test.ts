@@ -9,6 +9,9 @@ describe('settings migration', () => {
     expect(s.mode).toBe('ffa');
     expect(s.ability).toBe('mines');
     expect(s.devMode).toBe(false);
+    expect(s.director).toBe(false);
+    expect(s.directorFirstPerson).toBe(false);
+    expect(s.showUi).toBe(true);
   });
 
   it('migrates legacy solo mode to ffa', () => {

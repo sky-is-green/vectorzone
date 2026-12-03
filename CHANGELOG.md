@@ -44,6 +44,9 @@ All notable changes to VECTORZONE are recorded here.
   Long-range contacts no longer stop the advance, and gate sieges take priority.
 - AI-vs-AI demo mode (`?demo=1`) with 5-minute matches, optional map/mode/seed,
   auto-start, and an AI-driven local tank for recording.
+- Director camera for demo recording: no-clip WASD/mouse flight, Q/E vertical,
+  Shift boost, `V` for first-person, and `U` for UI on/off. All are also in
+  OPTIONS.
 - AI rechecks line of sight at the shot, so a target slipping behind cover
   between perception ticks cannot be shot through the wall.
 - New MAZE map: braided 7x7 indestructible CQB maze with no dead ends, twelve

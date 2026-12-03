@@ -148,6 +148,15 @@ For recording, append `?demo=1` to run an AI-controlled match without the start 
 
 The local tank is driven by AI, so the match plays itself. Add `seed=1234` for a different match, and stop recording when the results screen appears.
 
+Director camera is enabled by default in demo mode:
+
+- Click the scene to capture the mouse, then look with the mouse.
+- `WASD` flies the camera; `Q`/`E` moves down/up; hold `Shift` for fast movement.
+- `V` switches between free camera and first-person.
+- `U` hides or restores the HUD/options UI.
+
+All three controls are also available in **OPTIONS** as `director cam`, `director 1P`, and `ui`.
+
 ## Controls
 
 | Input | Action |
@@ -244,7 +253,7 @@ and the tests execute it headlessly.
 | Check | Current |
 |---|---|
 | Tests | **331** |
-| Client size | **191.2 KB gzipped + 29.1 KB WebRTC + 22.8 KB QR chunks** (246.2 KB total, budget 300 KB) |
+| Client size | **192.3 KB gzipped + 29.1 KB WebRTC + 22.8 KB QR chunks** (247.3 KB total, budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |
