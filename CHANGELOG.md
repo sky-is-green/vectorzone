@@ -44,6 +44,8 @@ All notable changes to VECTORZONE are recorded here.
 - TDM squad orders: `F` follow, `G` attack, `H` defend; the human on each team
   commands its AI teammates. Mobile gets FOLLOW / ATTACK / DEFEND buttons between
   the sticks.
+- Optional mouse turret aiming (`OPTIONS → mouse aim`), with a capped slew rate
+  below the keyboard/button maximum so it cannot out-turn button users.
 - TDM AI now treats capture points as its primary objective: attack the current
   enemy stage, destroy the blocking gate pylon, hold the circle, then advance.
   Long-range contacts no longer stop the advance, and gate sieges take priority.

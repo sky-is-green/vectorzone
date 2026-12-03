@@ -33,6 +33,8 @@ import {
   turretForward,
   turretToWorld,
   fenceAlive,
+  GUN_PITCH_MIN,
+  GUN_PITCH_MAX,
   abilityCooldownTicks,
   PLAYABLE_ABILITY_IDS,
   roomSeed,
@@ -1373,6 +1375,7 @@ function applySettings(s: Settings): void {
   u.uSafe.value = s.safe ? 1 : 0;
   faceMat.visible = !s.wireframe;
   rubbleMat.visible = !s.wireframe;
+  if (!s.mouseAim && !(demoMode && s.director && !s.directorFirstPerson) && document.pointerLockElement) document.exitPointerLock();
   stats.style.display = s.showUi && s.devMode ? '' : 'none';
   debugAi = s.devMode;
   applyUiVisibility();
@@ -1400,6 +1403,14 @@ const directorCam = {
   dragging: false,
 };
 const DIRECTOR_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight']);
+
+// Optional mouse turret aiming. The command rate is capped below the full
+// keyboard/button rate; the mouse sets a target and the turret slews to it.
+let mouseAimYaw = 0;
+let mouseAimPitch = 0;
+let mouseAimReady = false;
+const MOUSE_AIM_SENS = 0.0022;
+const MOUSE_AIM_RATE = 0.6;
 
 function initDirectorCamera(): void {
   directorCam.active = true;
@@ -1491,8 +1502,26 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('blur', () => directorCam.keys.clear());
 
 renderer.domElement.addEventListener('click', () => {
-  if (!demoMode || !settings.director || settings.directorFirstPerson) return;
+  if (demoMode) {
+    if (!settings.director || settings.directorFirstPerson) return;
+    void renderer.domElement.requestPointerLock?.();
+    return;
+  }
+  if (!settings.mouseAim || !gameStarted || world.artilleryAim !== null || world.bomber?.playerControlled) return;
   void renderer.domElement.requestPointerLock?.();
+});
+document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement === renderer.domElement) {
+    mouseAimYaw = tank.heading + tank.turretYaw;
+    mouseAimPitch = tank.gunPitch;
+    mouseAimReady = true;
+  }
+});
+document.addEventListener('mousemove', (e) => {
+  if (!settings.mouseAim || demoMode) return;
+  if (document.pointerLockElement !== renderer.domElement) return;
+  mouseAimYaw -= e.movementX * MOUSE_AIM_SENS;
+  mouseAimPitch = Math.max(GUN_PITCH_MIN, Math.min(GUN_PITCH_MAX, mouseAimPitch - e.movementY * MOUSE_AIM_SENS));
 });
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (!demoMode || !settings.director || settings.directorFirstPerson) return;
@@ -2073,6 +2102,24 @@ function frame(now: number): void {
     if (demo?.alive && demoBrain) cmd = thinkBrain(world, demoBrain, demo);
     else cmd = { ...neutralCommand(), firePressed: true };
     if (order) cmd.aiOrder = order;
+  }
+  if (!tank.alive) mouseAimReady = false;
+  if (settings.mouseAim && !demoMode && gameStarted && tank.alive &&
+      !world.artilleryAim && !world.bomber?.playerControlled &&
+      document.pointerLockElement === renderer.domElement) {
+    if (!mouseAimReady) {
+      mouseAimYaw = tank.heading + tank.turretYaw;
+      mouseAimPitch = tank.gunPitch;
+      mouseAimReady = true;
+    }
+    const yawErr = angleDelta(mouseAimYaw, tank.heading + tank.turretYaw);
+    const pitchErr = mouseAimPitch - tank.gunPitch;
+    cmd.turretYaw = Math.max(-MOUSE_AIM_RATE, Math.min(MOUSE_AIM_RATE, yawErr * 2.6));
+    cmd.gunPitch = Math.max(-MOUSE_AIM_RATE, Math.min(MOUSE_AIM_RATE, pitchErr * 2.6));
+  }
+  if (document.pointerLockElement === renderer.domElement &&
+      (world.artilleryAim !== null || world.bomber?.playerControlled || world.phase === 'over')) {
+    document.exitPointerLock();
   }
   if (webrtcMode === 'host' && gameStarted) {
     if (document.hidden) hostWasHidden = true;

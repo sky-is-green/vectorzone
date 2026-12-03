@@ -12,6 +12,7 @@ describe('settings migration', () => {
     expect(s.director).toBe(false);
     expect(s.directorFirstPerson).toBe(false);
     expect(s.showUi).toBe(true);
+    expect(s.mouseAim).toBe(false);
   });
 
   it('migrates legacy solo mode to ffa', () => {

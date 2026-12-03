@@ -22,6 +22,7 @@ export interface Settings {
   director: boolean;
   directorFirstPerson: boolean;
   showUi: boolean;
+  mouseAim: boolean;
   volMaster: number;
   volSfx: number;
 }
@@ -42,6 +43,7 @@ export const DEFAULT_SETTINGS: Settings = {
   director: false,
   directorFirstPerson: false,
   showUi: true,
+  mouseAim: false,
   volMaster: 0.8,
   volSfx: 0.8,
 };
@@ -269,6 +271,16 @@ export function buildPanel(
     commit();
   };
   row('ui', ui);
+
+  const mouseAim = document.createElement('input');
+  mouseAim.type = 'checkbox';
+  mouseAim.id = 'setting-mouse-aim';
+  mouseAim.checked = s.mouseAim;
+  mouseAim.onchange = () => {
+    s.mouseAim = mouseAim.checked;
+    commit();
+  };
+  row('mouse aim (slower)', mouseAim);
 
   const vm = document.createElement('input');
   vm.type = 'range';
