@@ -687,6 +687,26 @@ canvas {
   gap: 4px;
 }
 
+#touch-controls .touch-orders {
+  display: grid;
+  grid-template-columns: repeat(3, 58px);
+  gap: 4px;
+  align-self: flex-end;
+  margin-bottom: 6px;
+  pointer-events: none;
+}
+
+#touch-controls .touch-orders[hidden] {
+  display: none;
+}
+
+#touch-controls .touch-order {
+  width: 58px;
+  height: 34px;
+  font-size: 8px;
+  letter-spacing: 0.4px;
+}
+
 #touch-controls .touch-action-row {
   display: grid;
   grid-template-columns: repeat(2, 58px);
@@ -797,9 +817,13 @@ canvas {
   #touch-controls .touch-action-row {
     grid-template-columns: repeat(2, 48px);
   }
+  #touch-controls .touch-orders {
+    grid-template-columns: repeat(3, 48px);
+  }
   #touch-controls .touch-power,
   #touch-controls .touch-deploy,
-  #touch-controls .touch-view {
+  #touch-controls .touch-view,
+  #touch-controls .touch-order {
     width: 48px;
   }
   #touch-controls .touch-fire,

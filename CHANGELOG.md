@@ -42,7 +42,8 @@ All notable changes to VECTORZONE are recorded here.
 - Forest TDM rebalanced: almost all pines form a dense central grove, while
   neutral mines and caltrops sit on the outer ring, making flanks cover-poor.
 - TDM squad orders: `F` follow, `G` attack, `H` defend; the human on each team
-  commands its AI teammates.
+  commands its AI teammates. Mobile gets FOLLOW / ATTACK / DEFEND buttons between
+  the sticks.
 - TDM AI now treats capture points as its primary objective: attack the current
   enemy stage, destroy the blocking gate pylon, hold the circle, then advance.
   Long-range contacts no longer stop the advance, and gate sieges take priority.

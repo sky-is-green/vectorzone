@@ -174,6 +174,7 @@ All three controls are also available in **OPTIONS** as `director cam`, `directo
 | `4` | Artillery bombard (9-kill streak, once per match) |
 | `C` | Periscope / chase camera; bomber chase / under-belly camera |
 | `F` / `G` / `H` (TDM) | Command AI teammates: follow / attack / defend |
+| Touch FOLLOW / ATTACK / DEFEND (TDM) | Same squad orders on mobile |
 | `Tab` (multiplayer) | Hold for the FFA scoreboard |
 | Mouse wheel / `[` `]` | Zoom the minimap |
 | `R` | Restart after the results screen |
@@ -254,7 +255,7 @@ and the tests execute it headlessly.
 | Check | Current |
 |---|---|
 | Tests | **336** |
-| Client size | **193.1 KB gzipped + 29.1 KB WebRTC + 22.8 KB QR chunks** (248.1 KB total, budget 300 KB) |
+| Client size | **193.2 KB gzipped + 29.1 KB WebRTC + 22.8 KB QR chunks** (248.2 KB total, budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

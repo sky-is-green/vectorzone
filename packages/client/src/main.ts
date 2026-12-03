@@ -1268,10 +1268,19 @@ if (touchEnabled) {
     };
   }
 
+  const orders = document.createElement('div');
+  orders.className = 'touch-orders';
+  orders.hidden = world.mode !== 'tdm';
+  orders.append(
+    makeKeyButton('FOLLOW', 'KeyF', 'touch-order'),
+    makeKeyButton('ATTACK', 'KeyG', 'touch-order'),
+    makeKeyButton('DEFEND', 'KeyH', 'touch-order'),
+  );
+
   const aimCluster = document.createElement('div');
   aimCluster.className = 'touch-cluster';
   aimCluster.append(fullscreen, actionRow, fire, aim);
-  touchRoot.append(driveCluster, aimCluster);
+  touchRoot.append(driveCluster, orders, aimCluster);
   document.body.append(touchRoot);
   const rotateHint = document.createElement('div');
   rotateHint.id = 'rotate-hint';
@@ -2059,9 +2068,11 @@ function frame(now: number): void {
   }
   let cmd = readCommand();
   if (demoMode) {
+    const order = cmd.aiOrder;
     const demo = world.tanks.find((t) => t.id === localTankId);
     if (demo?.alive && demoBrain) cmd = thinkBrain(world, demoBrain, demo);
     else cmd = { ...neutralCommand(), firePressed: true };
+    if (order) cmd.aiOrder = order;
   }
   if (webrtcMode === 'host' && gameStarted) {
     if (document.hidden) hostWasHidden = true;
