@@ -3,7 +3,7 @@
  * and MAZE is a fixed indestructible corridor layout for pathfinding and duels.
  */
 import { SOLID_PLACEMENTS } from './arena';
-import { MAZE_LAYOUT } from './maze-layout';
+import { MAZE_LAYOUT, MAZE_TDM_LAYOUT } from './maze-layout';
 import type { StructureKind } from './structure';
 import type { Fence } from './fence';
 
@@ -14,8 +14,6 @@ export interface Placement {
   x: number;
   z: number;
   indestructible?: boolean;
-  /** MAZE spawn corridor walls are omitted in TDM, where bases own the outside. */
-  ffaSpawnOnly?: boolean;
 }
 
 export interface MapSpawn {
@@ -34,6 +32,8 @@ export interface MapDef {
   id: MapId;
   label: string;
   placements: Placement[];
+  /** Optional TDM layout; MAZE uses a closed version with two base entrances. */
+  tdmPlacements?: Placement[];
   fences: Fence[];
   sky: SkyProfile;
   /** Fixed FFA spawn list; falls back to the shared perimeter spawns. */
@@ -47,9 +47,10 @@ const fence = (id: number, ax: number, az: number, bx: number, bz: number, pa: n
   ({ id, ax, az, bx, bz, pylonA: pa, pylonB: pb, height: 2.4 });
 
 const MAZE_PITCH = 18;
-export const MAZE_HALF = (MAZE_LAYOUT.n * MAZE_PITCH) / 2;
-const CELL = (i: number): number => (i - (MAZE_LAYOUT.n - 1) / 2) * MAZE_PITCH;
-const EDGE = (i: number): number => (i + 0.5 - (MAZE_LAYOUT.n - 1) / 2) * MAZE_PITCH;
+const MAZE_N = MAZE_LAYOUT.n;
+export const MAZE_HALF = (MAZE_N * MAZE_PITCH) / 2;
+const CELL = (i: number): number => (i - (MAZE_N - 1) / 2) * MAZE_PITCH;
+const EDGE = (i: number): number => (i + 0.5 - (MAZE_N - 1) / 2) * MAZE_PITCH;
 
 type MazeSide = 'w' | 'e' | 'n' | 's';
 
@@ -75,6 +76,11 @@ const MAZE_ENTRIES: MazeEntry[] = [
   { side: 'n', index: 3 },
 ];
 
+const MAZE_TDM_ENTRIES: MazeEntry[] = [
+  { side: 'w', index: 3 },
+  { side: 'e', index: 3 },
+];
+
 const entryCell = (entry: MazeEntry): { c: number; r: number } => {
   const last = MAZE_LAYOUT.n - 1;
   if (entry.side === 'w') return { c: 0, r: entry.index };
@@ -94,14 +100,17 @@ const entrySpawn = (entry: MazeEntry): MapSpawn => {
 
 export const MAZE_SPAWNS: MapSpawn[] = MAZE_ENTRIES.map(entrySpawn);
 
-/** Braided 7x7 maze with twelve sealed, one-player spawn corridors. */
-const mazePlacements = (): Placement[] => {
+/** Braided 7x7 maze. FFA has twelve one-player spawn corridors; TDM closes
+ * everything except the two entrances aligned with the mirrored bases. */
+const mazePlacements = (mode: 'ffa' | 'tdm'): Placement[] => {
   const out: Placement[] = [];
-  const wall = (kind: 'mazeWallX' | 'mazeWallZ', x: number, z: number, ffaSpawnOnly = false): void => {
-    out.push({ kind, x, z, indestructible: true, ffaSpawnOnly });
+  const wall = (kind: 'mazeWallX' | 'mazeWallZ', x: number, z: number): void => {
+    out.push({ kind, x, z, indestructible: true });
   };
-  const n = MAZE_LAYOUT.n;
-  const entryKeys = new Set(MAZE_ENTRIES.map((e) => {
+  const layout = mode === 'ffa' ? MAZE_LAYOUT : MAZE_TDM_LAYOUT;
+  const n = layout.n;
+  const entries = mode === 'ffa' ? MAZE_ENTRIES : MAZE_TDM_ENTRIES;
+  const entryKeys = new Set(entries.map((e) => {
     const { c, r } = entryCell(e);
     return `${c},${r}`;
   }));
@@ -109,7 +118,7 @@ const mazePlacements = (): Placement[] => {
 
   for (let r = 0; r < n; r++) {
     for (let c = 0; c < n; c++) {
-      const cell = MAZE_LAYOUT.cells[r * n + c];
+      const cell = layout.cells[r * n + c];
       // Internal walls: only east and north so each boundary is emitted once.
       if (c < n - 1 && !cell.e) wall('mazeWallZ', EDGE(c), CELL(r));
       if (r < n - 1 && !cell.n) wall('mazeWallX', CELL(c), EDGE(r));
@@ -121,22 +130,34 @@ const mazePlacements = (): Placement[] => {
     }
   }
 
-  // Each entrance gets its own sealed 18 m corridor with one way in. In TDM
-  // the mirrored bases replace these outside rooms.
-  for (const entry of MAZE_ENTRIES) {
-    const { c, r } = entryCell(entry);
-    if (entry.side === 'w' || entry.side === 'e') {
-      const sign = entry.side === 'w' ? -1 : 1;
-      const z = CELL(r);
-      wall('mazeWallX', sign * (MAZE_HALF + 9), z - 9, true);
-      wall('mazeWallX', sign * (MAZE_HALF + 9), z + 9, true);
-      wall('mazeWallZ', sign * (MAZE_HALF + 18), z, true);
-    } else {
-      const sign = entry.side === 's' ? -1 : 1;
-      const x = CELL(c);
-      wall('mazeWallZ', x - 9, sign * (MAZE_HALF + 9), true);
-      wall('mazeWallZ', x + 9, sign * (MAZE_HALF + 9), true);
-      wall('mazeWallX', x, sign * (MAZE_HALF + 18), true);
+  // FFA gets a sealed one-player corridor per entrance. TDM uses the bases
+  // already outside the west/east entrances.
+  if (mode === 'ffa') {
+    for (const entry of MAZE_ENTRIES) {
+      const { c, r } = entryCell(entry);
+      if (entry.side === 'w' || entry.side === 'e') {
+        const sign = entry.side === 'w' ? -1 : 1;
+        const z = CELL(r);
+        wall('mazeWallX', sign * (MAZE_HALF + 9), z - 9);
+        wall('mazeWallX', sign * (MAZE_HALF + 9), z + 9);
+        wall('mazeWallZ', sign * (MAZE_HALF + 18), z);
+      } else {
+        const sign = entry.side === 's' ? -1 : 1;
+        const x = CELL(c);
+        wall('mazeWallZ', x - 9, sign * (MAZE_HALF + 9));
+        wall('mazeWallZ', x + 9, sign * (MAZE_HALF + 9));
+        wall('mazeWallX', x, sign * (MAZE_HALF + 18));
+      }
+    }
+  } else {
+    // Run a sealed 24 m connector from each maze entrance to its T-base gate.
+    // It meets the existing stem walls, so the base compound is the only way
+    // in or out of that side of the maze.
+    for (const side of [-1, 1]) {
+      for (const offset of [9, 27, 45, 63]) {
+        wall('mazeWallX', side * (MAZE_HALF + offset), -12);
+        wall('mazeWallX', side * (MAZE_HALF + offset), 12);
+      }
     }
   }
   return out;
@@ -176,7 +197,8 @@ export const MAPS: Record<MapId, MapDef> = {
   maze: {
     id: 'maze',
     label: 'MAZE',
-    placements: mazePlacements(),
+    placements: mazePlacements('ffa'),
+    tdmPlacements: mazePlacements('tdm'),
     fences: [],
     sky: { storm: false, meteors: false, volcano: false },
     spawns: MAZE_SPAWNS,

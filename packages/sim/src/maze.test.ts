@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createWorld, stepWorld } from './world';
 import { makeStructure, type Structure } from './structure';
 import { BLOCK_SIZE } from './grid';
-import { MAZE_LAYOUT } from './maze-layout';
+import { MAZE_LAYOUT, MAZE_TDM_LAYOUT } from './maze-layout';
 import { createEnemyTank, type TankCommand } from './tank';
 import { createBrain } from './ai';
 import { MAZE_HALF, MAZE_SPAWNS } from './maps';
@@ -32,6 +32,38 @@ function blocked(world: ReturnType<typeof createWorld>, x: number, z: number, ma
 }
 
 const liveCells = (s: Structure): number => s.grid.cells.filter((c) => c).length;
+
+function mazeDistance(
+  layout: typeof MAZE_LAYOUT,
+  from: [number, number],
+  to: [number, number],
+): number {
+  const { n, cells } = layout;
+  const seen = new Int16Array(n * n).fill(-1);
+  const queue: number[] = [from[1] * n + from[0]];
+  seen[queue[0]] = 0;
+  const goal = to[1] * n + to[0];
+  for (let head = 0; head < queue.length; head++) {
+    const at = queue[head];
+    if (at === goal) return seen[at];
+    const c = at % n;
+    const r = Math.floor(at / n);
+    const cell = cells[at];
+    for (const [open, nc, nr] of [
+      [cell.n, c, r + 1],
+      [cell.e, c + 1, r],
+      [cell.s, c, r - 1],
+      [cell.w, c - 1, r],
+    ] as const) {
+      if (!open || nc < 0 || nr < 0 || nc >= n || nr >= n) continue;
+      const ni = nr * n + nc;
+      if (seen[ni] >= 0) continue;
+      seen[ni] = seen[at] + 1;
+      queue.push(ni);
+    }
+  }
+  return -1;
+}
 
 /** Coarse walkability check: can a tank-sized point cross the layout? */
 function walkable(world: ReturnType<typeof createWorld>, from: { x: number; z: number }, to: { x: number; z: number }): boolean {
@@ -85,6 +117,14 @@ describe('MAZE map', () => {
       const exits = Number(cell.n) + Number(cell.e) + Number(cell.s) + Number(cell.w);
       expect(exits).toBeGreaterThanOrEqual(2);
     }
+  });
+
+  it('gives TDM a closed, long two-entrance route with no dead ends', () => {
+    for (const cell of MAZE_TDM_LAYOUT.cells) {
+      const exits = Number(cell.n) + Number(cell.e) + Number(cell.s) + Number(cell.w);
+      expect(exits).toBeGreaterThanOrEqual(2);
+    }
+    expect(mazeDistance(MAZE_TDM_LAYOUT, [0, 3], [MAZE_TDM_LAYOUT.n - 1, 3])).toBeGreaterThanOrEqual(30);
   });
 
   it('has three openings per side and one entrance per spawn', () => {
@@ -178,15 +218,49 @@ describe('MAZE map', () => {
     }
   });
 
+  it('closes the maze in TDM and keeps the T-bases as the only spawn rooms', () => {
+    const w = createWorld(4, 'maze', 'mines', 'tdm', { humanCount: 4 });
+    const maze = w.structures.filter((s) => s.kind.startsWith('maze'));
+    expect(maze.length).toBeGreaterThan(20);
+    // Outside the perimeter there are only the two 24 m connector runs.
+    const outside = maze.filter((s) => Math.max(Math.abs(s.x), Math.abs(s.z)) > MAZE_HALF + 0.1);
+    expect(outside).toHaveLength(16);
+    for (const m of outside) {
+      expect(m.kind).toBe('mazeWallX');
+      expect(Math.abs(Math.abs(m.z) - 12)).toBeLessThan(0.1);
+      expect(Math.abs(m.x)).toBeLessThanOrEqual(MAZE_HALF + 63.1);
+    }
+    const west = maze.filter((s) => s.kind === 'mazeWallZ' && Math.abs(s.x + MAZE_HALF) < 0.1);
+    const east = maze.filter((s) => s.kind === 'mazeWallZ' && Math.abs(s.x - MAZE_HALF) < 0.1);
+    const south = maze.filter((s) => s.kind === 'mazeWallX' && Math.abs(s.z + MAZE_HALF) < 0.1);
+    const north = maze.filter((s) => s.kind === 'mazeWallX' && Math.abs(s.z - MAZE_HALF) < 0.1);
+    expect(west).toHaveLength(MAZE_LAYOUT.n - 1);
+    expect(east).toHaveLength(MAZE_LAYOUT.n - 1);
+    expect(south).toHaveLength(MAZE_LAYOUT.n);
+    expect(north).toHaveLength(MAZE_LAYOUT.n);
+    expect(west.some((s) => Math.abs(s.z) < 0.1)).toBe(false);
+    expect(east.some((s) => Math.abs(s.z) < 0.1)).toBe(false);
+    expect(w.bases).toHaveLength(2);
+    const a = w.bases.find((b) => b.team === 0)!;
+    const b = w.bases.find((b) => b.team === 1)!;
+    expect(w.tanks.filter((t) => t.human).map((t) => t.team).sort()).toEqual([0, 0, 1, 1]);
+    expect(walkable(w, { x: a.spawnX, z: a.spawnZ }, { x: b.spawnX, z: b.spawnZ })).toBe(true);
+  });
+
   it('TDM bases, capture circles and maze walls do not overlap', () => {
     const w = createWorld(4, 'maze', 'mines', 'tdm', { humanCount: 4 });
     const maze = w.structures.filter((s) => s.kind.startsWith('maze'));
     const base = w.structures.filter((s) => s.kind.startsWith('base'));
     expect(maze.length).toBeGreaterThan(20);
     expect(base.length).toBeGreaterThan(0);
+    const connector = (m: Structure): boolean =>
+      m.kind === 'mazeWallX' && Math.abs(Math.abs(m.z) - 12) < 0.1 && Math.abs(m.x) > MAZE_HALF + 0.1;
     for (const m of maze) {
       expect(m.indestructible).toBe(true);
-      for (const b of base) expect(overlaps(m, b), `maze/base ${m.id}/${b.id}`).toBe(false);
+      // Connector runs deliberately meet the existing T-base stem walls.
+      if (!connector(m)) {
+        for (const b of base) expect(overlaps(m, b), `maze/base ${m.id}/${b.id}`).toBe(false);
+      }
       for (const zone of w.bases) {
         for (const stage of zone.stages) {
           const h = halfExtents(m);

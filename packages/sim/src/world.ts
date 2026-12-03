@@ -607,12 +607,10 @@ export function createWorld(
   const ffaEdgeSpawns = mode === 'ffa' &&
     (map === 'battleground' || map === 'maze' || options.ffaEdgeSpawns === true || multiplayer);
   // Forest TDM keeps only trees from the map; fixed bases and neutral mines
-  // are added separately. Maze spawn corridors are FFA-only; TDM bases own the
-  // outside and connect straight to the maze entrances.
-  const rawPlacements = forestTdm ? def.placements.filter((p) => p.kind === 'pine') : def.placements;
-  const placements = mode === 'tdm'
-    ? rawPlacements.filter((p) => !p.ffaSpawnOnly)
-    : rawPlacements;
+  // are added separately. MAZE TDM uses its closed two-entrance layout so the
+  // bases remain the only outside spawn rooms.
+  const modePlacements = mode === 'tdm' && def.tdmPlacements ? def.tdmPlacements : def.placements;
+  const placements = forestTdm ? modePlacements.filter((p) => p.kind === 'pine') : modePlacements;
   const bases = mode === 'tdm' ? TDM_BASES.map((b) => ({ ...b })) : [];
   const start = bases[0];
   const ffaStart = mapSpawns[0];
