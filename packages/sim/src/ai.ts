@@ -118,6 +118,65 @@ const wrap = (a: number): number => {
 const dist2 = (a: { x: number; z: number }, b: { x: number; z: number }): number =>
   Math.hypot(a.x - b.x, a.z - b.z);
 
+const NAV_RADIUS = 2.4;
+
+/** Is a tank-sized point inside a live structure or outside the arena? */
+function blockedAt(w: World, x: number, z: number, radius = NAV_RADIUS): boolean {
+  if (Math.abs(x) > w.arenaHalf - radius || Math.abs(z) > w.arenaHalf - radius) return true;
+  for (const s of w.structures) {
+    if (!s.grid.cells.some((c) => c)) continue;
+    const hx = (s.grid.size.x * BLOCK_SIZE) / 2 + radius;
+    const hz = (s.grid.size.z * BLOCK_SIZE) / 2 + radius;
+    if (Math.abs(x - s.x) < hx && Math.abs(z - s.z) < hz) return true;
+  }
+  return false;
+}
+
+/** Sample the straight route; used so AI does not drive through cover. */
+function pathClear(w: World, from: Point, to: Point, radius = NAV_RADIUS): boolean {
+  const d = dist2(from, to);
+  const steps = Math.max(1, Math.ceil(d / 1.5));
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    if (blockedAt(w, from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t, radius)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Choose a near-clear heading when the direct path is blocked. */
+function steerToward(w: World, t: Tank, goal: Point, throttle: number, cmd: TankCommand): void {
+  const desired = angTo(t, goal);
+  if (pathClear(w, t, goal)) {
+    const dh = wrap(desired - t.heading);
+    cmd.turn = Math.abs(dh) < 0.025 ? 0 : clamp(dh * 1.6, -1, 1);
+    cmd.throttle = Math.abs(dh) > 1.1 ? Math.min(throttle, 0.2) : throttle;
+    return;
+  }
+  let best: { angle: number; score: number } | null = null;
+  const offsets = [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, 1.75, -1.75, 2.1, -2.1];
+  for (const offset of offsets) {
+    const angle = desired + offset;
+    const probe = {
+      x: t.x + Math.sin(angle) * 7,
+      z: t.z + Math.cos(angle) * 7,
+    };
+    if (blockedAt(w, probe.x, probe.z) || !pathClear(w, t, probe)) continue;
+    const score = Math.abs(offset) * 1.4 - Math.cos(wrap(angle - desired)) * 0.5;
+    if (!best || score < best.score) best = { angle, score };
+  }
+  if (!best) {
+    const dh = wrap(desired + Math.PI - t.heading);
+    cmd.turn = clamp(dh * 1.6, -1, 1);
+    cmd.throttle = -0.35;
+    return;
+  }
+  const dh = wrap(best.angle - t.heading);
+  cmd.turn = Math.abs(dh) < 0.025 ? 0 : clamp(dh * 1.6, -1, 1);
+  cmd.throttle = Math.abs(dh) > 1.1 ? Math.min(throttle * 0.7, 0.2) : throttle * 0.75;
+}
+
 interface TargetCandidate {
   id: number;
   k: Known;
@@ -185,15 +244,25 @@ function pickTarget(w: World, t: Tank, brain: AiBrain): TargetCandidate | null {
 }
 
 function newPatrolGoal(w: World, t: Tank): { x: number; z: number } {
-  const a = w.rng.next() * Math.PI * 2;
-  const r = 45 + w.rng.next() * 65;
-  return { x: clamp(t.x + Math.sin(a) * r, -190, 190), z: clamp(t.z + Math.cos(a) * r, -190, 190) };
+  let goal = { x: t.x, z: t.z };
+  for (let i = 0; i < 12; i++) {
+    const a = w.rng.next() * Math.PI * 2;
+    const r = 45 + w.rng.next() * 65;
+    goal = { x: clamp(t.x + Math.sin(a) * r, -190, 190), z: clamp(t.z + Math.cos(a) * r, -190, 190) };
+    if (!blockedAt(w, goal.x, goal.z) && pathClear(w, t, goal)) break;
+  }
+  return goal;
 }
 
 function newInvestigateGoal(w: World, center: { x: number; z: number }): { x: number; z: number } {
-  const a = w.rng.next() * Math.PI * 2;
-  const r = 18 + w.rng.next() * 22;
-  return { x: clamp(center.x + Math.sin(a) * r, -190, 190), z: clamp(center.z + Math.cos(a) * r, -190, 190) };
+  let goal = { x: center.x, z: center.z };
+  for (let i = 0; i < 5; i++) {
+    const a = w.rng.next() * Math.PI * 2;
+    const r = 18 + w.rng.next() * 22;
+    goal = { x: clamp(center.x + Math.sin(a) * r, -190, 190), z: clamp(center.z + Math.cos(a) * r, -190, 190) };
+    if (!blockedAt(w, goal.x, goal.z)) break;
+  }
+  return goal;
 }
 
 interface CoverGoal {
@@ -333,7 +402,7 @@ export function thinkBrain(w: World, brain: AiBrain, t: Tank): TankCommand {
       x: clamp(t.x + Math.sin(a) * 30, -190, 190),
       z: clamp(t.z + Math.cos(a) * 30, -190, 190),
     };
-    for (let i = 0; i < 6 && pointOccupied(w, escape, -1); i++) {
+    for (let i = 0; i < 12 && (pointOccupied(w, escape, -1) || !pathClear(w, t, escape)); i++) {
       const aa = w.rng.next() * Math.PI * 2;
       escape = {
         x: clamp(t.x + Math.sin(aa) * 30, -190, 190),
@@ -609,9 +678,7 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
   }
 
   if (goal) {
-    const dh = wrap(angTo(t, goal) - t.heading);
-    cmd.turn = Math.abs(dh) < 0.025 ? 0 : clamp(dh * 1.6, -1, 1);
-    cmd.throttle = Math.abs(dh) > 1.1 ? Math.min(throttle, 0.2) : throttle;
+    steerToward(w, t, goal, throttle, cmd);
   }
 
   if (turretDead) return cmd;

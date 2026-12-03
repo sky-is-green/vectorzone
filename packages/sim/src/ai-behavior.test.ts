@@ -96,6 +96,28 @@ describe('AI aim & hysteresis', () => {
     expect(hasLos(w, [0, 1.2, 0], [brain.coverGoal!.x, 0.45, brain.coverGoal!.z])).toBe(false);
   });
 
+  it('navigates around a wall instead of ramming it', () => {
+    const w = createWorld(7);
+    w.tanks = [createEnemyTank(1, 'slow', 0, 70, Math.PI)];
+    w.brains.set(1, createBrain('slow'));
+    w.awareness.clear();
+    w.nextSpawnTick = 1e9;
+    w.nextSuperTick = 1e9;
+    w.nextMissileTick = 1e9;
+    w.nextBomberTick = 1e9;
+    const wall = makeStructure(700, 'wall', 0, 50);
+    w.structures = [wall];
+    const before = wall.grid.cells.filter(Boolean).length;
+    const brain = w.brains.get(1)!;
+    brain.patrolGoal = { x: 0, z: 0 };
+    brain.mode = 'patrol';
+    for (let i = 0; i < 240; i++) {
+      brain.nextThink = 0;
+      stepWorld(w, []);
+    }
+    expect(wall.grid.cells.filter(Boolean).length).toBe(before);
+  });
+
   it('circles the target when no cover is nearby', () => {
     const w = duel(70, 'slow');
     w.structures = [];

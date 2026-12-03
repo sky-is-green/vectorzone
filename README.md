@@ -21,10 +21,12 @@ asset downloads.
   structures, and persistent debris.
 - **Information-limited combat.** Radar contacts come from gunfire, proximity,
   scanners, and scan pings; AI and the player share the same visibility rules.
+- **Environment-aware AI.** Path probes and local steering avoid walls, trees,
+  and base structures while moving to cover, instead of ramming them.
 - **A full kill-streak ladder.** Missile strike, supertank, player-flown
   bomber, and a once-per-match top-down artillery bombard.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
-  and covered by 312 tests.
+  and covered by 313 tests.
 
 ## Play
 
@@ -221,8 +223,8 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **312** |
-| Client size | **187.4 KB gzipped + 29.1 KB WebRTC + 22.8 KB QR chunks** (242.4 KB total, budget 300 KB) |
+| Tests | **313** |
+| Client size | **187.7 KB gzipped + 29.1 KB WebRTC + 22.8 KB QR chunks** (242.7 KB total, budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

@@ -188,7 +188,12 @@ Every knob is per-map/per-mode tunable data — the "tone it down" dial is a con
 ## 7. Architecture
 
 - **AI is just another command producer.** Each AI entity emits the same `TankCommand {throttle, turn, turretYaw, gunPitch, fire}` a player does, on its perception tick. The sim can't tell AI from human — which is exactly why it all runs host-authoritative with zero extra net code.
-- **Steering** is seek/orbit plus lightweight perimeter sampling for cover. There is no full pathfinding yet; local obstacle navigation remains a known limitation. Combat stuck detection triggers a short escape move without dropping engage mode.
+- **Steering** is seek/orbit plus lightweight perimeter sampling for cover.
+  Short forward path probes and local angle steering avoid walls, trees, base
+  structures, and arena bounds; cover points are approached around their
+  structure instead of through it. There is still no full A* pathfinder, so
+  very large concave compounds can fall back to the stuck-escape move. Combat
+  stuck detection triggers a short clear escape without dropping engage mode.
 - **Pressure memory** records only shots that hit or pass near a tank, per attacker. AI never reads another brain's target choice, preserving the shared imperfect-information rule.
 - **Debug overlay** (toggle): intent lines, LOS rays, aim cones, memory ghosts. Invaluable for tuning, and a great learning window into how the AI thinks.
 
