@@ -39,6 +39,10 @@ All notable changes to VECTORZONE are recorded here.
 - Multiplayer TDM with alternating teams, base spawns, capture snapshots, and team HUD.
 - Environment-aware AI steering: path probes, cover approach around obstacles,
   and clear stuck escapes for walls, trees, and base structures.
+- New MAZE map: fixed indestructible corridor walls, valid FFA and TDM spawns,
+  and an A* navigation grid so AI and missiles handle the corridors.
+- Missiles hold altitude through attack mode and dive late, clearing maze walls
+  and tall cover on the way to ground targets.
 - Lobby ready-up and countdown, host settings for mode/map/ability/capacity, and rehost.
 - Host capacity selector (2–8 players), touch controls for phones/tablets,
   `DIRECT`/`RELAY` + RTT diagnostics, host-tab background warning, multiplayer

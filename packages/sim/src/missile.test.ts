@@ -80,7 +80,7 @@ describe('missile targeting + lifetime', () => {
     expect(dot).toBeCloseTo(1);
   });
 
-  it('stays high until acquisition, then enters attack mode and descends', () => {
+  it('stays high through attack mode and only dives at terminal range', () => {
     const w = quietWorld();
     w.missiles.push(missile({ pos: [0, 20, 120], speed: 16, tracking: false, turnRate: 0.25 }));
     stepWorld(w, [N]);
@@ -90,6 +90,9 @@ describe('missile targeting + lifetime', () => {
     w.missiles[0].pos = [0, 20, 70];
     stepWorld(w, [N]);
     expect(w.missiles[0].mode).toBe('attack');
+    expect(w.missiles[0].dir[1]).toBeCloseTo(0);
+    w.missiles[0].pos = [0, 20, 20];
+    stepWorld(w, [N]);
     expect(w.missiles[0].dir[1]).toBeLessThan(0);
   });
 
@@ -174,6 +177,28 @@ describe('missile targeting + lifetime', () => {
     }
     expect(impact).toBe(true);
     expect(tree.grid.cells.filter((c) => c).length).toBeLessThan(before);
+  });
+
+  it('clears indestructible maze walls with a late terminal dive', () => {
+    const w = quietWorld();
+    const wall = makeStructure(700, 'mazeWallX', 0, 12, undefined, true);
+    w.structures = [wall];
+    const before = wall.grid.cells.filter((c) => c).length;
+    w.missiles.push(missile({
+      pos: [0, 12, 60],
+      dir: [0, 0, -1],
+      speed: 16,
+      targetId: 0,
+    }));
+    let impact: { x: number; z: number } | null = null;
+    for (let i = 0; i < 240 && w.missiles.length; i++) {
+      stepWorld(w, [N]);
+      const blast = w.events.find((e) => e.kind === 'explosion' && e.source === 'missile');
+      if (blast && blast.kind === 'explosion') impact = { x: blast.pos[0], z: blast.pos[2] };
+    }
+    expect(impact).not.toBeNull();
+    expect(Math.abs(impact!.z)).toBeLessThan(5);
+    expect(wall.grid.cells.filter((c) => c).length).toBe(before);
   });
 
   it('uses swept 3-D collision above the old 3 m cutoff', () => {

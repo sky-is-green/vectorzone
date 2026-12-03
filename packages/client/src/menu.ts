@@ -166,7 +166,7 @@ export function createStartMenu(
     return select;
   };
   const modeSelect = selectField('MODE', [['ffa', 'FFA'], ['tdm', 'TDM']], 'ffa');
-  const mapSelect = selectField('MAP', [['battleground', 'BATTLEGROUND'], ['classic', 'FOREST']], 'battleground');
+  const mapSelect = selectField('MAP', [['battleground', 'BATTLEGROUND'], ['classic', 'FOREST'], ['maze', 'MAZE']], 'battleground');
   const abilitySelect = selectField(
     'ABILITY',
     [['mines', 'MINES'], ['caltrops', 'CALTROPS'], ['scanner', 'SCANNER'], ['shield', 'SHIELD']],

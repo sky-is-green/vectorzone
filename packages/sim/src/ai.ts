@@ -61,6 +61,10 @@ export interface AiBrain {
   nextFleeSeekTick: number;
   avoidGoal: { x: number; z: number } | null;
   reposition: { x: number; z: number } | null;
+  /** Cached A* waypoints for the current destination. */
+  path: Point[];
+  pathGoal: Point | null;
+  pathTick: number;
   nextThink: number;
   lastTargetSwitchTick: number;
   stuckTicks: number;
@@ -94,6 +98,9 @@ export function createBrain(kind: AiKind, playerTracker = false): AiBrain {
     nextFleeSeekTick: 0,
     avoidGoal: null,
     reposition: null,
+    path: [],
+    pathGoal: null,
+    pathTick: -9999,
     nextThink: 0,
     lastTargetSwitchTick: -9999,
     stuckTicks: 0,
@@ -241,6 +248,180 @@ function pickTarget(w: World, t: Tank, brain: AiBrain): TargetCandidate | null {
   if (current && w.tick - brain.lastTargetSwitchTick < 180) return current;
   const ffa = candidates.filter((c) => !isHuman(c.id)).sort((a, b) => b.k.tick - a.k.tick);
   return ffa[0] ?? candidates.sort((a, b) => b.k.tick - a.k.tick)[0] ?? null;
+}
+
+const NAV_CELL = 4;
+const NAV_MIN = -190;
+const NAV_SIZE = Math.ceil((190 - NAV_MIN) / NAV_CELL);
+const navCache = new WeakMap<World, { tick: number; blocked: Uint8Array }>();
+
+function navGrid(w: World): Uint8Array {
+  const cached = navCache.get(w);
+  if (cached && w.tick - cached.tick < 60) return cached.blocked;
+  const blocked = new Uint8Array(NAV_SIZE * NAV_SIZE);
+  for (let z = 0; z < NAV_SIZE; z++) {
+    for (let x = 0; x < NAV_SIZE; x++) {
+      if (blockedAt(w, NAV_MIN + (x + 0.5) * NAV_CELL, NAV_MIN + (z + 0.5) * NAV_CELL)) {
+        blocked[z * NAV_SIZE + x] = 1;
+      }
+    }
+  }
+  navCache.set(w, { tick: w.tick, blocked });
+  return blocked;
+}
+
+function cellIndex(x: number, z: number): number {
+  const cx = clamp(Math.floor((x - NAV_MIN) / NAV_CELL), 0, NAV_SIZE - 1);
+  const cz = clamp(Math.floor((z - NAV_MIN) / NAV_CELL), 0, NAV_SIZE - 1);
+  return cz * NAV_SIZE + cx;
+}
+
+function nearestFree(blocked: Uint8Array, index: number): number | null {
+  if (!blocked[index]) return index;
+  const cx = index % NAV_SIZE;
+  const cz = Math.floor(index / NAV_SIZE);
+  for (let r = 1; r <= 6; r++) {
+    for (let dz = -r; dz <= r; dz++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
+        const x = cx + dx;
+        const z = cz + dz;
+        if (x < 0 || z < 0 || x >= NAV_SIZE || z >= NAV_SIZE) continue;
+        const i = z * NAV_SIZE + x;
+        if (!blocked[i]) return i;
+      }
+    }
+  }
+  return null;
+}
+
+/** Basic 8-way A* over a 4 m navigation grid. */
+function findPath(w: World, from: Point, to: Point): Point[] {
+  const blocked = navGrid(w);
+  const start = nearestFree(blocked, cellIndex(from.x, from.z));
+  const goal = nearestFree(blocked, cellIndex(to.x, to.z));
+  if (start === null || goal === null) return [];
+  if (start === goal) return [to];
+
+  const g = new Float32Array(NAV_SIZE * NAV_SIZE).fill(Infinity);
+  const f = new Float32Array(NAV_SIZE * NAV_SIZE).fill(Infinity);
+  const parent = new Int32Array(NAV_SIZE * NAV_SIZE).fill(-1);
+  const closed = new Uint8Array(NAV_SIZE * NAV_SIZE);
+  const open: number[] = [];
+  const gx = goal % NAV_SIZE;
+  const gz = Math.floor(goal / NAV_SIZE);
+  const heuristic = (i: number): number => {
+    const dx = Math.abs((i % NAV_SIZE) - gx);
+    const dz = Math.abs(Math.floor(i / NAV_SIZE) - gz);
+    return Math.max(dx, dz) + 0.4142 * Math.min(dx, dz);
+  };
+  const push = (i: number): void => {
+    open.push(i);
+    let at = open.length - 1;
+    while (at > 0) {
+      const p = (at - 1) >> 1;
+      if (f[open[p]] <= f[open[at]]) break;
+      [open[p], open[at]] = [open[at], open[p]];
+      at = p;
+    }
+  };
+  const pop = (): number => {
+    const top = open[0];
+    const last = open.pop()!;
+    if (open.length) {
+      open[0] = last;
+      let at = 0;
+      for (;;) {
+        const l = at * 2 + 1;
+        const r = l + 1;
+        let best = at;
+        if (l < open.length && f[open[l]] < f[open[best]]) best = l;
+        if (r < open.length && f[open[r]] < f[open[best]]) best = r;
+        if (best === at) break;
+        [open[at], open[best]] = [open[best], open[at]];
+        at = best;
+      }
+    }
+    return top;
+  };
+
+  g[start] = 0;
+  f[start] = heuristic(start);
+  push(start);
+  let visited = 0;
+  while (open.length && visited++ < 18000) {
+    const current = pop();
+    if (closed[current]) continue;
+    closed[current] = 1;
+    if (current === goal) {
+      const cells: number[] = [];
+      for (let at = current; at !== -1; at = parent[at]) cells.push(at);
+      cells.reverse();
+      const points = cells.map((i) => ({
+        x: NAV_MIN + ((i % NAV_SIZE) + 0.5) * NAV_CELL,
+        z: NAV_MIN + (Math.floor(i / NAV_SIZE) + 0.5) * NAV_CELL,
+      }));
+      // Pull the path taut so the AI does not zig-zag through grid corners.
+      const out: Point[] = [];
+      let i = 0;
+      while (i < points.length - 1) {
+        let next = i + 1;
+        for (let j = points.length - 1; j > i; j--) {
+          if (pathClear(w, points[i], points[j])) {
+            next = j;
+            break;
+          }
+        }
+        out.push(points[next]);
+        i = next;
+      }
+      return out;
+    }
+    const cx = current % NAV_SIZE;
+    const cz = Math.floor(current / NAV_SIZE);
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dz === 0) continue;
+        const nx = cx + dx;
+        const nz = cz + dz;
+        if (nx < 0 || nz < 0 || nx >= NAV_SIZE || nz >= NAV_SIZE) continue;
+        const ni = nz * NAV_SIZE + nx;
+        if (blocked[ni] || closed[ni]) continue;
+        if (dx !== 0 && dz !== 0 && (blocked[cz * NAV_SIZE + nx] || blocked[nz * NAV_SIZE + cx])) continue;
+        const cost = dx !== 0 && dz !== 0 ? 1.4142 : 1;
+        if (g[current] + cost >= g[ni]) continue;
+        parent[ni] = current;
+        g[ni] = g[current] + cost;
+        f[ni] = g[ni] + heuristic(ni);
+        push(ni);
+      }
+    }
+  }
+  return [];
+}
+
+function followPath(
+  w: World,
+  t: Tank,
+  brain: AiBrain,
+  goal: Point,
+  throttle: number,
+  cmd: TankCommand,
+): void {
+  if (pathClear(w, t, goal)) {
+    brain.path = [];
+    brain.pathGoal = null;
+    steerToward(w, t, goal, throttle, cmd);
+    return;
+  }
+  const changed = !brain.pathGoal || dist2(brain.pathGoal, goal) > 4;
+  if (changed || w.tick - brain.pathTick > 120) {
+    brain.path = findPath(w, t, goal);
+    brain.pathGoal = { x: goal.x, z: goal.z };
+    brain.pathTick = w.tick;
+  }
+  while (brain.path.length && dist2(t, brain.path[0]) < 2.5) brain.path.shift();
+  steerToward(w, t, brain.path[0] ?? goal, throttle, cmd);
 }
 
 function newPatrolGoal(w: World, t: Tank): { x: number; z: number } {
@@ -678,7 +859,7 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
   }
 
   if (goal) {
-    steerToward(w, t, goal, throttle, cmd);
+    followPath(w, t, brain, goal, throttle, cmd);
   }
 
   if (turretDead) return cmd;

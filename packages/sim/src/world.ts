@@ -201,6 +201,7 @@ export interface PlayerState {
 
 export interface World {
   readonly seed: number;
+  readonly mapId: MapId;
   mode: 'ffa' | 'tdm';
   tick: number;
   rng: Rng;
@@ -597,7 +598,7 @@ export function createWorld(
   const multiplayer = humanCount > 1;
   const forestTdm = mode === 'tdm' && map === 'classic';
   const ffaEdgeSpawns = mode === 'ffa' &&
-    (map === 'battleground' || options.ffaEdgeSpawns === true || multiplayer);
+    (map === 'battleground' || map === 'maze' || options.ffaEdgeSpawns === true || multiplayer);
   // Forest TDM keeps only trees from the map; fixed bases and neutral mines
   // are added separately.
   const placements = forestTdm ? def.placements.filter((p) => p.kind === 'pine') : def.placements;
@@ -611,6 +612,7 @@ export function createWorld(
     : ffaEdgeSpawns ? Math.atan2(-spawnX, -spawnZ) : 0;
   const w: World = {
     seed,
+    mapId: map,
     mode,
     tick: 0,
     rng: createRng(seed),
@@ -636,7 +638,7 @@ export function createWorld(
     // fresh grids per world: module-level layouts must never be shared/mutated.
     // Map placements keep their fixed 100+ ids (fences reference pylons by id),
     // so runtime ids must start above them or dense-forest pines collide.
-    structures: placements.map((p, i) => makeStructure(100 + i, p.kind, p.x, p.z)),
+    structures: placements.map((p, i) => makeStructure(100 + i, p.kind, p.x, p.z, undefined, p.indestructible)),
     shells: [],
     chunks: [],
     rubble: [],
@@ -709,7 +711,7 @@ export function createWorld(
   }
   if (mode === 'tdm') setupTdmBases(w);
   if (options.denseForest && map === 'classic') addDenseForest(w);
-  if (forestTdm || map === 'battleground' || (mode === 'ffa' && ffaEdgeSpawns)) addNeutralHazards(w, map, mode);
+  if (map !== 'maze' && (forestTdm || map === 'battleground' || (mode === 'ffa' && ffaEdgeSpawns))) addNeutralHazards(w, map, mode);
   return w;
 }
 
@@ -898,6 +900,7 @@ function destroyCell(w: World, ctx: GridCtx, c: V3, damaged: Damaged, by: number
 }
 
 function damageCell(w: World, ctx: GridCtx, c: V3, dmg: number, damaged: Damaged, by: number | null, source: 'shell' | Blast['source'] = 'shell'): void {
+  if (ctx.structure?.indestructible) return;
   if (ctx.tank && isPilotingBomber(w, ctx.tank)) return;
   const b = getCell(ctx.g, c[0], c[1], c[2]);
   if (!b) return;
@@ -1033,6 +1036,13 @@ function stepShells(w: World, damaged: Damaged): void {
       if (cand.ctx.tank) {
         w.lastHitBy.set(cand.ctx.tank.id, sh.owner);
         w.lastHitSource.set(cand.ctx.tank.id, 'shell');
+      }
+      if (cand.ctx.structure?.indestructible) {
+        // Maze walls stop fire cold instead of leaking blocks through the
+        // normal penetration path.
+        sh.alive = false;
+        w.events.push({ kind: 'shellImpact', pos: wp });
+        break;
       }
       const cost = PEN_COST[b.type];
       if (sh.budget < cost) {
@@ -1756,7 +1766,7 @@ function pushOutOfBaseWalls(w: World, t: Tank): void {
     let bestNx = 0;
     let bestNz = 0;
     for (const s of w.structures) {
-      if (!isBaseWall(s) || !s.grid.cells.some((c) => c)) continue;
+      if ((!isBaseWall(s) && !s.indestructible) || !s.grid.cells.some((c) => c)) continue;
       const sx = (s.grid.size.x * BLOCK_SIZE) / 2;
       const sz = (s.grid.size.z * BLOCK_SIZE) / 2;
       if (t.x < s.x - sx - radius || t.x > s.x + sx + radius) continue;
@@ -1970,7 +1980,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     const reach = Math.hypot(halfX, halfZ) + BLOCK_SIZE;
     const tankTop = t.hull.size.y * BLOCK_SIZE;
     for (const s of w.structures) {
-      if (isBaseWall(s)) continue;
+      if (isBaseWall(s) || s.indestructible) continue;
       const hx = (s.grid.size.x * BLOCK_SIZE) / 2 + reach;
       const hz = (s.grid.size.z * BLOCK_SIZE) / 2 + reach;
       if (Math.abs(t.x - s.x) > hx || Math.abs(t.z - s.z) > hz) continue;

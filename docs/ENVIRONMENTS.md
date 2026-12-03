@@ -156,8 +156,9 @@ One sim system schedules everything:
 |---|---|---|
 | **FOREST** | Crafted pine battlefield; TDM strips it to trees plus neutral hazards | Volcano only |
 | **BATTLEGROUND** | No trees; open lanes, hard cover, dense neutral mine/caltrop fields | Volcano only |
+| **MAZE** | Fixed indestructible wall modules; coarse corridors with no hazards | None |
 
-The four-map pool was reduced to these two on 2026-12-01.
+The 2026-12-01 two-map pool gained MAZE as a pathfinding and close-quarters arena.
 
 Arenas are JSON-ish layouts (object placements + block grids + event profile), so multiplayer maps, a future editor, and community sharing are trivial.
 

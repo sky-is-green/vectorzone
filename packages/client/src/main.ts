@@ -36,6 +36,7 @@ import {
   SHELL_COOLDOWN,
   type LobbyState,
   type AbilityId,
+  type MapId,
   type PlayerSnapshot,
   type Tank,
   type TankSnapshot,
@@ -107,7 +108,7 @@ const mpEnabled = (webrtcMode === 'host' || webrtcMode === 'join') && webrtcCode
 const mpRoom = webrtcCode || 'LOBBY';
 const mpMode: 'ffa' | 'tdm' = params.get('mode') === 'tdm' ? 'tdm' : 'ffa';
 const mpPlayers = Math.max(2, Math.min(8, Number(params.get('players') ?? 2) || 2));
-const mpMap: 'classic' | 'battleground' = params.get('map') === 'battleground' ? 'battleground' : 'classic';
+const mpMap: MapId = params.get('map') === 'maze' ? 'maze' : params.get('map') === 'battleground' ? 'battleground' : 'classic';
 const mpAbilityParam = params.get('ability');
 const mpAbility: AbilityId =
   mpAbilityParam === 'scanner' || mpAbilityParam === 'shield' || mpAbilityParam === 'caltrops'
@@ -1722,7 +1723,7 @@ if (!mpEnabled) {
       const modeInput = makeSetting('MODE', [['ffa', 'FFA'], ['tdm', 'TDM']], lobby?.mode ?? mpMode);
       const mapInput = makeSetting(
         'MAP',
-        [['battleground', 'BATTLEGROUND'], ['classic', 'FOREST']],
+        [['battleground', 'BATTLEGROUND'], ['classic', 'FOREST'], ['maze', 'MAZE']],
         lobby?.map ?? mpMap,
       );
       const abilityInput = makeSetting(
@@ -1745,7 +1746,7 @@ if (!mpEnabled) {
       apply.onclick = () => {
         mp?.rehost({
           mode: modeInput.value === 'tdm' ? 'tdm' : 'ffa',
-          map: mapInput.value === 'classic' ? 'classic' : 'battleground',
+          map: mapInput.value === 'maze' ? 'maze' : mapInput.value === 'classic' ? 'classic' : 'battleground',
           ability: abilityInput.value as AbilityId,
           players: Number(playersInput.value),
         });

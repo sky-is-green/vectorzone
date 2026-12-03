@@ -7,7 +7,12 @@ import { getCell, parseLayout, setCell, type BlockGrid } from './grid';
 import { SOLID_PLACEMENTS, solidGrid, type SolidKind } from './arena';
 import type { V3 } from './raycast';
 
-export type StructureKind = 'wall' | 'wallZ' | 'wallLong' | 'wallZLong' | 'baseWallX' | 'baseWallZ' | 'bunker' | 'tower' | 'depot' | 'rocks' | 'scan' | 'beacon' | 'pylon' | SolidKind;
+export type StructureKind =
+  | 'mazeWallX'
+  | 'mazeWallZ'
+  | 'wall' | 'wallZ' | 'wallLong' | 'wallZLong' | 'baseWallX' | 'baseWallZ'
+  | 'bunker' | 'tower' | 'depot' | 'rocks' | 'scan' | 'beacon' | 'pylon'
+  | SolidKind;
 
 export interface Structure {
   id: number;
@@ -19,6 +24,8 @@ export interface Structure {
   owner?: number;
   /** Tick at which a deployed structure is removed. */
   untilTick?: number;
+  /** Map maze walls: never lose cells or get rammed over. */
+  indestructible?: boolean;
 }
 
 const WALL: string[][] = [
@@ -113,8 +120,18 @@ const BEACON: string[][] = [
   ['...', '.G.', '...'],
 ];
 
+// Maze modules: 24 m long, 0.9 m thick, 3.6 m high. They are indestructible.
+const MAZE_WALL_X: string[][] = Array.from({ length: 12 }, () => [
+  'H'.repeat(80), 'H'.repeat(80), 'H'.repeat(80),
+]);
+const MAZE_WALL_Z: string[][] = Array.from({ length: 12 }, () =>
+  Array(80).fill('HHH'),
+);
+
 export function structureGrid(kind: StructureKind): BlockGrid {
   switch (kind) {
+    case 'mazeWallX': return parseLayout(MAZE_WALL_X);
+    case 'mazeWallZ': return parseLayout(MAZE_WALL_Z);
     case 'wall': return parseLayout(WALL);
     case 'wallZ': return parseLayout(WALL_Z);
     case 'wallLong': return parseLayout(WALL_LONG);
@@ -138,8 +155,9 @@ export function makeStructure(
   x: number,
   z: number,
   owner?: number,
+  indestructible = false,
 ): Structure {
-  return { id, kind, grid: structureGrid(kind), x, z, owner };
+  return { id, kind, grid: structureGrid(kind), x, z, owner, indestructible };
 }
 
 /** Classic additions for M3: cover that erodes, a depot that chains. */
