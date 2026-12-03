@@ -2095,7 +2095,7 @@ function frame(now: number): void {
     directorCam.active = false;
     directorCam.keys.clear();
   }
-  let cmd = readCommand();
+  let cmd = readCommand(dt);
   if (demoMode) {
     const order = cmd.aiOrder;
     const demo = world.tanks.find((t) => t.id === localTankId);

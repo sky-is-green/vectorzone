@@ -30,7 +30,7 @@ asset downloads.
 - **A full kill-streak ladder.** Missile strike, supertank, player-flown
   bomber, and a once-per-match top-down artillery bombard.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
-  and covered by 336 tests.
+  and covered by 339 tests.
 
 ## Play
 
@@ -163,8 +163,8 @@ All three controls are also available in **OPTIONS** as `director cam`, `directo
 |---|---|
 | `W` / `S` | Throttle forward / reverse |
 | `A` / `D` | Rotate hull |
-| `←` / `→` | Rotate turret |
-| `↑` / `↓` | Gun elevation |
+| `←` / `→` | Rotate turret (accelerated, with quick release) |
+| `↑` / `↓` | Gun elevation (accelerated, with quick release) |
 | `Space` | Fire |
 | `E` | Deploy the selected ability |
 | `B` / on-screen button | Self-destruct when DRIVE is at 0% |
@@ -255,8 +255,8 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **336** |
-| Client size | **193.6 KB gzipped + 29.1 KB WebRTC + 22.8 KB QR chunks** (248.6 KB total, budget 300 KB) |
+| Tests | **339** |
+| Client size | **193.7 KB gzipped + 29.1 KB WebRTC + 22.8 KB QR chunks** (248.7 KB total, budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

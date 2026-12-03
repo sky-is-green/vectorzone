@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hullTurnAxisFromKeys, turretAxisFromKeys } from './input';
+import { accelerateAxis, hullTurnAxisFromKeys, turretAxisFromKeys } from './input';
 import { enemyColor } from './hud';
 
 describe('turret control sign', () => {
@@ -12,6 +12,23 @@ describe('turret control sign', () => {
   it('both or neither is neutral', () => {
     expect(turretAxisFromKeys(false, false)).toBe(0);
     expect(turretAxisFromKeys(true, true)).toBe(0);
+  });
+});
+
+describe('digital aim acceleration', () => {
+  it('ramps into full turret rate instead of snapping', () => {
+    expect(accelerateAxis(0, 1, 1 / 60, 3.2, 9)).toBeLessThan(0.1);
+  });
+  it('reaches the full rate after a short hold', () => {
+    let v = 0;
+    for (let i = 0; i < 30; i++) v = accelerateAxis(v, 1, 1 / 60, 3.2, 9);
+    expect(v).toBe(1);
+  });
+  it('decelerates quickly after release', () => {
+    expect(accelerateAxis(1, 0, 1 / 60, 3.2, 9)).toBeLessThan(1);
+    let v = 1;
+    for (let i = 0; i < 8; i++) v = accelerateAxis(v, 0, 1 / 60, 3.2, 9);
+    expect(v).toBe(0);
   });
 });
 

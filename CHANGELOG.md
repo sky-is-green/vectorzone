@@ -46,6 +46,8 @@ All notable changes to VECTORZONE are recorded here.
   the sticks.
 - Optional mouse turret aiming (`OPTIONS → mouse aim`), with a capped slew rate
   below the keyboard/button maximum so it cannot out-turn button users.
+- Arrow-key turret and gun control now accelerate and decelerate instead of
+  snapping to full rate, making fine aim easier.
 - TDM AI now treats capture points as its primary objective: attack the current
   enemy stage, destroy the blocking gate pylon, hold the circle, then advance.
   Long-range contacts no longer stop the advance, and gate sieges take priority.
