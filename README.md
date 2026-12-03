@@ -30,7 +30,7 @@ asset downloads.
 - **A full kill-streak ladder.** Missile strike, supertank, player-flown
   bomber, and a once-per-match top-down artillery bombard.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
-  and covered by 329 tests.
+  and covered by 331 tests.
 
 ## Play
 
@@ -133,6 +133,21 @@ name, radar contact, killfeed entry, and scoreboard row.
 
 FFA spawns at the arena perimeter. Hazard fields are kept clear of every spawn.
 
+## AI demo matches
+
+For recording, append `?demo=1` to run an AI-controlled match without the start menu:
+
+```
+?demo=1&mode=ffa&map=classic&minutes=5
+?demo=1&mode=ffa&map=battleground&minutes=5
+?demo=1&mode=ffa&map=maze&minutes=5
+?demo=1&mode=tdm&map=classic&minutes=5
+?demo=1&mode=tdm&map=battleground&minutes=5
+?demo=1&mode=tdm&map=maze&minutes=5
+```
+
+The local tank is driven by AI, so the match plays itself. Add `seed=1234` for a different match, and stop recording when the results screen appears.
+
 ## Controls
 
 | Input | Action |
@@ -228,8 +243,8 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **329** |
-| Client size | **190.8 KB gzipped + 29.1 KB WebRTC + 22.8 KB QR chunks** (245.8 KB total, budget 300 KB) |
+| Tests | **331** |
+| Client size | **191.2 KB gzipped + 29.1 KB WebRTC + 22.8 KB QR chunks** (246.2 KB total, budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

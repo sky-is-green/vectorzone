@@ -21,16 +21,19 @@ import {
   ARTILLERY_SPREAD,
   BLOCK_SIZE,
   createAbilityRuntime,
+  createBrain,
   createWorld,
+  neutralCommand,
   stepTank,
   stepWorld,
+  thinkBrain,
   TICK_DT,
+  TICK_RATE,
   traceShot,
   turretForward,
   turretToWorld,
   fenceAlive,
   abilityCooldownTicks,
-  MATCH_TICKS,
   PLAYABLE_ABILITY_IDS,
   roomSeed,
   SHELL_COOLDOWN,
@@ -102,9 +105,22 @@ const scanEdgeMat = makeLineMaterial(0x35e0ff, 1.8);
 // --- sim + tank visuals ----------------------------------------------------
 const settings = loadSettings();
 const params = new URLSearchParams(window.location.search);
+const demoMode = params.get('demo') === '1' || params.get('ai') === '1';
+const demoMinutes = Math.max(1, Math.min(10, Number(params.get('minutes') ?? 5) || 5));
+const demoMatchTicks = Math.round(demoMinutes * 60 * TICK_RATE);
+const demoSeed = params.get('seed')
+  ? Math.abs(Math.floor(Number(params.get('seed')) || 0)) >>> 0
+  : 0xb477e2;
+const demoMap: MapId = params.get('map') === 'maze' ? 'maze' : params.get('map') === 'battleground' ? 'battleground' : 'classic';
+const demoModeName: 'ffa' | 'tdm' = params.get('mode') === 'tdm' ? 'tdm' : 'ffa';
+if (demoMode) {
+  settings.map = demoMap;
+  settings.mode = demoModeName;
+  settings.ability = 'mines';
+}
 const webrtcMode = params.get('webrtc');
 const webrtcCode = (params.get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-const mpEnabled = (webrtcMode === 'host' || webrtcMode === 'join') && webrtcCode.length >= 4;
+const mpEnabled = !demoMode && (webrtcMode === 'host' || webrtcMode === 'join') && webrtcCode.length >= 4;
 const mpRoom = webrtcCode || 'LOBBY';
 const mpMode: 'ffa' | 'tdm' = params.get('mode') === 'tdm' ? 'tdm' : 'ffa';
 const mpPlayers = Math.max(2, Math.min(8, Number(params.get('players') ?? 2) || 2));
@@ -142,10 +158,22 @@ const world = mpEnabled
       humanCount: mpPlayers,
       ffaEdgeSpawns: mpMode === 'ffa',
     })
-  : createWorld(0xb477e2, settings.map, settings.ability, settings.mode, {
-      denseForest: settings.map === 'classic',
-      ffaEdgeSpawns: true,
-    });
+  : demoMode
+    ? createWorld(demoSeed, settings.map, settings.ability, settings.mode, {
+        humanCount: 1,
+        ffaEdgeSpawns: true,
+        matchTicks: demoMatchTicks,
+      })
+    : createWorld(0xb477e2, settings.map, settings.ability, settings.mode, {
+        denseForest: settings.map === 'classic',
+        ffaEdgeSpawns: true,
+      });
+if (demoMode && settings.mode === 'ffa') {
+  world.lives = 999;
+  const player = world.players.get(0);
+  if (player) player.lives = 999;
+}
+const demoBrain = demoMode ? createBrain('slow') : null;
 let tank = world.tanks[0];
 let localTankId = 0;
 let mp: MpSession | null = null;
@@ -1575,7 +1603,12 @@ const startMenu = createStartMenu(settings, applySettings, () => {
   last = performance.now();
   startMenu.remove();
 });
-if (!mpEnabled) {
+if (demoMode) {
+  gameStarted = true;
+  accumulator = 0;
+  last = performance.now();
+  startMenu.remove();
+} else if (!mpEnabled) {
   document.body.append(startMenu);
 } else {
   const overlay = document.createElement('div');
@@ -1892,7 +1925,12 @@ function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.25);
   last = now;
   accumulator += dt;
-  const cmd = readCommand();
+  let cmd = readCommand();
+  if (demoMode) {
+    const demo = world.tanks.find((t) => t.id === localTankId);
+    if (demo?.alive && demoBrain) cmd = thinkBrain(world, demoBrain, demo);
+    else cmd = { ...neutralCommand(), firePressed: true };
+  }
   if (webrtcMode === 'host' && gameStarted) {
     if (document.hidden) hostWasHidden = true;
     else if (hostWasHidden) {
@@ -2987,7 +3025,7 @@ function frame(now: number): void {
     captures: world.captures,
     repairing,
     cooldownFrac: 1 - Math.min(1, tank.cooldown / (SHELL_COOLDOWN * tank.stats.fireRateMul)),
-    secondsLeft: Math.max(0, (MATCH_TICKS - world.tick) / 60),
+    secondsLeft: Math.max(0, (world.matchTicks - world.tick) / 60),
     palette: PALETTES[settings.palette % PALETTES.length],
     alive: tank.alive,
     status: mpStatus.get(localTankId) ?? tankSystems(tank),

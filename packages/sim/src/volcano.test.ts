@@ -72,6 +72,14 @@ describe('match clock & volcano (user direction 2026-11-25)', () => {
     for (let i = 0; i < MATCH_TICKS + 2; i++) stepWorld(w, [N]);
     expect(w.phase).toBe('over');
   });
+
+  it('supports five-minute demo matches', () => {
+    const w = createWorld(3, 'battleground', 'mines', 'ffa', { matchTicks: 18000 });
+    w.tick = 17999;
+    stepWorld(w, [N]);
+    expect(w.matchTicks).toBe(18000);
+    expect(w.phase).toBe('over');
+  });
 });
 
 describe('bomber denies its flight path', () => {

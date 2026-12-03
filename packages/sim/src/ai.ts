@@ -841,11 +841,15 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
     brain.aim = null;
     brain.patrolGoal = null;
   }
-  const siege = brain.mode === 'patrol' && brain.objective?.siegeId !== null;
+  const siegeAim = brain.objective && brain.objective.siegeId !== null ? brain.objective.aim : null;
+  const siegeLock = !!siegeAim && dist2(t, siegeAim) < 48;
+  const siege = siegeLock || (brain.mode === 'patrol' && !!brain.objective && brain.objective.siegeId !== null);
 
   const turretDead = countType(t.turret, 'gun') === 0;
   const attackers = observedAttackerPoints(w, t);
-  const outnumbered = attackers.length > 1;
+  // TDM attackers keep pressing the objective instead of breaking off every
+  // time two defenders shoot at them.
+  const outnumbered = attackers.length > 1 && !(w.mode === 'tdm' && brain.objective);
   const threat = w.threats.get(t.id);
   const underFire = threat !== undefined && w.tick - threat.tick < 90;
   brain.debug.outnumbered = outnumbered;
@@ -933,52 +937,68 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
     brain.fleeGoal = null;
     const d = dist2(t, target);
 
-    // Cache both successes and failures. Under fire shortens the interval but
-    // never turns the search into a per-tick all-structures scan.
-    const coverGone =
-      brain.coverStructureId !== null &&
-      !w.structures.some((s) => s.id === brain.coverStructureId && s.grid.cells.some((c) => c));
-    if (coverGone || w.tick >= brain.nextCoverSeekTick) {
-      const cover = findCoverGoal(w, t, target, K.range, attackers);
-      brain.coverGoal = cover ? { x: cover.x, z: cover.z } : null;
-      brain.coverStructureId = cover?.structureId ?? null;
-      brain.nextCoverSeekTick = w.tick + (underFire ? 45 : 90);
-    }
-
-    if (brain.coverGoal && dist2(t, brain.coverGoal) < 3) {
-      goal = brain.coverGoal;
-      throttle = 0;
-    } else if (underFire && brain.coverGoal) {
-      goal = brain.coverGoal;
-      throttle = 0.7;
-    } else if (d > K.range[1]) {
-      // close distance to tighten the shot
-      brain.coverGoal = null;
-      goal = target;
-      throttle = 0.65;
-    } else if (d < K.range[0]) {
-      // too close: restore the band
-      brain.coverGoal = null;
-      const away = Math.atan2(t.x - target.x, t.z - target.z);
-      goal = { x: clamp(t.x + Math.sin(away) * 25, -190, 190), z: clamp(t.z + Math.cos(away) * 25, -190, 190) };
-      throttle = 0.55;
-    } else if (brain.coverGoal) {
-      // fire from beside cover, with LOS already verified by the search
-      goal = brain.coverGoal;
-      throttle = 0.45;
+    // At an enemy gate, the generator is the mission even while defenders
+    // shoot. Other fights fall back to normal cover/orbit behavior.
+    const objective = brain.objective;
+    if (siegeLock && objective?.siegeId !== null && objective?.aim) {
+      goal = dist2(t, objective) <= objective.holdRadius ? null : objective;
+      throttle = 0.8;
+      brain.aim = objective.aim;
+      brain.aimY = objective.aim.y;
+    } else if (w.mode === 'tdm' && brain.objective) {
+      // In TDM the capture point remains the mission. Keep advancing while
+      // trading long-range fire; only switch to cover/orbit when the fight is
+      // close enough to actually contest the route.
+      goal = brain.objective;
+      throttle = 0.75;
     } else {
-      // no cover nearby: smooth circle at the preferred range
-      if (brain.orbitAngle === null) brain.orbitAngle = angTo(target, t);
-      if (w.tick >= brain.nextOrbitTick) {
-        brain.orbitAngle += brain.orbitDirection * 0.16;
-        brain.nextOrbitTick = w.tick + 30;
+      // Cache both successes and failures. Under fire shortens the interval but
+      // never turns the search into a per-tick all-structures scan.
+      const coverGone =
+        brain.coverStructureId !== null &&
+        !w.structures.some((s) => s.id === brain.coverStructureId && s.grid.cells.some((c) => c));
+      if (coverGone || w.tick >= brain.nextCoverSeekTick) {
+        const cover = findCoverGoal(w, t, target, K.range, attackers);
+        brain.coverGoal = cover ? { x: cover.x, z: cover.z } : null;
+        brain.coverStructureId = cover?.structureId ?? null;
+        brain.nextCoverSeekTick = w.tick + (underFire ? 45 : 90);
       }
-      const radius = (K.range[0] + K.range[1]) / 2;
-      goal = {
-        x: clamp(target.x + Math.sin(brain.orbitAngle) * radius, -190, 190),
-        z: clamp(target.z + Math.cos(brain.orbitAngle) * radius, -190, 190),
-      };
-      throttle = underFire ? 0.5 : 0.35;
+
+      if (brain.coverGoal && dist2(t, brain.coverGoal) < 3) {
+        goal = brain.coverGoal;
+        throttle = 0;
+      } else if (underFire && brain.coverGoal) {
+        goal = brain.coverGoal;
+        throttle = 0.7;
+      } else if (d > K.range[1]) {
+        // close distance to tighten the shot
+        brain.coverGoal = null;
+        goal = target;
+        throttle = 0.65;
+      } else if (d < K.range[0]) {
+        // too close: restore the band
+        brain.coverGoal = null;
+        const away = Math.atan2(t.x - target.x, t.z - target.z);
+        goal = { x: clamp(t.x + Math.sin(away) * 25, -190, 190), z: clamp(t.z + Math.cos(away) * 25, -190, 190) };
+        throttle = 0.55;
+      } else if (brain.coverGoal) {
+        // fire from beside cover, with LOS already verified by the search
+        goal = brain.coverGoal;
+        throttle = 0.45;
+      } else {
+        // no cover nearby: smooth circle at the preferred range
+        if (brain.orbitAngle === null) brain.orbitAngle = angTo(target, t);
+        if (w.tick >= brain.nextOrbitTick) {
+          brain.orbitAngle += brain.orbitDirection * 0.16;
+          brain.nextOrbitTick = w.tick + 30;
+        }
+        const radius = (K.range[0] + K.range[1]) / 2;
+        goal = {
+          x: clamp(target.x + Math.sin(brain.orbitAngle) * radius, -190, 190),
+          z: clamp(target.z + Math.cos(brain.orbitAngle) * radius, -190, 190),
+        };
+        throttle = underFire ? 0.5 : 0.35;
+      }
     }
   }
 
@@ -1005,9 +1025,25 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
 
     // Fire ONLY with current visual confirmation, alignment, range and cooldown.
     // Base turrets are deliberately short-ranged (50 m); mobile AI can still
-    // take a slightly longer speculative shot.
+    // take a slightly longer speculative shot. Recheck LOS at the shot itself:
+    // the think-tick flag can be up to 24 ticks stale, long enough for a target
+    // to slip behind cover after the AI last saw it.
     const fireRange = K.range[1] + (brain.kind === 'turret' ? 0 : 40);
-    if ((brain.mode === 'engage' && brain.debug.los || siege) && Math.abs(dYaw) < 0.1 && d < fireRange && t.cooldown === 0) {
+    const freshLos = !!target && brain.debug.los &&
+      hasLos(w, [t.x, 1.2, t.z], [target.x, 1.2, target.z]);
+    let siegeVisible = false;
+    if (siege && siegeAim) {
+      const dx = t.x - siegeAim.x;
+      const dz = t.z - siegeAim.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const front: V3 = [
+        siegeAim.x + (dx / len) * 1.2,
+        siegeAim.y,
+        siegeAim.z + (dz / len) * 1.2,
+      ];
+      siegeVisible = hasLos(w, [t.x, 1.2, t.z], front);
+    }
+    if ((freshLos || siegeVisible) && Math.abs(dYaw) < 0.1 && d < fireRange && t.cooldown === 0) {
       const widening = 1 + d / 100 + (target ? target.speed * Math.abs(Math.sin(target.heading - angTo(t, target))) / 10 : 0);
       const ranging = brain.shotsAtContact === 0 ? 2 : 1;
       // A stationary gate pylon is a deliberate siege target, not a snapshot.

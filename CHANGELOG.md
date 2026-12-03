@@ -41,6 +41,11 @@ All notable changes to VECTORZONE are recorded here.
   and clear stuck escapes for walls, trees, and base structures.
 - TDM AI now treats capture points as its primary objective: attack the current
   enemy stage, destroy the blocking gate pylon, hold the circle, then advance.
+  Long-range contacts no longer stop the advance, and gate sieges take priority.
+- AI-vs-AI demo mode (`?demo=1`) with 5-minute matches, optional map/mode/seed,
+  auto-start, and an AI-driven local tank for recording.
+- AI rechecks line of sight at the shot, so a target slipping behind cover
+  between perception ticks cannot be shot through the wall.
 - New MAZE map: braided 7x7 indestructible CQB maze with no dead ends, twelve
   sealed one-player spawn corridors, three entrances per side, and A* navigation
   for AI chases. TDM closes the extra entrances and uses the mirrored T-bases as

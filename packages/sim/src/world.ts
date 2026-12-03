@@ -202,6 +202,8 @@ export interface PlayerState {
 export interface World {
   readonly seed: number;
   readonly mapId: MapId;
+  /** Match length in ticks; 10 minutes by default. */
+  readonly matchTicks: number;
   /** FFA spawn candidates, map-specific when defined. */
   readonly spawns: MapSpawn[];
   mode: 'ffa' | 'tdm';
@@ -593,9 +595,15 @@ export function createWorld(
   map: MapId = 'classic',
   playerAbility: AbilityId = 'mines',
   mode: 'ffa' | 'tdm' = 'ffa',
-  options: { denseForest?: boolean; ffaEdgeSpawns?: boolean; humanCount?: number } = {},
+  options: {
+    denseForest?: boolean;
+    ffaEdgeSpawns?: boolean;
+    humanCount?: number;
+    matchTicks?: number;
+  } = {},
 ): World {
   const def = MAPS[map];
+  const matchTicks = Math.max(60, Math.floor(options.matchTicks ?? MATCH_TICKS));
   const mapSpawns: MapSpawn[] = def.spawns ?? FFA_SPAWNS.map((p) => ({
     x: p.x,
     z: p.z,
@@ -622,6 +630,7 @@ export function createWorld(
   const w: World = {
     seed,
     mapId: map,
+    matchTicks,
     spawns: mapSpawns,
     mode,
     tick: 0,
@@ -680,7 +689,7 @@ export function createWorld(
     sky: def.sky,
     nextStormTick: 15000,
     nextMeteorTick: 6000,
-    volcano: createVolcano(),
+    volcano: createVolcano(matchTicks),
     lavaPools: [],
     stormUntil: 0,
     score: 0,
@@ -2114,7 +2123,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     w.rubble.shift();
     w.rubbleRev++;
   }
-  if (w.phase === 'play' && w.tick >= MATCH_TICKS) {
+  if (w.phase === 'play' && w.tick >= w.matchTicks) {
     w.phase = 'over';
     w.events.push({ kind: 'matchEnd' });
   }

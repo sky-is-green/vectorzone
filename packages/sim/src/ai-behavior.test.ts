@@ -47,6 +47,29 @@ describe('AI aim & hysteresis', () => {
     expect(hullAims).toBeGreaterThanOrEqual(36); // turret shots are rare
   });
 
+  it('rechecks LOS at the shot instead of firing through fresh cover', () => {
+    const armed = () => {
+      const w = duel(70, 'super');
+      w.structures = [];
+      const brain = w.brains.get(1)!;
+      const tank = w.tanks[1];
+      brain.mode = 'engage';
+      brain.targetId = 0;
+      brain.debug.los = true;
+      brain.aim = { x: 0, z: 0, y: 1.2 };
+      brain.aimY = 1.2;
+      brain.nextThink = w.tick + 100;
+      tank.cooldown = 0;
+      tank.turretYaw = 0;
+      return { w, brain, tank };
+    };
+    const clear = armed();
+    expect(thinkBrain(clear.w, clear.brain, clear.tank).fire).toBe(true);
+    const blocked = armed();
+    blocked.w.structures.push(makeStructure(700, 'mazeWallX', 0, 35, undefined, true));
+    expect(thinkBrain(blocked.w, blocked.brain, blocked.tank).fire).toBe(false);
+  });
+
   it('computes pitch down toward the hull, not flat at turret height', () => {
     const w = duel(70, 'super');
     const brain = w.brains.get(1)!;

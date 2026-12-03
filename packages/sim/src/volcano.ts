@@ -23,10 +23,10 @@ export interface LavaPool {
   untilTick: number;
 }
 
-export function createVolcano(): Volcano {
+export function createVolcano(matchTicks = MATCH_TICKS): Volcano {
   return {
     state: 'dormant',
-    untilTick: MATCH_TICKS - VOLCANO_FINAL_TICKS,
+    untilTick: matchTicks - VOLCANO_FINAL_TICKS,
     nextBomb: 0,
     bombsLeft: 0,
   };
@@ -35,7 +35,7 @@ export function createVolcano(): Volcano {
 export function stepVolcano(w: World): void {
   const v = w.volcano;
   if (!w.sky.volcano) return;
-  if (w.tick < MATCH_TICKS - VOLCANO_FINAL_TICKS) return;
+  if (w.tick < w.matchTicks - VOLCANO_FINAL_TICKS) return;
   if (v.state === 'dormant') {
     v.state = 'rumble';
     v.untilTick = w.tick + 600; // 10 s telegraph
