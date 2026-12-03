@@ -36,6 +36,8 @@ All notable changes to VECTORZONE are recorded here.
 - Landscape mobile pass: fullscreen, dual analog sticks, fire/deploy/powerup
   buttons that stay disabled until the reward is earned,
   buttons, third-person `VIEW`, safe-area layout, and rotate-to-landscape hint.
+- Multiplayer TDM with alternating teams, base spawns, capture snapshots, and team HUD.
+- Lobby ready-up and countdown, host settings for mode/map/ability/capacity, and rehost.
 - Host capacity selector (2–8 players), touch controls for phones/tablets,
   `DIRECT`/`RELAY` + RTT diagnostics, host-tab background warning, multiplayer
   results table, and host rematch/rejoin flow.

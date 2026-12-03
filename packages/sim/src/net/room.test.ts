@@ -16,6 +16,7 @@ function room(seed = 7) {
     seed,
     map: 'battleground',
     ability: 'mines',
+    mode: 'ffa',
     playerCount: 2,
   });
 }
@@ -40,6 +41,51 @@ describe('FFA room scaffold', () => {
     expect(r.isFull).toBe(true);
     expect(r.join('CHARLIE')).toBeNull();
     expect(r.world.tanks.filter((t) => t.human)).toHaveLength(2);
+  });
+
+  it('builds a multi-human TDM room with alternating teams', () => {
+    const r = new Room({
+      seed: 7,
+      map: 'battleground',
+      ability: 'mines',
+      mode: 'tdm',
+      playerCount: 4,
+    });
+    for (const name of ['A', 'B', 'C', 'D']) r.join(name);
+    const snap = r.snapshot();
+    expect(snap.players.map((p) => p.team)).toEqual([0, 1, 0, 1]);
+    const humans = snap.tanks.filter((t) => t.human);
+    expect(humans.map((t) => t.team)).toEqual([0, 1, 0, 1]);
+    expect(snap.captures).toHaveLength(2);
+    expect(snap.teamScores).toEqual([0, 0]);
+  });
+
+  it('advances TDM captures and ends the match for the attacking team', () => {
+    const r = new Room({
+      seed: 7,
+      map: 'battleground',
+      ability: 'mines',
+      mode: 'tdm',
+      playerCount: 2,
+    });
+    r.join('A');
+    r.join('B');
+    const attacker = r.world.tanks.find((t) => t.id === 0)!;
+    const defender = r.world.tanks.find((t) => t.id === 1)!;
+    const state = r.world.captures.find((c) => c.baseTeam === 1)!;
+    for (let stage = 0; stage < 3; stage++) {
+      const point = r.world.bases.find((b) => b.team === 1)!.stages[stage];
+      attacker.x = point.x;
+      attacker.z = point.z;
+      defender.x = 0;
+      defender.z = 0;
+      state.stage = stage;
+      state.progress = 1;
+      r.step();
+      expect(r.world.captures.find((c) => c.baseTeam === 1)!.stage).toBe(stage + 1);
+    }
+    expect(r.world.matchWinner).toBe(0);
+    expect(r.snapshot().phase).toBe('over');
   });
 
   it('clamps commands and ignores stale sequences', () => {

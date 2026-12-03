@@ -595,7 +595,6 @@ export function createWorld(
   const def = MAPS[map];
   const humanCount = Math.max(1, Math.min(FFA_SPAWNS.length, Math.floor(options.humanCount ?? 1)));
   const multiplayer = humanCount > 1;
-  if (multiplayer && mode !== 'ffa') throw new Error('multi-human TDM is not implemented yet');
   const forestTdm = mode === 'tdm' && map === 'classic';
   const ffaEdgeSpawns = mode === 'ffa' &&
     (map === 'battleground' || options.ffaEdgeSpawns === true || multiplayer);
@@ -618,6 +617,15 @@ export function createWorld(
     arenaHalf: 200,
     ffaEdgeSpawns,
     tanks: Array.from({ length: humanCount }, (_, i) => {
+      if (mode === 'tdm') {
+        if (humanCount === 1) return createTank(0, spawnX, spawnZ, heading, 0, true);
+        const team = i % 2;
+        const base = bases[team];
+        const slot = Math.floor(i / 2);
+        const x = Math.max(-195, Math.min(195, base.spawnX + (team === 0 ? -1 : 1) * slot * 5));
+        const z = base.spawnZ + (slot === 0 ? 0 : (slot % 2 === 0 ? 1 : -1) * Math.ceil(slot / 2) * 5);
+        return createTank(i, x, z, team === 0 ? Math.PI / 2 : -Math.PI / 2, team, true);
+      }
       if (i === 0) return createTank(0, spawnX, spawnZ, heading, 0, true);
       const spawn = FFA_SPAWNS[i];
       return createTank(i, spawn.x, spawn.z, Math.atan2(-spawn.x, -spawn.z), 0, true);

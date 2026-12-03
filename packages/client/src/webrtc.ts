@@ -22,6 +22,7 @@ export interface WebRtcOptions {
   players: number;
   map: MapId;
   ability: AbilityId;
+  mode: 'ffa' | 'tdm';
   seed: number;
   /** Force TURN relay; useful for VPN/NAT diagnostics. */
   relayOnly?: boolean;
@@ -152,6 +153,7 @@ export class HostSession extends MpSession {
   private readonly guests = new Map<string, Guest>();
   private hostRetries = 0;
   private rematchSent = false;
+  private ready = new Set<number>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private countdownEndsAt: number | null = null;
   private acc = 0;
@@ -166,6 +168,7 @@ export class HostSession extends MpSession {
       seed: options.seed,
       map: options.map,
       ability: options.ability,
+      mode: options.mode,
       playerCount: options.players,
     });
     this.room.join(options.name);
@@ -211,11 +214,32 @@ export class HostSession extends MpSession {
     setTimeout(() => window.location.reload(), 300);
   }
 
+  rehost(settings: { mode: 'ffa' | 'tdm'; map: MapId; ability: AbilityId; players: number }): void {
+    if (this.started) return;
+    this.broadcast({ type: 'rehost', ...settings });
+    setTimeout(() => {
+      const url = new URL(window.location.href);
+      url.searchParams.set('webrtc', 'host');
+      url.searchParams.set('code', this.options.code);
+      url.searchParams.set('name', this.options.name);
+      url.searchParams.set('players', String(settings.players));
+      url.searchParams.set('mode', settings.mode);
+      url.searchParams.set('map', settings.map);
+      url.searchParams.set('ability', settings.ability);
+      window.location.assign(url.toString());
+    }, 300);
+  }
+
   private lobbyState(): LobbyState {
     return {
       players: this.room.listPlayers(),
       capacity: this.room.config.playerCount,
       countdownEndsAt: this.countdownEndsAt,
+      mode: this.room.config.mode,
+      map: this.room.config.map,
+      ability: this.room.config.ability,
+      ready: [...this.ready].sort((a, b) => a - b),
+      hostId: 0,
     };
   }
 
@@ -272,6 +296,7 @@ export class HostSession extends MpSession {
       }
       guest.playerId = info.id;
       guest.token = token;
+      this.ready.delete(info.id);
       this.send(guest.conn, {
         type: 'welcome',
         protocol: PROTOCOL_VERSION,
@@ -290,6 +315,11 @@ export class HostSession extends MpSession {
     }
     if (msg.type === 'input' && typeof msg.seq === 'number' && msg.command) {
       this.room.setCommand(guest.playerId, msg.seq, msg.command);
+    } else if (msg.type === 'ready') {
+      if (msg.ready) this.ready.add(guest.playerId);
+      else this.ready.delete(guest.playerId);
+      this.maybeCountdown();
+      this.emitLobby();
     } else if (msg.type === 'leave') {
       guest.conn.close();
     }
@@ -299,18 +329,33 @@ export class HostSession extends MpSession {
     if (guest.retired) return;
     if (!this.guests.delete(guest.conn.peer)) return;
     if (guest.playerId !== null) {
+      this.ready.delete(guest.playerId);
       this.room.leave(guest.playerId);
       this.broadcast({ type: 'playerLeft', playerId: guest.playerId });
       if (!this.started) {
         this.countdownEndsAt = null;
+        this.maybeCountdown();
         this.emitLobby();
       }
     }
   }
 
   private maybeCountdown(): void {
-    if (this.started || this.countdownEndsAt !== null || !this.room.isFull) return;
-    this.countdownEndsAt = Date.now() + 3000;
+    if (this.started) return;
+    const players = this.room.listPlayers();
+    const ready = players.length >= 2 && players.every((p) => this.ready.has(p.id));
+    if (!ready) {
+      this.countdownEndsAt = null;
+      return;
+    }
+    if (this.countdownEndsAt === null) this.countdownEndsAt = Date.now() + 3000;
+  }
+
+  setReady(ready: boolean): void {
+    if (ready) this.ready.add(0);
+    else this.ready.delete(0);
+    this.maybeCountdown();
+    this.emitLobby();
   }
 
   private send(conn: DataConnection, msg: ServerMessage): void {
@@ -515,6 +560,10 @@ export class PeerClient extends MpSession {
       this.reconnectTimer = null;
       void this.connect();
     }, 1200);
+  }
+
+  setReady(ready: boolean): void {
+    this.sendRaw(JSON.stringify({ type: 'ready', ready }));
   }
 
   connectionInfo(): Promise<MpNetInfo | null> {

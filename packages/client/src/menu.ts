@@ -103,7 +103,7 @@ export function createStartMenu(
   online.className = 'mp-block';
   const onlineHead = document.createElement('div');
   onlineHead.className = 'mp-head';
-  onlineHead.textContent = 'ONLINE FFA · WEBRTC';
+  onlineHead.textContent = 'ONLINE MULTIPLAYER · WEBRTC';
   const onlineRow = document.createElement('div');
   onlineRow.className = 'mp-row';
   onlineRow.style.gridTemplateColumns = '1fr 1fr 0.7fr';
@@ -145,6 +145,33 @@ export function createStartMenu(
   playersSelect.value = '2';
   playersLabel.append(playersSpan, playersSelect);
   onlineRow.append(playersLabel);
+
+  const settingsRow = document.createElement('div');
+  settingsRow.className = 'mp-row';
+  settingsRow.style.gridTemplateColumns = '0.8fr 1.1fr 1.1fr';
+  const selectField = (labelText: string, values: [string, string][], value: string) => {
+    const label = document.createElement('label');
+    const span = document.createElement('span');
+    span.textContent = labelText;
+    const select = document.createElement('select');
+    for (const [v, text] of values) {
+      const option = document.createElement('option');
+      option.value = v;
+      option.textContent = text;
+      select.append(option);
+    }
+    select.value = value;
+    label.append(span, select);
+    settingsRow.append(label);
+    return select;
+  };
+  const modeSelect = selectField('MODE', [['ffa', 'FFA'], ['tdm', 'TDM']], 'ffa');
+  const mapSelect = selectField('MAP', [['battleground', 'BATTLEGROUND'], ['classic', 'FOREST']], 'battleground');
+  const abilitySelect = selectField(
+    'ABILITY',
+    [['mines', 'MINES'], ['caltrops', 'CALTROPS'], ['scanner', 'SCANNER'], ['shield', 'SHIELD']],
+    'mines',
+  );
 
   let savedTurn = '';
   let savedTurnUser = '';
@@ -196,8 +223,9 @@ export function createStartMenu(
     url.searchParams.set('code', code);
     url.searchParams.set('name', name);
     url.searchParams.set('players', playersSelect.value);
-    url.searchParams.set('map', 'battleground');
-    url.searchParams.set('ability', 'mines');
+    url.searchParams.set('mode', modeSelect.value);
+    url.searchParams.set('map', mapSelect.value);
+    url.searchParams.set('ability', abilitySelect.value);
     const turn = turnUrlInput.value.trim();
     const turnUser = turnUserInput.value.trim();
     const turnPass = turnPassInput.value;
@@ -233,7 +261,7 @@ export function createStartMenu(
   const onlineNote = document.createElement('p');
   onlineNote.className = 'mp-note';
   onlineNote.textContent = 'Host keeps the tab open. WebRTC connects peers directly; some strict NATs still need a relay.';
-  online.append(onlineHead, onlineRow, onlineActions, onlineNote, turnBox);
+  online.append(onlineHead, onlineRow, settingsRow, onlineActions, onlineNote, turnBox);
   panel.append(online);
 
   const hint = document.createElement('p');

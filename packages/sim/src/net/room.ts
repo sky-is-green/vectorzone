@@ -39,8 +39,9 @@ export class Room {
       throw new Error(`playerCount must be ${MIN_PLAYERS}..${MAX_PLAYERS}`);
     }
     this.config = { ...config };
-    this.world = createWorld(config.seed, config.map, config.ability, 'ffa', {
+    this.world = createWorld(config.seed, config.map, config.ability, config.mode, {
       humanCount: config.playerCount,
+      ffaEdgeSpawns: config.mode === 'ffa',
     });
     this.initialStructures = new Set(this.world.structures.map((s) => s.id));
   }
@@ -68,7 +69,8 @@ export class Room {
     }
     if (id < 0) return null;
     const clean = name.trim().slice(0, 24) || `PLAYER ${id + 1}`;
-    const info: PlayerInfo = { id, name: clean, color: PLAYER_COLORS[id % PLAYER_COLORS.length], team: 0 };
+    const team = this.config.mode === 'tdm' ? id % 2 : 0;
+    const info: PlayerInfo = { id, name: clean, color: PLAYER_COLORS[id % PLAYER_COLORS.length], team };
     this.players.set(id, info);
     return info;
   }
@@ -220,6 +222,7 @@ export class Room {
         id: info.id,
         name: info.name,
         color: info.color,
+        team: info.team,
         score: p.score,
         lives: p.lives,
         streak: p.streak,
@@ -257,7 +260,7 @@ export class Room {
       tick: w.tick,
       phase: w.phase,
       players,
-      tanks: w.tanks.map((t) => {
+      tanks: w.tanks.filter((t) => !t.human || this.players.has(t.id)).map((t) => {
         const eff = tankEffectiveness(t);
         const frac = (v: number, max: number) => (max <= 0 ? 0 : Math.max(0, Math.min(1, v / max)));
         const kind = t.human
@@ -328,6 +331,13 @@ export class Room {
         x: p.x, z: p.z, radius: p.radius, markerRadius: p.markerRadius, untilTick: p.untilTick,
       })),
       gridDeltas: this.gridDeltas(full),
+      captures: w.captures.map((c) => ({
+        baseTeam: c.baseTeam,
+        stage: c.stage,
+        progress: c.progress,
+        attackers: c.attackers,
+        defenders: c.defenders,
+      })),
       stormUntil: w.stormUntil,
       volcanoState: w.volcano.state,
       bomber: w.bomber

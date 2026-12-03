@@ -43,12 +43,19 @@ export interface LobbyState {
   capacity: number;
   /** Wall-clock epoch ms when the countdown ends, or null while waiting. */
   countdownEndsAt: number | null;
+  mode: 'ffa' | 'tdm';
+  map: MapId;
+  ability: AbilityId;
+  /** Player ids that are ready. */
+  ready: number[];
+  hostId: number;
 }
 
 export interface RoomConfig {
   seed: number;
   map: MapId;
   ability: AbilityId;
+  mode: 'ffa' | 'tdm';
   /** Number of human slots created when the room starts (2–8). */
   playerCount: number;
 }
@@ -84,6 +91,7 @@ export interface PlayerSnapshot {
   id: number;
   name: string;
   color: number;
+  team: number;
   score: number;
   lives: number;
   streak: number;
@@ -226,6 +234,14 @@ export interface GridDelta {
   structure?: { kind: StructureKind; x: number; z: number };
 }
 
+export interface CaptureSnapshot {
+  baseTeam: number;
+  stage: number;
+  progress: number;
+  attackers: number;
+  defenders: number;
+}
+
 export interface Snapshot {
   tick: number;
   phase: 'play' | 'over';
@@ -242,6 +258,7 @@ export interface Snapshot {
   lavaPools: LavaSnapshot[];
   bomber: BomberSnapshot | null;
   gridDeltas: GridDelta[];
+  captures: CaptureSnapshot[];
   stormUntil: number;
   volcanoState: 'dormant' | 'rumble' | 'erupt' | 'cooldown';
   teamScores: [number, number];
@@ -255,6 +272,7 @@ export type ClientMessage =
   | { type: 'join'; version: number; name: string; token?: string }
   | { type: 'input'; seq: number; command: TankCommand }
   | { type: 'ping' }
+  | { type: 'ready'; ready: boolean }
   | { type: 'leave' };
 
 export type ServerMessage =
@@ -264,6 +282,7 @@ export type ServerMessage =
   | { type: 'lobby'; lobby: LobbyState }
   | { type: 'started'; tick: number }
   | { type: 'rematch' }
+  | { type: 'rehost'; mode: 'ffa' | 'tdm'; map: MapId; ability: AbilityId; players: number }
   | { type: 'snapshot'; snapshot: Snapshot }
   | { type: 'matchEnd'; winner: number | null }
   | { type: 'error'; message: string };

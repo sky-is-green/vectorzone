@@ -21,6 +21,7 @@ describe('multiplayer snapshot application', () => {
       seed: 42,
       map: 'battleground',
       ability: 'mines',
+      mode: 'ffa',
       playerCount: 2,
     };
     const room = new Room(config);
@@ -51,6 +52,7 @@ describe('multiplayer snapshot application', () => {
       seed: 42,
       map: 'battleground',
       ability: 'mines',
+      mode: 'ffa',
       playerCount: 2,
     };
     const room = new Room(config);
@@ -69,11 +71,36 @@ describe('multiplayer snapshot application', () => {
     expect(tank.pointDefense).toBe(true);
   });
 
+  it('applies TDM capture progress from snapshots', () => {
+    const config: RoomConfig = {
+      seed: 7,
+      map: 'battleground',
+      ability: 'mines',
+      mode: 'tdm',
+      playerCount: 2,
+    };
+    const room = new Room(config);
+    room.join('A');
+    room.join('B');
+    const snap = room.step();
+    snap.captures[0].stage = 2;
+    snap.captures[0].progress = 0.75;
+    snap.captures[0].attackers = 1;
+    const visual = createWorld(config.seed, config.map, config.ability, 'tdm', {
+      humanCount: 2,
+      ffaEdgeSpawns: false,
+    });
+    applySnapshot(visual, snap);
+    expect(visual.captures[0]).toMatchObject({ stage: 2, progress: 0.75, attackers: 1 });
+    expect(visual.teamScores).toEqual(snap.teamScores);
+  });
+
   it('keeps the missile pitch when it leaves cruise', () => {
     const config: RoomConfig = {
       seed: 42,
       map: 'battleground',
       ability: 'mines',
+      mode: 'ffa',
       playerCount: 2,
     };
     const room = new Room(config);
@@ -97,6 +124,7 @@ describe('multiplayer snapshot application', () => {
       seed: 42,
       map: 'battleground',
       ability: 'mines',
+      mode: 'ffa',
       playerCount: 2,
     };
     const room = new Room(config);
@@ -125,6 +153,7 @@ describe('multiplayer snapshot application', () => {
       seed: 42,
       map: 'battleground',
       ability: 'mines',
+      mode: 'ffa',
       playerCount: 2,
     };
     const room = new Room(config);
@@ -145,6 +174,7 @@ describe('multiplayer snapshot application', () => {
       seed: 7,
       map: 'classic',
       ability: 'mines',
+      mode: 'ffa',
       playerCount: 2,
     };
     const room = new Room(config);
@@ -195,6 +225,7 @@ describe('multiplayer snapshot application', () => {
       seed: 7,
       map: 'classic',
       ability: 'mines',
+      mode: 'ffa',
       playerCount: 2,
     };
     const room = new Room(config);
@@ -231,6 +262,7 @@ describe('multiplayer snapshot application', () => {
       seed: 42,
       map: 'battleground',
       ability: 'mines',
+      mode: 'ffa',
       playerCount: 2,
     };
     const room = new Room(config);

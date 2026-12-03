@@ -41,6 +41,7 @@ export interface HudState {
   score: number;
   lives: number;
   mode: 'ffa' | 'tdm';
+  team: number;
   teamScores: [number, number];
   allies: { id: number; x: number; z: number; heading: number; turretYaw: number; super: boolean }[];
   bases: { team: number; x: number; z: number; radius: number }[];
@@ -192,12 +193,14 @@ export function createHud(): {
       return { x: cx + p.x, y: cy + p.y };
     };
 
+    const teamColor = s.team === 0 ? '#39ff6b' : '#ff4433';
+    const foeColor = s.team === 0 ? '#ff4433' : '#39ff6b';
     if (!s.storm) {
-      // TDM bases: green friendly, red enemy, drawn under contacts.
+      // TDM bases: relative to the local team.
       for (const b of s.bases) {
         if (Math.hypot(b.x - s.x, b.z - s.z) > s.radarRange) continue;
         const p = place(b.x, b.z);
-        const color = b.team === 0 ? '#39ff6b' : '#ff4433';
+        const color = b.team === s.team ? teamColor : foeColor;
         ctx.fillStyle = color + '22';
         ctx.fillRect(p.x - 4, p.y - 4, 8, 8);
         ctx.strokeStyle = color + 'cc';
@@ -210,8 +213,8 @@ export function createHud(): {
         const p = place(a.x, a.z);
         const heading = radarDirectionYaw(a.heading, viewHeading);
         const turret = radarDirectionYaw(a.heading + a.turretYaw, viewHeading);
-        triangle(p.x, p.y, heading, a.super ? 8.5 : 6, '#39ff6b');
-        ctx.strokeStyle = '#39ff6bcc';
+        triangle(p.x, p.y, heading, a.super ? 8.5 : 6, teamColor);
+        ctx.strokeStyle = teamColor + 'cc';
         ctx.beginPath();
         ctx.moveTo(p.x, p.y);
         ctx.lineTo(p.x + Math.sin(turret) * 11, p.y - Math.cos(turret) * 11);
@@ -376,9 +379,9 @@ export function createHud(): {
       ctx.textAlign = 'center';
       let capY = CAPTURE_TOP;
       for (const cap of activeCaptures) {
-        const own = cap.baseTeam === 0;
+        const own = cap.baseTeam === s.team;
         const contested = cap.attackers > 0 && cap.defenders > 0;
-        const color = contested ? '#ffaa33' : own ? '#ff4433' : '#39ff6b';
+        const color = contested ? '#ffaa33' : own ? foeColor : teamColor;
         const label = own
           ? contested ? 'BASE CONTESTED' : 'BASE UNDER ATTACK'
           : contested ? 'ENEMY BASE CONTESTED' : 'ENEMY BASE';

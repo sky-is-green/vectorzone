@@ -24,7 +24,7 @@ asset downloads.
 - **A full kill-streak ladder.** Missile strike, supertank, player-flown
   bomber, and a once-per-match top-down artillery bombard.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
-  and covered by 309 tests.
+  and covered by 312 tests.
 
 ## Play
 
@@ -52,24 +52,29 @@ https://github.com/user-attachments/assets/ea008cba-17b1-40ef-938e-6905887079c5
 
 The original H.264 files are also in [`docs/media/`](docs/media/).
 
-## Multiplayer (host-started FFA)
+## Multiplayer (host-started FFA / TDM)
 
-### Online FFA (WebRTC)
+### Online multiplayer (WebRTC)
 
 The host starts the room from the game itself — no server setup, no port
 forwarding:
 
-1. Open the game and click **HOST ONLINE** in the start menu.
-2. The lobby shows a short **JOIN CODE** and a scannable QR.
+1. Open the game and click **HOST ONLINE** in the start menu. Choose **FFA**
+   or **TDM**, map, ability, and player capacity.
+2. The lobby shows a short **JOIN CODE** and a scannable QR. Each player marks
+   **READY**; when everyone connected is ready, a 3-second countdown starts.
 3. A friend opens the game, enters that code under **JOIN ONLINE** (or scans
    the QR on a phone), and joins.
 4. The lobby shows the live `DIRECT`/`RELAY` path and RTT once connected.
-5. When the match ends, the host can **REMATCH**; guests reload back into the
+5. The host can change mode/map/ability/capacity from **HOST SETTINGS**; this
+   restarts the lobby and clears ready state.
+6. When the match ends, the host can **REMATCH**; guests reload back into the
    same room automatically.
 
 The host tab runs the authoritative simulation. PeerJS provides the public
 signaling handshake; once connected, commands and snapshots travel directly
-over a WebRTC data channel. The host must keep the tab open and active.
+over a WebRTC data channel. TDM assigns alternating teams and spawns each side
+at its base. The host must keep the tab open and active.
 
 This works across different home networks. STUN handles most NATs, with a
 public TURN relay as a fallback. For VPNs and locked-down networks, run the
@@ -110,7 +115,7 @@ name, radar contact, killfeed entry, and scoreboard row.
 | Mode | Rules |
 |---|---|
 | **FFA** | 3 lives, 10-minute clock. Score kills, blocks, missiles, and bombers; every 10,000 points grants an extra life. The volcano erupts in the final two minutes. |
-| **TDM** | You + 3 green AI allies vs 4 red AI enemies. Two mirrored T-shaped base compounds with gates, staged turrets, drones, repair pads, and three capture stages. Highest team score at 10 minutes, or a final base capture, wins. |
+| **TDM** | Two mirrored T-shaped base compounds with gates, staged turrets, drones, repair pads, and three capture stages. Single-player is you + 3 green AI allies vs 4 red AI enemies; multiplayer assigns human teams by slot and spawns each team at its base. Highest team score at 10 minutes, or a final base capture, wins. |
 
 ## Maps
 
@@ -216,8 +221,8 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **309** |
-| Client size | **186.1 KB gzipped + 28.8 KB WebRTC + 22.8 KB QR chunks** (240.6 KB total, budget 300 KB) |
+| Tests | **312** |
+| Client size | **187.4 KB gzipped + 29.1 KB WebRTC + 22.8 KB QR chunks** (242.4 KB total, budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

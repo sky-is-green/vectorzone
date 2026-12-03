@@ -105,6 +105,7 @@ const webrtcMode = params.get('webrtc');
 const webrtcCode = (params.get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 const mpEnabled = (webrtcMode === 'host' || webrtcMode === 'join') && webrtcCode.length >= 4;
 const mpRoom = webrtcCode || 'LOBBY';
+const mpMode: 'ffa' | 'tdm' = params.get('mode') === 'tdm' ? 'tdm' : 'ffa';
 const mpPlayers = Math.max(2, Math.min(8, Number(params.get('players') ?? 2) || 2));
 const mpMap: 'classic' | 'battleground' = params.get('map') === 'battleground' ? 'battleground' : 'classic';
 const mpAbilityParam = params.get('ability');
@@ -136,7 +137,10 @@ const mpToken = (() => {
   }
 })();
 const world = mpEnabled
-  ? createWorld(mpSeed, mpMap, mpAbility, 'ffa', { humanCount: mpPlayers, ffaEdgeSpawns: true })
+  ? createWorld(mpSeed, mpMap, mpAbility, mpMode, {
+      humanCount: mpPlayers,
+      ffaEdgeSpawns: mpMode === 'ffa',
+    })
   : createWorld(0xb477e2, settings.map, settings.ability, settings.mode, {
       denseForest: settings.map === 'classic',
       ffaEdgeSpawns: true,
@@ -252,9 +256,14 @@ function updateLobbyStatus(): void {
       : 'STARTING…';
     return;
   }
-  const missing = Math.max(0, mpLobby.capacity - mpLobby.players.length);
-  mpLobbyStatus.textContent = missing > 0
-    ? `WAITING FOR ${missing} PLAYER${missing === 1 ? '' : 'S'}`
+  const connected = mpLobby.players.length;
+  if (connected < 2) {
+    mpLobbyStatus.textContent = 'WAITING FOR PLAYERS';
+    return;
+  }
+  const ready = mpLobby.ready.length;
+  mpLobbyStatus.textContent = ready < connected
+    ? `${ready} / ${connected} READY`
     : 'READY';
 }
 async function updateLobbyQr(): Promise<void> {
@@ -275,6 +284,7 @@ async function updateLobbyQr(): Promise<void> {
     url.searchParams.set('webrtc', 'join');
     url.searchParams.set('code', webrtcCode);
     url.searchParams.set('players', String(mpPlayers));
+    url.searchParams.set('mode', mpMode);
     url.searchParams.set('map', mpMap);
     url.searchParams.set('ability', mpAbility);
     for (const key of ['turn', 'turnUser', 'turnPass', 'relay']) {
@@ -863,6 +873,35 @@ function showGameOver(): void {
   const P = PALETTES[settings.palette % PALETTES.length];
   const el = document.createElement('div');
   el.id = 'gameover';
+  if (mp && world.mode === 'tdm') {
+    const green = world.teamScores[0];
+    const red = world.teamScores[1];
+    const captured = world.matchWinner !== null;
+    const winner = captured ? world.matchWinner! : green > red ? 0 : red > green ? 1 : -1;
+    el.style.color = winner === 1 ? '#ff4433' : '#39ff6b';
+    const title = document.createElement('h1');
+    title.textContent = captured
+      ? `${winner === 0 ? 'GREEN' : 'RED'} CAPTURED ${winner === 0 ? 'RED' : 'GREEN'} BASE`
+      : winner === 0 ? 'GREEN TEAM WINS' : winner === 1 ? 'RED TEAM WINS' : 'DRAW';
+    const final = document.createElement('p');
+    final.className = 'final';
+    final.textContent = `GREEN ${green} · RED ${red}`;
+    el.append(title, final);
+    if (webrtcMode === 'host') {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = 'REMATCH';
+      button.onclick = () => mp?.rematch();
+      el.append(button);
+    } else {
+      const wait = document.createElement('p');
+      wait.className = 'hint';
+      wait.textContent = 'WAITING FOR HOST TO REMATCH';
+      el.append(wait);
+    }
+    document.body.append(el);
+    return;
+  }
   if (mp) {
     const rows = [...mpPlayerMap.values()].sort((a, b) => b.score - a.score || b.kills - a.kills || a.id - b.id);
     const title = document.createElement('h1');
@@ -1575,7 +1614,11 @@ if (!mpEnabled) {
     title.textContent = `ROOM ${mpRoom}`;
     const sub = document.createElement('p');
     sub.className = 'mp-lobby-sub';
-    sub.textContent = `${mpPlayers} PLAYER FFA · ${mpMap.toUpperCase()} · ${mpAbility.toUpperCase()}`;
+    const mode = lobby?.mode ?? mpMode;
+    const map = lobby?.map ?? mpMap;
+    const ability = lobby?.ability ?? mpAbility;
+    const capacity = lobby?.capacity ?? mpPlayers;
+    sub.textContent = `${capacity} PLAYER ${mode.toUpperCase()} · ${map.toUpperCase()} · ${ability.toUpperCase()}`;
     const list = document.createElement('ul');
     list.className = 'mp-lobby-list';
     if (lobby?.players.length) {
@@ -1585,7 +1628,10 @@ if (!mpEnabled) {
         swatch.style.background = `#${player.color.toString(16).padStart(6, '0')}`;
         const name = document.createElement('span');
         name.textContent = player.id === localTankId ? `${player.name} (YOU)` : player.name;
-        item.append(swatch, name);
+        const ready = document.createElement('span');
+        ready.className = 'mp-ready-mark';
+        ready.textContent = lobby.ready.includes(player.id) ? 'READY' : '—';
+        item.append(swatch, name, ready);
         list.append(item);
       }
     } else {
@@ -1597,6 +1643,17 @@ if (!mpEnabled) {
     status.className = 'mp-lobby-status';
     status.textContent = 'CONNECTING…';
     mpLobbyStatus = status;
+
+    const readyBox = document.createElement('div');
+    readyBox.className = 'mp-lobby-ready';
+    if (lobby && lobby.players.some((p) => p.id === localTankId)) {
+      const isReady = lobby.ready.includes(localTankId);
+      const readyButton = document.createElement('button');
+      readyButton.type = 'button';
+      readyButton.textContent = isReady ? 'CANCEL READY' : 'READY';
+      readyButton.onclick = () => mp?.setReady(!isReady);
+      readyBox.append(readyButton);
+    }
 
     const makeQrBox = (): HTMLDivElement => {
       const qrBox = document.createElement('div');
@@ -1634,6 +1691,70 @@ if (!mpEnabled) {
     };
 
     if (webrtcMode === 'host') {
+      const settingsBox = document.createElement('div');
+      settingsBox.className = 'mp-host-settings';
+      const settingsTitle = document.createElement('p');
+      settingsTitle.className = 'mp-qr-note';
+      settingsTitle.textContent = 'HOST SETTINGS';
+      settingsBox.append(settingsTitle);
+      const settingRow = document.createElement('div');
+      settingRow.className = 'mp-host-setting-row';
+      const makeSetting = (
+        labelText: string,
+        values: [string, string][],
+        value: string,
+      ): HTMLSelectElement => {
+        const label = document.createElement('label');
+        const span = document.createElement('span');
+        span.textContent = labelText;
+        const select = document.createElement('select');
+        for (const [v, text] of values) {
+          const option = document.createElement('option');
+          option.value = v;
+          option.textContent = text;
+          select.append(option);
+        }
+        select.value = value;
+        label.append(span, select);
+        settingRow.append(label);
+        return select;
+      };
+      const modeInput = makeSetting('MODE', [['ffa', 'FFA'], ['tdm', 'TDM']], lobby?.mode ?? mpMode);
+      const mapInput = makeSetting(
+        'MAP',
+        [['battleground', 'BATTLEGROUND'], ['classic', 'FOREST']],
+        lobby?.map ?? mpMap,
+      );
+      const abilityInput = makeSetting(
+        'ABILITY',
+        [['mines', 'MINES'], ['caltrops', 'CALTROPS'], ['scanner', 'SCANNER'], ['shield', 'SHIELD']],
+        lobby?.ability ?? mpAbility,
+      );
+      const minPlayers = Math.max(2, lobby?.players.length ?? 2);
+      const playersInput = makeSetting(
+        'PLAYERS',
+        Array.from({ length: 9 - minPlayers }, (_, i) => {
+          const n = i + minPlayers;
+          return [String(n), String(n)] as [string, string];
+        }),
+        String(Math.max(minPlayers, lobby?.capacity ?? mpPlayers)),
+      );
+      const apply = document.createElement('button');
+      apply.type = 'button';
+      apply.textContent = 'APPLY & RESTART LOBBY';
+      apply.onclick = () => {
+        mp?.rehost({
+          mode: modeInput.value === 'tdm' ? 'tdm' : 'ffa',
+          map: mapInput.value === 'classic' ? 'classic' : 'battleground',
+          ability: abilityInput.value as AbilityId,
+          players: Number(playersInput.value),
+        });
+      };
+      const settingsNote = document.createElement('p');
+      settingsNote.className = 'mp-qr-note';
+      settingsNote.textContent = 'Changing settings restarts the lobby and clears ready state.';
+      settingsBox.append(settingRow, apply, settingsNote);
+
       const codeBox = document.createElement('div');
       codeBox.className = 'mp-lobby-code';
       const codeLabel = document.createElement('p');
@@ -1655,10 +1776,10 @@ if (!mpEnabled) {
         });
       };
       codeBox.append(codeLabel, codeInput, codeButton);
-      panel.append(title, sub, list, codeBox, makeQrBox(), status);
+      panel.append(title, sub, list, settingsBox, readyBox, codeBox, makeQrBox(), status);
       void updateLobbyQr();
     } else {
-      panel.append(title, sub, list, status);
+      panel.append(title, sub, list, readyBox, status);
     }
     overlay.append(panel);
     updateLobbyStatus();
@@ -1674,7 +1795,22 @@ if (!mpEnabled) {
       tank = world.tanks.find((t) => t.id === id) ?? world.tanks[0];
       renderLobby(mp?.lobby ?? null, 'CONNECTED');
     };
-    session.onLobby = (lobby) => renderLobby(lobby);
+    session.onLobby = (lobby) => {
+      if (
+        webrtcMode === 'join'
+        && (lobby.mode !== mpMode || lobby.map !== mpMap
+          || lobby.ability !== mpAbility || lobby.capacity !== mpPlayers)
+      ) {
+        const url = new URL(window.location.href);
+        url.searchParams.set('players', String(lobby.capacity));
+        url.searchParams.set('mode', lobby.mode);
+        url.searchParams.set('map', lobby.map);
+        url.searchParams.set('ability', lobby.ability);
+        setTimeout(() => window.location.assign(url.toString()), 120);
+        return;
+      }
+      renderLobby(lobby);
+    };
     session.onStarted = () => {
       mpLobby = null;
       mpLobbyStatus = null;
@@ -1685,6 +1821,14 @@ if (!mpEnabled) {
     };
     session.onRematch = () => {
       setTimeout(() => window.location.reload(), 300);
+    };
+    session.onRehost = (settings) => {
+      const url = new URL(window.location.href);
+      url.searchParams.set('players', String(settings.players));
+      url.searchParams.set('mode', settings.mode);
+      url.searchParams.set('map', settings.map);
+      url.searchParams.set('ability', settings.ability);
+      window.location.assign(url.toString());
     };
     session.onError = (message) => {
       if (!overlay.isConnected) document.body.append(overlay);
@@ -1718,6 +1862,7 @@ if (!mpEnabled) {
         players: mpPlayers,
         map: mpMap,
         ability: mpAbility,
+        mode: mpMode,
         seed: mpSeed,
         relayOnly: params.get('relay') === '1',
         turn: mpTurn,
@@ -1793,7 +1938,11 @@ function frame(now: number): void {
         mpPlayerMap = new Map(consumed.snapshot.players.map((p) => [p.id, p]));
         mpLocalPlayer = mpPlayerMap.get(localTankId) ?? null;
         const localColor = mpLocalPlayer?.color;
-        if (localColor !== undefined) playerEdgeMat.color.setHex(localColor);
+        if (world.mode === 'tdm') {
+          playerEdgeMat.color.setHex(tank.team === 0 ? 0x39ff6b : 0xff4433);
+        } else if (localColor !== undefined) {
+          playerEdgeMat.color.setHex(localColor);
+        }
         world.artilleryAim = mpLocalPlayer?.artilleryAim ?? null;
         world.artilleryWatchUntil = mpLocalPlayer?.artilleryWatchUntil ?? 0;
 
@@ -2080,9 +2229,11 @@ function frame(now: number): void {
       // Bodies may be created before the first snapshot roster arrives, so
       // recolour them once the per-player colour is known.
       const playerColor = mp && t.human ? mpPlayerMap.get(t.id)?.color : undefined;
-      const desired = mp
-        ? (playerColor !== undefined ? mpPlayerMat(playerColor) : teamEnemyMat)
-        : (world.mode === 'tdm' ? (t.team === 0 ? teamAllyMat : teamEnemyMat) : edgeMat);
+      const desired = world.mode === 'tdm'
+        ? (t.team === tank.team ? teamAllyMat : teamEnemyMat)
+        : mp
+          ? (playerColor !== undefined ? mpPlayerMat(playerColor) : teamEnemyMat)
+          : edgeMat;
       if (eb.hull.lines.material !== desired) {
         eb.hull.lines.material = desired;
         eb.turret.lines.material = desired;
@@ -2754,12 +2905,12 @@ function frame(now: number): void {
     .map((p) => ({ x: p.x, z: p.z, progress: pulseProgress(now, p.born) }))
     .filter((p): p is { x: number; z: number; progress: number } => p.progress !== null);
   const runtime = world.abilities.get(localTankId);
-  const ownBase = world.bases.find((b) => b.team === 0);
+  const ownBase = world.bases.find((b) => b.team === tank.team);
   const repairing = world.mode === 'tdm' && tank.alive && ownBase !== undefined &&
     Math.hypot(tank.x - ownBase.repairX, tank.z - ownBase.repairZ) <= ownBase.repairRadius;
   const allies = world.mode === 'tdm'
     ? world.tanks
-        .filter((t) => t.id !== localTankId && t.alive && t.team === 0)
+        .filter((t) => t.id !== localTankId && t.alive && t.team === tank.team)
         .map((t) => ({
           id: t.id,
           x: t.x,
@@ -2788,7 +2939,9 @@ function frame(now: number): void {
     radarRange,
     known: world.awareness.get(localTankId),
     contactColors: mp
-      ? new Map([...mpPlayerMap.values()].filter((p) => p.id !== localTankId).map((p) => [p.id, p.color]))
+      ? new Map([...mpPlayerMap.values()]
+        .filter((p) => p.id !== localTankId)
+        .map((p) => [p.id, world.mode === 'tdm' ? (tank.team === 0 ? 0xff4433 : 0x39ff6b) : p.color]))
       : new Map(),
     tankHeadings,
     tankTurrets,
@@ -2818,6 +2971,7 @@ function frame(now: number): void {
     score: mp ? (mpLocalPlayer?.score ?? 0) : world.score,
     lives: mp ? (mpLocalPlayer?.lives ?? 0) : world.lives,
     mode: world.mode,
+    team: tank.team,
     teamScores: world.teamScores,
     allies,
     bases: world.bases.flatMap((b) =>

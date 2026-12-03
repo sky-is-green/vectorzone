@@ -17,7 +17,9 @@ import {
   type Fence,
   type GridDelta,
   type LavaPool,
+  type AbilityId,
   type LobbyState,
+  type MapId,
   type Mine,
   type Shell,
   type Missile,
@@ -33,6 +35,13 @@ import {
 export interface MpNetInfo {
   rttMs: number | null;
   relay: boolean;
+}
+
+export interface MpRehostSettings {
+  mode: 'ffa' | 'tdm';
+  map: MapId;
+  ability: AbilityId;
+  players: number;
 }
 
 export interface MpConsumed {
@@ -140,6 +149,7 @@ export function applySnapshot(
   world.matchWinner = snap.matchWinner;
   world.stormUntil = snap.stormUntil;
   world.volcano.state = snap.volcanoState;
+  world.captures = snap.captures.map((c) => ({ ...c }));
 
   const kinds = new Map<number, string>();
   const seen = new Set<number>();
@@ -308,6 +318,7 @@ export abstract class MpSession {
   onLobby: ((lobby: LobbyState) => void) | null = null;
   onStarted: (() => void) | null = null;
   onRematch: (() => void) | null = null;
+  onRehost: ((settings: { mode: 'ffa' | 'tdm'; map: MapId; ability: AbilityId; players: number }) => void) | null = null;
   onClose: ((willRetry: boolean) => void) | null = null;
   onError: ((message: string) => void) | null = null;
 
@@ -321,6 +332,12 @@ export abstract class MpSession {
 
   /** Hosts override this; guests react to the broadcast rematch message. */
   rematch(): void {}
+
+  /** Lobby ready toggle; transports handle the actual message. */
+  setReady(_ready: boolean): void {}
+
+  /** Hosts override this; guests react to the broadcast rehost message. */
+  rehost(_settings: MpRehostSettings): void {}
 
   protected resetSession(): void {
     this.connected = false;
@@ -367,6 +384,13 @@ export abstract class MpSession {
       this.onStarted?.();
     } else if (msg.type === 'rematch') {
       this.onRematch?.();
+    } else if (msg.type === 'rehost') {
+      this.onRehost?.({
+        mode: msg.mode,
+        map: msg.map,
+        ability: msg.ability,
+        players: msg.players,
+      });
     } else if (msg.type === 'snapshot') {
       this.receiveSnapshot(msg.snapshot);
     } else if (msg.type === 'error') {
