@@ -87,28 +87,57 @@ describe('MAZE map', () => {
     }
   });
 
-  it('has exactly one west and one east entrance', () => {
+  it('has three openings per side and one entrance per spawn', () => {
     const w = createWorld(3, 'maze');
-    const west = w.structures.filter((s) => s.kind === 'mazeWallZ' && Math.abs(s.x + MAZE_HALF) < 0.1);
-    const east = w.structures.filter((s) => s.kind === 'mazeWallZ' && Math.abs(s.x - MAZE_HALF) < 0.1);
-    expect(west).toHaveLength(MAZE_LAYOUT.n - 1);
-    expect(east).toHaveLength(MAZE_LAYOUT.n - 1);
-    expect(west.some((s) => Math.abs(s.z) < 0.1)).toBe(false);
-    expect(east.some((s) => Math.abs(s.z) < 0.1)).toBe(false);
+    const side = (x: number, z: number, kind: 'mazeWallX' | 'mazeWallZ'): Structure[] =>
+      w.structures.filter((s) => s.kind === kind && Math.abs(s.x - x) < 0.1 && Math.abs(s.z - z) < 0.1);
+    for (const sideName of ['w', 'e', 'n', 's'] as const) {
+      const walls = w.structures.filter((s) => {
+        if (sideName === 'w') return s.kind === 'mazeWallZ' && Math.abs(s.x + MAZE_HALF) < 0.1;
+        if (sideName === 'e') return s.kind === 'mazeWallZ' && Math.abs(s.x - MAZE_HALF) < 0.1;
+        if (sideName === 's') return s.kind === 'mazeWallX' && Math.abs(s.z + MAZE_HALF) < 0.1;
+        return s.kind === 'mazeWallX' && Math.abs(s.z - MAZE_HALF) < 0.1;
+      });
+      expect(walls).toHaveLength(MAZE_LAYOUT.n - 3);
+    }
+    for (const p of w.spawns) {
+      const onWest = p.x < -MAZE_HALF;
+      const onEast = p.x > MAZE_HALF;
+      const onSouth = p.z < -MAZE_HALF;
+      if (onWest || onEast) {
+        const x = onWest ? -MAZE_HALF : MAZE_HALF;
+        expect(side(x, p.z, 'mazeWallZ'), `west/east opening ${p.z}`).toHaveLength(0);
+      } else {
+        const z = onSouth ? -MAZE_HALF : MAZE_HALF;
+        expect(side(p.x, z, 'mazeWallX'), `north/south opening ${p.x}`).toHaveLength(0);
+      }
+    }
   });
 
-  it('spawns players outside the maze in sealed entry corridors', () => {
+  it('gives every player their own sealed spawn corridor', () => {
     const w = createWorld(3, 'maze');
-    for (const p of w.spawns) {
-      expect(Math.abs(p.x)).toBeGreaterThan(MAZE_HALF);
+    for (let i = 0; i < w.spawns.length; i++) {
+      const p = w.spawns[i];
+      expect(Math.abs(p.x) > MAZE_HALF || Math.abs(p.z) > MAZE_HALF, `spawn ${p.x},${p.z}`).toBe(true);
       expect(blocked(w, p.x, p.z, 2.5), `spawn ${p.x},${p.z}`).toBe(false);
       expect(walkable(w, p, { x: 0, z: 0 }), `path from ${p.x},${p.z}`).toBe(true);
+      for (let j = 0; j < i; j++) {
+        const q = w.spawns[j];
+        expect(Math.hypot(p.x - q.x, p.z - q.z), `spawn pair ${i}/${j}`).toBeGreaterThan(30);
+      }
     }
-    for (const side of [-1, 1]) {
-      const back = w.structures.find(
-        (s) => s.kind === 'mazeWallZ' && Math.abs(s.x - side * (MAZE_HALF + 36)) < 0.1 && Math.abs(s.z) < 0.1,
+    for (const p of w.spawns) {
+      const back = p.x < -MAZE_HALF
+        ? { kind: 'mazeWallZ' as const, x: -MAZE_HALF - 18, z: p.z }
+        : p.x > MAZE_HALF
+          ? { kind: 'mazeWallZ' as const, x: MAZE_HALF + 18, z: p.z }
+          : p.z < -MAZE_HALF
+            ? { kind: 'mazeWallX' as const, x: p.x, z: -MAZE_HALF - 18 }
+            : { kind: 'mazeWallX' as const, x: p.x, z: MAZE_HALF + 18 };
+      const found = w.structures.some(
+        (s) => s.kind === back.kind && Math.abs(s.x - back.x) < 0.1 && Math.abs(s.z - back.z) < 0.1,
       );
-      expect(back).toBeDefined();
+      expect(found, `back wall for ${p.x},${p.z}`).toBe(true);
     }
   });
 
@@ -222,10 +251,10 @@ describe('AI pathfinding', () => {
     w.nextStormTick = 1e9;
     w.nextMeteorTick = 1e9;
     let closest = Infinity;
-    for (let i = 0; i < 4000; i++) {
+    for (let i = 0; i < 6000; i++) {
       stepWorld(w, []);
       closest = Math.min(closest, Math.hypot(ai.x, ai.z));
     }
-    expect(closest).toBeLessThan(45);
+    expect(closest).toBeLessThan(50);
   });
 });

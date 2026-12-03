@@ -582,6 +582,12 @@ function chooseAimY(w: World, brain: AiBrain, targetId: number): void {
   brain.aimY = w.rng.next() < chance ? 1.2 : 0.45 + w.rng.next() * 0.12;
 }
 
+/** Long enough to cross a maze after the ping memory itself has faded. */
+function searchWindow(w: World, t: Tank, p: Point): number {
+  if (w.mapId !== 'maze') return 480;
+  return Math.min(5000, Math.max(900, Math.ceil(dist2(t, p) * 24)));
+}
+
 function easeAim(brain: AiBrain, x: number, z: number, y: number, blend: number): void {
   brain.aim = {
     x: brain.aim ? brain.aim.x + (x - brain.aim.x) * blend : x,
@@ -646,6 +652,15 @@ export function thinkBrain(w: World, brain: AiBrain, t: Tank): TankCommand {
 
   const found = pickTarget(w, t, brain);
   if (!found) {
+    // A fading ping must not erase the last-known route immediately. Keep
+    // driving the investigate goal until its search window closes.
+    if (brain.mode === 'investigate' && brain.investigateGoal && w.tick <= brain.searchUntilTick) {
+      brain.targetId = null;
+      brain.aim = null;
+      brain.debug.los = false;
+      brain.debug.intent = [brain.investigateGoal.x, 0.8, brain.investigateGoal.z];
+      return execute(w, brain, t, cmd);
+    }
     brain.targetId = null;
     brain.aim = null;
     brain.mode = 'patrol';
@@ -706,11 +721,12 @@ export function thinkBrain(w: World, brain: AiBrain, t: Tank): TankCommand {
   if (brain.mode !== 'investigate' && brain.mode !== 'reposition') {
     brain.mode = 'investigate';
     brain.searchCenter = { x: contact.x, z: contact.z };
-    brain.searchUntilTick = w.tick + 480; // up to 8 s search after contact
+    brain.searchUntilTick = w.tick + searchWindow(w, t, contact);
     brain.investigateGoal = { x: contact.x, z: contact.z };
     brain.reposition = null;
   } else {
     brain.searchCenter = { x: contact.x, z: contact.z };
+    brain.searchUntilTick = Math.max(brain.searchUntilTick, w.tick + searchWindow(w, t, contact));
     if (!brain.investigateGoal || dist2(t, brain.investigateGoal) < 6) {
       brain.investigateGoal = newInvestigateGoal(w, brain.searchCenter);
     }

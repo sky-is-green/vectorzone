@@ -194,8 +194,9 @@ Every knob is per-map/per-mode tunable data — the "tone it down" dial is a con
   structure instead of through it. When the direct route is blocked, a cached
   4 m A* navigation grid supplies waypoints through corridors and around long
   maze walls. The grid refreshes once per second, so destroyed cover opens new
-  routes. Combat stuck detection still triggers a short clear escape without
-  dropping engage mode.
+  routes. On MAZE, a fading ping keeps its last-known investigate route alive
+  long enough for the AI to cross the maze. Combat stuck detection still
+  triggers a short clear escape without dropping engage mode.
 - **Pressure memory** records only shots that hit or pass near a tank, per attacker. AI never reads another brain's target choice, preserving the shared imperfect-information rule.
 - **Debug overlay** (toggle): intent lines, LOS rays, aim cones, memory ghosts. Invaluable for tuning, and a great learning window into how the AI thinks.
 

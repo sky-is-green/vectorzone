@@ -48,17 +48,64 @@ const fence = (id: number, ax: number, az: number, bx: number, bz: number, pa: n
 
 const MAZE_PITCH = 18;
 export const MAZE_HALF = (MAZE_LAYOUT.n * MAZE_PITCH) / 2;
-const MAZE_MID = Math.floor(MAZE_LAYOUT.n / 2);
 const CELL = (i: number): number => (i - (MAZE_LAYOUT.n - 1) / 2) * MAZE_PITCH;
 const EDGE = (i: number): number => (i + 0.5 - (MAZE_LAYOUT.n - 1) / 2) * MAZE_PITCH;
 
-/** Braided 7x7 maze with sealed west/east spawn corridors. */
+type MazeSide = 'w' | 'e' | 'n' | 's';
+
+interface MazeEntry {
+  side: MazeSide;
+  index: number;
+}
+
+/** Three entrances per side, ordered so 1v1 starts diagonally opposite. The
+ * full set covers eight humans plus the four FFA AI tanks. */
+const MAZE_ENTRIES: MazeEntry[] = [
+  { side: 'w', index: 5 },
+  { side: 'e', index: 1 },
+  { side: 'w', index: 1 },
+  { side: 'e', index: 5 },
+  { side: 's', index: 5 },
+  { side: 'n', index: 1 },
+  { side: 's', index: 1 },
+  { side: 'n', index: 5 },
+  { side: 'w', index: 3 },
+  { side: 'e', index: 3 },
+  { side: 's', index: 3 },
+  { side: 'n', index: 3 },
+];
+
+const entryCell = (entry: MazeEntry): { c: number; r: number } => {
+  const last = MAZE_LAYOUT.n - 1;
+  if (entry.side === 'w') return { c: 0, r: entry.index };
+  if (entry.side === 'e') return { c: last, r: entry.index };
+  if (entry.side === 's') return { c: entry.index, r: 0 };
+  return { c: entry.index, r: last };
+};
+
+const entrySpawn = (entry: MazeEntry): MapSpawn => {
+  const outer = MAZE_HALF + 12;
+  const along = CELL(entry.index);
+  if (entry.side === 'w') return { x: -outer, z: along, heading: Math.PI / 2 };
+  if (entry.side === 'e') return { x: outer, z: along, heading: -Math.PI / 2 };
+  if (entry.side === 's') return { x: along, z: -outer, heading: 0 };
+  return { x: along, z: outer, heading: Math.PI };
+};
+
+export const MAZE_SPAWNS: MapSpawn[] = MAZE_ENTRIES.map(entrySpawn);
+
+/** Braided 7x7 maze with twelve sealed, one-player spawn corridors. */
 const mazePlacements = (): Placement[] => {
   const out: Placement[] = [];
   const wall = (kind: 'mazeWallX' | 'mazeWallZ', x: number, z: number, ffaSpawnOnly = false): void => {
     out.push({ kind, x, z, indestructible: true, ffaSpawnOnly });
   };
   const n = MAZE_LAYOUT.n;
+  const entryKeys = new Set(MAZE_ENTRIES.map((e) => {
+    const { c, r } = entryCell(e);
+    return `${c},${r}`;
+  }));
+  const entrance = (c: number, r: number): boolean => entryKeys.has(`${c},${r}`);
 
   for (let r = 0; r < n; r++) {
     for (let c = 0; c < n; c++) {
@@ -66,36 +113,34 @@ const mazePlacements = (): Placement[] => {
       // Internal walls: only east and north so each boundary is emitted once.
       if (c < n - 1 && !cell.e) wall('mazeWallZ', EDGE(c), CELL(r));
       if (r < n - 1 && !cell.n) wall('mazeWallX', CELL(c), EDGE(r));
-      // Outer boundary, with one opening at the middle west and east cells.
-      if (c === 0 && r !== MAZE_MID && !cell.w) wall('mazeWallZ', -MAZE_HALF, CELL(r));
-      if (c === n - 1 && r !== MAZE_MID && !cell.e) wall('mazeWallZ', MAZE_HALF, CELL(r));
-      if (r === 0 && !cell.s) wall('mazeWallX', CELL(c), -MAZE_HALF);
-      if (r === n - 1 && !cell.n) wall('mazeWallX', CELL(c), MAZE_HALF);
+      // Outer boundary, except the twelve spawn entrances.
+      if (c === 0 && !cell.w && !entrance(c, r)) wall('mazeWallZ', -MAZE_HALF, CELL(r));
+      if (c === n - 1 && !cell.e && !entrance(c, r)) wall('mazeWallZ', MAZE_HALF, CELL(r));
+      if (r === 0 && !cell.s && !entrance(c, r)) wall('mazeWallX', CELL(c), -MAZE_HALF);
+      if (r === n - 1 && !cell.n && !entrance(c, r)) wall('mazeWallX', CELL(c), MAZE_HALF);
     }
   }
 
-  // Sealed spawn corridors, 24 m wide, joined to the two maze entrances. In
-  // TDM the mirrored bases replace these outside rooms.
-  for (const side of [-1, 1]) {
-    for (const offset of [9, 27]) {
-      wall('mazeWallX', side * (MAZE_HALF + offset), -9, true);
-      wall('mazeWallX', side * (MAZE_HALF + offset), 9, true);
+  // Each entrance gets its own sealed 18 m corridor with one way in. In TDM
+  // the mirrored bases replace these outside rooms.
+  for (const entry of MAZE_ENTRIES) {
+    const { c, r } = entryCell(entry);
+    if (entry.side === 'w' || entry.side === 'e') {
+      const sign = entry.side === 'w' ? -1 : 1;
+      const z = CELL(r);
+      wall('mazeWallX', sign * (MAZE_HALF + 9), z - 9, true);
+      wall('mazeWallX', sign * (MAZE_HALF + 9), z + 9, true);
+      wall('mazeWallZ', sign * (MAZE_HALF + 18), z, true);
+    } else {
+      const sign = entry.side === 's' ? -1 : 1;
+      const x = CELL(c);
+      wall('mazeWallZ', x - 9, sign * (MAZE_HALF + 9), true);
+      wall('mazeWallZ', x + 9, sign * (MAZE_HALF + 9), true);
+      wall('mazeWallX', x, sign * (MAZE_HALF + 18), true);
     }
-    wall('mazeWallZ', side * (MAZE_HALF + 36), 0, true);
   }
   return out;
 };
-
-export const MAZE_SPAWNS: MapSpawn[] = [
-  { x: -93, z: 0, heading: Math.PI / 2 },
-  { x: 93, z: 0, heading: -Math.PI / 2 },
-  { x: -93, z: -4, heading: Math.PI / 2 },
-  { x: 93, z: -4, heading: -Math.PI / 2 },
-  { x: -93, z: 4, heading: Math.PI / 2 },
-  { x: 93, z: 4, heading: -Math.PI / 2 },
-  { x: -87, z: 0, heading: Math.PI / 2 },
-  { x: 87, z: 0, heading: -Math.PI / 2 },
-];
 
 export const MAPS: Record<MapId, MapDef> = {
   classic: {

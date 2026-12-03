@@ -24,7 +24,7 @@ describe('arena presets', () => {
       const n = createWorld(5, id).structures.length;
       // Maze walls are static single-chunk bodies; the larger CQB layout is
       // still bounded to one merged mesh plus one fat-line body per wall.
-      expect(n * 2 + 14).toBeLessThan(id === 'maze' ? 160 : 100);
+      expect(n * 2 + 14).toBeLessThan(id === 'maze' ? 200 : 100);
     }
   });
 
