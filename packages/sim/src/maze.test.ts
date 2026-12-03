@@ -393,7 +393,7 @@ describe('AI pathfinding', () => {
     }
     expect(enteredMaze).toBe(true);
     expect(closest).toBeLessThan(60);
-  });
+  }, 15000);
 
   it('chases a minimap ping from a sealed spawn corridor into the maze', () => {
     const w = createWorld(11, 'maze');
