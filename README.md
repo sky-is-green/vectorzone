@@ -30,7 +30,7 @@ asset downloads.
 - **A full kill-streak ladder.** Missile strike, supertank, player-flown
   bomber, and a once-per-match top-down artillery bombard.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
-  and covered by 332 tests.
+  and covered by 336 tests.
 
 ## Play
 
@@ -127,7 +127,7 @@ name, radar contact, killfeed entry, and scoreboard row.
 
 | Map | Character |
 |---|---|
-| **FOREST** | Dense pines, tight sightlines, base walls, and forest cover. |
+| **FOREST** | Dense central pine grove with tight sightlines; TDM moves almost all trees into the middle and puts the hazard ring on the outskirts for risky flanks. |
 | **BATTLEGROUND** | Open ground with no trees or random structures. FFA scatters neutral mines and caltrop fields across the arena; TDM keeps a central hazard set and adds only the fixed bases and gates. |
 | **MAZE** | Braided 7x7 CQB maze with indestructible walls and no dead ends. Twelve sealed one-player spawn corridors, three per side, each feed a single maze entrance. TDM uses a nearby closed layout with two edge-disjoint routes: short sealed connectors join the maze entrances to the T-base gates, so the bases remain the only spawn rooms. |
 
@@ -173,6 +173,7 @@ All three controls are also available in **OPTIONS** as `director cam`, `directo
 | `3` | Player bomber (7-kill streak) |
 | `4` | Artillery bombard (9-kill streak, once per match) |
 | `C` | Periscope / chase camera; bomber chase / under-belly camera |
+| `F` / `G` / `H` (TDM) | Command AI teammates: follow / attack / defend |
 | `Tab` (multiplayer) | Hold for the FFA scoreboard |
 | Mouse wheel / `[` `]` | Zoom the minimap |
 | `R` | Restart after the results screen |
@@ -252,8 +253,8 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **332** |
-| Client size | **192.6 KB gzipped + 29.1 KB WebRTC + 22.8 KB QR chunks** (247.6 KB total, budget 300 KB) |
+| Tests | **336** |
+| Client size | **193.1 KB gzipped + 29.1 KB WebRTC + 22.8 KB QR chunks** (248.1 KB total, budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

@@ -170,6 +170,22 @@ const mazePlacements = (mode: 'ffa' | 'tdm'): Placement[] => {
   return out;
 };
 
+const forestTdmPines = (): Placement[] => {
+  const out: Placement[] = [];
+  // Dense central grove: this is the cover-rich fighting lane.
+  for (let x = -60; x <= 60; x += 30) {
+    for (let z = -60; z <= 60; z += 30) {
+      if (x === 0 && z === 0) continue; // small central clearing
+      out.push({ kind: 'pine', x, z });
+    }
+  }
+  // Minimal outskirt trees; the outer ring is mostly hazard country.
+  for (const x of [-150, 150]) {
+    for (const z of [-150, 150]) out.push({ kind: 'pine', x, z });
+  }
+  return out;
+};
+
 export const MAPS: Record<MapId, MapDef> = {
   classic: {
     id: 'classic',
@@ -190,6 +206,7 @@ export const MAPS: Record<MapId, MapDef> = {
       { kind: 'pine', x: 110, z: 125 },
       { kind: 'pine', x: -140, z: 120 },
     ],
+    tdmPlacements: forestTdmPines(),
     fences: [fence(300, -6, 70, 6, 70, 106, 107)],
     sky: { storm: false, meteors: false, volcano: true },
   },

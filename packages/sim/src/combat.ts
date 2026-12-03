@@ -5,6 +5,7 @@
  */
 import type { BlockType } from './grid';
 import type { V3 } from './raycast';
+import type { AiOrder } from './tank';
 
 export const SHELL_SPEED = 120; // m/s
 export const SHELL_COOLDOWN = 0.9; // s
@@ -93,4 +94,5 @@ export type SimEvent =
   | { kind: 'baseStageCaptured'; team: number; baseTeam: number; stage: number; stages: number }
   | { kind: 'droneLaunched'; id: number; team: number; pos: V3 }
   | { kind: 'droneKilled'; id: number; team: number; by: number | null; pos: V3 }
+  | { kind: 'aiOrder'; team: number; order: AiOrder; by: number }
   | { kind: 'rubbleChanged' };

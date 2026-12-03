@@ -19,6 +19,7 @@ const HELD = new Set<string>();
 let fireWasDown = false;
 let deployWasDown = false;
 let pendingPowerup: TankCommand['powerup'] | null = null;
+let pendingAiOrder: TankCommand['aiOrder'] | null = null;
 let selfDestructQueued = false;
 const touchAxes = { throttle: 0, turn: 0, turretYaw: 0, gunPitch: 0 };
 let touchFire = false;
@@ -26,10 +27,12 @@ let touchDeploy = false;
 const CAPTURED = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE',
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
-  'Space', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyB',
+  'Space', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyB', 'KeyF', 'KeyG', 'KeyH',
 ]);
 
 function onDown(e: KeyboardEvent): void {
+  const target = e.target as HTMLElement | null;
+  if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) return;
   if (CAPTURED.has(e.code)) {
     e.preventDefault();
     HELD.add(e.code);
@@ -39,6 +42,9 @@ function onDown(e: KeyboardEvent): void {
       else if (e.code === 'Digit3') pendingPowerup = 'bomber';
       else if (e.code === 'Digit4') pendingPowerup = 'artillery';
       else if (e.code === 'KeyB') selfDestructQueued = true;
+      else if (e.code === 'KeyF') pendingAiOrder = 'follow';
+      else if (e.code === 'KeyG') pendingAiOrder = 'attack';
+      else if (e.code === 'KeyH') pendingAiOrder = 'defend';
     }
   }
 }
@@ -105,6 +111,10 @@ export function readCommand(): TankCommand {
   if (selfDestructQueued) {
     c.selfDestruct = true;
     selfDestructQueued = false;
+  }
+  if (pendingAiOrder) {
+    c.aiOrder = pendingAiOrder;
+    pendingAiOrder = null;
   }
   // gamepad: left stick drive, right stick aim, A/RT fire (M8)
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];

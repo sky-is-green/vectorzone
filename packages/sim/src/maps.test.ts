@@ -81,6 +81,23 @@ describe('arena presets', () => {
   });
 });
 
+describe('forest TDM cover and hazard ring', () => {
+  it('puts dense cover in the centre and hazards on the outskirts', () => {
+    const w = createWorld(12, 'classic', 'mines', 'tdm');
+    const pines = w.structures.filter((s) => s.kind === 'pine');
+    const central = pines.filter((s) => Math.hypot(s.x, s.z) < 90);
+    const outskirts = pines.filter((s) => Math.hypot(s.x, s.z) > 120);
+    expect(central.length).toBeGreaterThan(15);
+    expect(outskirts.length).toBeLessThanOrEqual(4);
+    const neutralMines = w.mines.filter((m) => m.owner < 0);
+    const neutralCaltrops = w.caltrops.filter((c) => c.owner < 0);
+    expect(neutralMines.length).toBeGreaterThan(30);
+    expect(neutralCaltrops.length).toBeGreaterThan(5);
+    expect(neutralMines.every((m) => Math.hypot(m.x, m.z) > 90)).toBe(true);
+    expect(neutralCaltrops.every((c) => Math.hypot(c.x, c.z) > 90)).toBe(true);
+  });
+});
+
 describe('sky events', () => {
   it('neither current map storms', () => {
     for (const id of MAP_IDS) {

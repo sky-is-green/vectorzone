@@ -644,6 +644,35 @@ function pylonAim(pylon: World['structures'][number]): { x: number; z: number; y
  * defending gate still stands, break its nearest pylon first. */
 function tdmObjective(w: World, t: Tank): AiObjective | null {
   if (w.mode !== 'tdm' || t.team < 0 || t.team > 1) return null;
+  const order = w.teamOrders.get(t.team);
+  if (order?.order === 'follow') {
+    const leader = w.tanks.find((x) => x.id === order.sourceId && x.alive);
+    if (leader) {
+      const lane = aiLane(t) * 1.4;
+      const back = 9;
+      return {
+        x: clamp(leader.x - Math.sin(leader.heading) * back + Math.cos(leader.heading) * lane, -190, 190),
+        z: clamp(leader.z - Math.cos(leader.heading) * back - Math.sin(leader.heading) * lane, -190, 190),
+        holdRadius: 4,
+        siegeId: null,
+        aim: null,
+      };
+    }
+  }
+  if (order?.order === 'defend') {
+    const own = w.bases.find((b) => b.team === t.team);
+    const state = own ? w.captures.find((c) => c.baseTeam === own.team) : undefined;
+    if (own && state && state.stage < own.stages.length) {
+      const stage = own.stages[state.stage];
+      return {
+        x: stage.x,
+        z: stage.z + aiLane(t) * 0.8,
+        holdRadius: 5,
+        siegeId: null,
+        aim: null,
+      };
+    }
+  }
   const enemy = w.bases.find((b) => b.team !== t.team);
   if (!enemy) return null;
   const state = w.captures.find((c) => c.baseTeam === enemy.team);

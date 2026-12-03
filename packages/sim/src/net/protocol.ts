@@ -329,6 +329,9 @@ export function sanitizeCommand(input: TankCommand): TankCommand {
     artilleryAim,
     artilleryFire: flag(input.artilleryFire),
     artilleryCancel: flag(input.artilleryCancel),
+    aiOrder: input.aiOrder === 'follow' || input.aiOrder === 'attack' || input.aiOrder === 'defend'
+      ? input.aiOrder
+      : undefined,
     aimDir,
   };
 }

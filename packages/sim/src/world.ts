@@ -13,6 +13,7 @@ import {
   worldToTurret,
   type Tank,
   type TankCommand,
+  type AiOrder,
 } from './tank';
 import { anchorCells, detachDisconnected, makeStructure, type Structure } from './structure';
 import { raycastGrid, type V3 } from './raycast';
@@ -206,6 +207,8 @@ export interface World {
   readonly matchTicks: number;
   /** FFA spawn candidates, map-specific when defined. */
   readonly spawns: MapSpawn[];
+  /** Last squad order issued by a human on each TDM team. */
+  teamOrders: Map<number, { order: AiOrder; sourceId: number; tick: number }>;
   mode: 'ffa' | 'tdm';
   tick: number;
   rng: Rng;
@@ -471,6 +474,32 @@ const FOREST_FFA_CALTROP_FIELDS = [
   { x: 55, z: 55 },
 ] as const;
 
+// Forest TDM: dense central tree cover, hazardous outer ring. A player can
+// mine-clear the edge for a flank, but will not find cover there.
+const FOREST_TDM_MINE_FIELDS = [
+  { x: 0, z: 150 },
+  { x: 0, z: -150 },
+  { x: 120, z: 130 },
+  { x: -120, z: 130 },
+  { x: 120, z: -130 },
+  { x: -120, z: -130 },
+  { x: 160, z: 80 },
+  { x: -160, z: 80 },
+  { x: 160, z: -80 },
+  { x: -160, z: -80 },
+] as const;
+
+const FOREST_TDM_CALTROP_FIELDS = [
+  { x: 80, z: 150 },
+  { x: -80, z: 150 },
+  { x: 80, z: -150 },
+  { x: -80, z: -150 },
+  { x: 150, z: 150 },
+  { x: -150, z: 150 },
+  { x: 150, z: -150 },
+  { x: -150, z: -150 },
+] as const;
+
 // BATTLEGROUND is deliberately hazard-dense: no trees, more mine and caltrop
 // fields spread across the open centre.
 const BATTLEGROUND_MINE_FIELDS = [
@@ -531,14 +560,17 @@ function addNeutralHazards(w: World, map: MapId, mode: 'ffa' | 'tdm'): void {
   const battleground = map === 'battleground';
   const ffaBattleground = battleground && mode === 'ffa';
   const ffaForest = !battleground && mode === 'ffa';
+  const tdmForest = map === 'classic' && mode === 'tdm';
   const mineFields = ffaBattleground
     ? BATTLEGROUND_FFA_MINE_FIELDS
     : battleground ? BATTLEGROUND_MINE_FIELDS
-      : ffaForest ? FOREST_FFA_MINE_FIELDS : FOREST_MINE_FIELDS;
+      : tdmForest ? FOREST_TDM_MINE_FIELDS
+        : ffaForest ? FOREST_FFA_MINE_FIELDS : FOREST_MINE_FIELDS;
   const caltropFields = ffaBattleground
     ? BATTLEGROUND_FFA_CALTROP_FIELDS
     : battleground ? BATTLEGROUND_CALTROP_FIELDS
-      : ffaForest ? FOREST_FFA_CALTROP_FIELDS : FOREST_CALTROP_FIELDS;
+      : tdmForest ? FOREST_TDM_CALTROP_FIELDS
+        : ffaForest ? FOREST_FFA_CALTROP_FIELDS : FOREST_CALTROP_FIELDS;
   const minesPerField = battleground ? 5 : 4;
   const clearOfSpawn = (x: number, z: number, pad: number): boolean =>
     mode !== 'ffa' || FFA_SPAWNS.every((p) => Math.hypot(x - p.x, z - p.z) > pad);
@@ -632,6 +664,7 @@ export function createWorld(
     mapId: map,
     matchTicks,
     spawns: mapSpawns,
+    teamOrders: new Map(),
     mode,
     tick: 0,
     rng: createRng(seed),
@@ -664,7 +697,7 @@ export function createWorld(
     rubbleRev: 0,
     events: [],
     pendingExplosions: [],
-    nextId: 100 + def.placements.length,
+    nextId: 100 + Math.max(def.placements.length, def.tdmPlacements?.length ?? 0),
     awareness: new Map(),
     brains: new Map(),
     threats: new Map(),
@@ -1928,6 +1961,16 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
   if (w.phase === 'over') return; // match finished: world freezes for the results screen
   w.tick += 1;
   const damaged: Damaged = new Map();
+
+  if (w.mode === 'tdm') {
+    for (const t of w.tanks) {
+      if (!t.human || !t.alive) continue;
+      const order = commands[t.id]?.aiOrder;
+      if (!order) continue;
+      w.teamOrders.set(t.team, { order, sourceId: t.id, tick: w.tick });
+      w.events.push({ kind: 'aiOrder', team: t.team, order, by: t.id });
+    }
+  }
 
   // Respawn each human after their own deathcam window. TDM auto-respawns;
   // FFA waits for a fresh fire press, as in single-player.

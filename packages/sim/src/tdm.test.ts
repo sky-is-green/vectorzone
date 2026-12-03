@@ -4,7 +4,7 @@ import { createTank, createEnemyTank, neutralCommand } from './tank';
 import { MATCH_TICKS, RESPAWN_TICKS, SELF_DESTRUCT_TICKS } from './combat';
 import { getCell } from './grid';
 import { fenceAlive } from './fence';
-import { createBrain } from './ai';
+import { createBrain, thinkBrain } from './ai';
 
 function tdmWorld(ability: 'mines' | 'caltrops' | 'scanner' | 'shield' = 'mines') {
   const w = createWorld(41, 'classic', ability, 'tdm');
@@ -201,18 +201,15 @@ describe('TDM teams and bases', () => {
 
   it('keeps only trees and neutral minefields on Forest TDM', () => {
     const w = tdmWorld();
-    expect(w.structures.filter((s) => s.id < 126).every((s) => s.kind === 'pine')).toBe(true);
+    expect(w.structures.filter((s) => s.id < 128).every((s) => s.kind === 'pine')).toBe(true);
     expect(w.fences.every((f) => f.kind === 'gate')).toBe(true);
     const neutral = w.mines.filter((m) => m.owner < 0);
-    expect(neutral.length).toBeGreaterThanOrEqual(12);
+    expect(neutral.length).toBeGreaterThanOrEqual(32);
     const neutralCal = w.caltrops.filter((c) => c.owner < 0);
-    expect(neutralCal).toHaveLength(3);
+    expect(neutralCal).toHaveLength(8);
     expect(neutralCal.every((c) => c.radius === 4)).toBe(true);
-    for (const mine of neutral) {
-      expect(Math.abs(mine.x)).toBeLessThan(40);
-      expect(mine.z).toBeGreaterThanOrEqual(-5);
-      expect(mine.z).toBeLessThanOrEqual(65);
-    }
+    for (const mine of neutral) expect(Math.hypot(mine.x, mine.z)).toBeGreaterThan(90);
+    for (const cal of neutralCal) expect(Math.hypot(cal.x, cal.z)).toBeGreaterThan(90);
   });
 
   it('lets either team trigger a neutral mine', () => {
@@ -275,8 +272,8 @@ describe('TDM teams and bases', () => {
   it('adds destructible walls and staged base turrets', () => {
     const w = tdmWorld();
     expect(w.structures.some((s) => s.kind === 'baseWallX' || s.kind === 'baseWallZ')).toBe(true);
-    expect(w.structures.filter((s) => s.kind === 'pylon' && s.id >= 126)).toHaveLength(4);
-    expect(w.structures.filter((s) => s.id >= 126 && !s.kind.startsWith('baseWall') && s.kind !== 'pylon')).toHaveLength(0);
+    expect(w.structures.filter((s) => s.kind === 'pylon' && s.id >= 128)).toHaveLength(4);
+    expect(w.structures.filter((s) => s.id >= 128 && !s.kind.startsWith('baseWall') && s.kind !== 'pylon')).toHaveLength(0);
     const turrets = w.tanks.filter((t) => t.stationary);
     expect(turrets).toHaveLength(20);
     expect(turrets.every((t) => t.stats.topSpeed === 0)).toBe(true);
@@ -498,7 +495,7 @@ describe('TDM teams and bases', () => {
 
   it('mirrors the two base layouts exactly', () => {
     const w = createWorld(8, 'classic', 'mines', 'tdm');
-    const baseStructures = w.structures.filter((s) => s.id >= 126);
+    const baseStructures = w.structures.filter((s) => s.id >= 128);
     const west = baseStructures.filter((s) => s.x < 0);
     const east = baseStructures.filter((s) => s.x > 0);
     expect(west).toHaveLength(east.length);
@@ -692,5 +689,48 @@ describe('AI capture objectives', () => {
     for (let i = 0; i < 3600 && fenceAlive(w, gate); i++) stepWorld(w, [neutralCommand()]);
     expect(fenceAlive(w, gate)).toBe(false);
     expect(pylon.grid.cells.filter(Boolean).length).toBeLessThan(before);
+  });
+});
+
+
+describe('AI squad orders', () => {
+  it('records a human squad order and announces it', () => {
+    const w = cleanTdmWorld();
+    stepWorld(w, [{ ...neutralCommand(), aiOrder: 'defend' }]);
+    expect(w.teamOrders.get(0)?.order).toBe('defend');
+    expect(w.events.some((e) => e.kind === 'aiOrder' && e.team === 0 && e.order === 'defend')).toBe(true);
+  });
+
+  it('sends a defending AI to its own base', () => {
+    const w = cleanTdmWorld();
+    const base = w.bases.find((b) => b.team === 0)!;
+    const ai = createEnemyTank(90, 'slow', 0, 0, 0, 0);
+    ai.spawnTick = w.tick - 300;
+    w.tanks = [ai];
+    w.brains.clear();
+    w.brains.set(ai.id, createBrain('slow'));
+    w.awareness.clear();
+    w.teamOrders.set(0, { order: 'defend', sourceId: 0, tick: w.tick });
+    thinkBrain(w, w.brains.get(ai.id)!, ai);
+    expect(w.brains.get(ai.id)!.objective).not.toBeNull();
+    expect(Math.hypot(w.brains.get(ai.id)!.objective!.x - base.x, w.brains.get(ai.id)!.objective!.z - base.z)).toBeLessThan(20);
+  });
+
+  it('sends a following AI toward its commander', () => {
+    const w = cleanTdmWorld();
+    const leader = w.tanks[0];
+    leader.x = 50;
+    leader.z = 0;
+    leader.heading = 0;
+    const ai = createEnemyTank(90, 'slow', 0, 0, 0, 0);
+    ai.spawnTick = w.tick - 300;
+    w.tanks = [leader, ai];
+    w.brains.clear();
+    w.brains.set(ai.id, createBrain('slow'));
+    w.awareness.clear();
+    w.teamOrders.set(0, { order: 'follow', sourceId: leader.id, tick: w.tick });
+    thinkBrain(w, w.brains.get(ai.id)!, ai);
+    expect(w.brains.get(ai.id)!.objective).not.toBeNull();
+    expect(Math.hypot(w.brains.get(ai.id)!.objective!.x - leader.x, w.brains.get(ai.id)!.objective!.z - leader.z)).toBeLessThan(15);
   });
 });

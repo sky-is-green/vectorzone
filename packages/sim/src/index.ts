@@ -68,6 +68,7 @@ export {
   GUN_PITCH_MAX,
   type Tank,
   type TankCommand,
+  type AiOrder,
   type TankStats,
 } from './tank';
 export {

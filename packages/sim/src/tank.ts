@@ -23,6 +23,8 @@ import {
 } from './systems';
 import type { V3 } from './raycast';
 
+export type AiOrder = 'follow' | 'attack' | 'defend';
+
 export interface TankCommand {
   throttle: number; // [-1, 1]
   turn: number; // [-1, 1] hull yaw rate
@@ -45,6 +47,8 @@ export interface TankCommand {
   artilleryFire?: boolean;
   /** One-shot cancel that forfeits the called bombardment. */
   artilleryCancel?: boolean;
+  /** One-shot order to this player's AI teammates in TDM. */
+  aiOrder?: AiOrder;
   /** Client-predicted turret direction at fire time (host-authoritative use). */
   aimDir?: V3;
 }
