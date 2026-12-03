@@ -127,11 +127,23 @@ const dist2 = (a: { x: number; z: number }, b: { x: number; z: number }): number
 
 const NAV_RADIUS = 2.4;
 
+type NavStructure = World['structures'][number];
+
+/** Drop empty structures once per route test instead of rechecking every sample. */
+function liveStructures(w: World): NavStructure[] {
+  return w.structures.filter((s) => s.grid.cells.some((c) => c));
+}
+
 /** Is a tank-sized point inside a live structure or outside the arena? */
-function blockedAt(w: World, x: number, z: number, radius = NAV_RADIUS): boolean {
+function blockedBy(
+  w: World,
+  structures: NavStructure[],
+  x: number,
+  z: number,
+  radius: number,
+): boolean {
   if (Math.abs(x) > w.arenaHalf - radius || Math.abs(z) > w.arenaHalf - radius) return true;
-  for (const s of w.structures) {
-    if (!s.grid.cells.some((c) => c)) continue;
+  for (const s of structures) {
     const hx = (s.grid.size.x * BLOCK_SIZE) / 2 + radius;
     const hz = (s.grid.size.z * BLOCK_SIZE) / 2 + radius;
     if (Math.abs(x - s.x) < hx && Math.abs(z - s.z) < hz) return true;
@@ -139,13 +151,23 @@ function blockedAt(w: World, x: number, z: number, radius = NAV_RADIUS): boolean
   return false;
 }
 
+function blockedAt(w: World, x: number, z: number, radius = NAV_RADIUS): boolean {
+  return blockedBy(w, liveStructures(w), x, z, radius);
+}
+
 /** Sample the straight route; used so AI does not drive through cover. */
-function pathClear(w: World, from: Point, to: Point, radius = NAV_RADIUS): boolean {
+function pathClear(
+  w: World,
+  from: Point,
+  to: Point,
+  radius = NAV_RADIUS,
+  structures = liveStructures(w),
+): boolean {
   const d = dist2(from, to);
-  const steps = Math.max(1, Math.ceil(d / 1.5));
+  const steps = Math.max(1, Math.ceil(d / 2));
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
-    if (blockedAt(w, from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t, radius)) {
+    if (blockedBy(w, structures, from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t, radius)) {
       return false;
     }
   }
@@ -155,7 +177,8 @@ function pathClear(w: World, from: Point, to: Point, radius = NAV_RADIUS): boole
 /** Choose a near-clear heading when the direct path is blocked. */
 function steerToward(w: World, t: Tank, goal: Point, throttle: number, cmd: TankCommand): void {
   const desired = angTo(t, goal);
-  if (pathClear(w, t, goal)) {
+  const structures = liveStructures(w);
+  if (pathClear(w, t, goal, NAV_RADIUS, structures)) {
     const dh = wrap(desired - t.heading);
     cmd.turn = Math.abs(dh) < 0.025 ? 0 : clamp(dh * 1.6, -1, 1);
     cmd.throttle = Math.abs(dh) > 1.1 ? Math.min(throttle, 0.2) : throttle;
@@ -169,7 +192,7 @@ function steerToward(w: World, t: Tank, goal: Point, throttle: number, cmd: Tank
       x: t.x + Math.sin(angle) * 7,
       z: t.z + Math.cos(angle) * 7,
     };
-    if (blockedAt(w, probe.x, probe.z) || !pathClear(w, t, probe)) continue;
+    if (blockedBy(w, structures, probe.x, probe.z, NAV_RADIUS) || !pathClear(w, t, probe, NAV_RADIUS, structures)) continue;
     const score = Math.abs(offset) * 1.4 - Math.cos(wrap(angle - desired)) * 0.5;
     if (!best || score < best.score) best = { angle, score };
   }
@@ -259,9 +282,10 @@ function navGrid(w: World): Uint8Array {
   const cached = navCache.get(w);
   if (cached && w.tick - cached.tick < 60) return cached.blocked;
   const blocked = new Uint8Array(NAV_SIZE * NAV_SIZE);
+  const structures = liveStructures(w);
   for (let z = 0; z < NAV_SIZE; z++) {
     for (let x = 0; x < NAV_SIZE; x++) {
-      if (blockedAt(w, NAV_MIN + (x + 0.5) * NAV_CELL, NAV_MIN + (z + 0.5) * NAV_CELL)) {
+      if (blockedBy(w, structures, NAV_MIN + (x + 0.5) * NAV_CELL, NAV_MIN + (z + 0.5) * NAV_CELL, NAV_RADIUS)) {
         blocked[z * NAV_SIZE + x] = 1;
       }
     }
@@ -366,7 +390,8 @@ function findPath(w: World, from: Point, to: Point): Point[] {
       let i = 0;
       while (i < points.length - 1) {
         let next = i + 1;
-        for (let j = points.length - 1; j > i; j--) {
+        const limit = Math.min(points.length - 1, i + 12);
+        for (let j = limit; j > i; j--) {
           if (pathClear(w, points[i], points[j])) {
             next = j;
             break;
@@ -408,7 +433,9 @@ function followPath(
   throttle: number,
   cmd: TankCommand,
 ): void {
-  if (pathClear(w, t, goal)) {
+  // While a cached route is fresh, skip the full direct-line sample every
+  // tick. The route is still short-cut as soon as it expires.
+  if ((!brain.path.length || w.tick - brain.pathTick > 15) && pathClear(w, t, goal)) {
     brain.path = [];
     brain.pathGoal = null;
     steerToward(w, t, goal, throttle, cmd);
