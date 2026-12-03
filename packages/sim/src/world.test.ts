@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createWorld, hashWorld, stepWorld } from './world';
-import { neutralCommand, type TankCommand } from './tank';
+import { createEnemyTank, neutralCommand, type TankCommand } from './tank';
 
 /**
  * The determinism gate (BUILD.md §3.1): same seed + same command stream →
@@ -70,5 +70,20 @@ describe('world determinism', () => {
       expect(new Set(ids).size).toBe(ids.length);
       expect(Math.max(...ids)).toBeLessThan(w.nextId);
     }
+  });
+});
+
+describe('tank collision', () => {
+  it('separates overlapping tanks instead of letting them occupy the same space', () => {
+    const w = createWorld(5);
+    w.nextSpawnTick = 1e9;
+    const a = w.tanks[0];
+    a.x = 0;
+    a.z = 0;
+    const b = createEnemyTank(2, 'slow', 0, 2, 0);
+    b.spawnTick = -1000;
+    w.tanks.push(b);
+    for (let i = 0; i < 10; i++) stepWorld(w, [{ ...neutralCommand() }]);
+    expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(2.5);
   });
 });

@@ -1800,6 +1800,45 @@ function isBaseWall(s: Structure): boolean {
   return s.kind === 'baseWallX' || s.kind === 'baseWallZ';
 }
 
+function tankCollisionRadius(t: Tank): number {
+  return Math.max(t.hull.size.x, t.hull.size.z) * BLOCK_SIZE * 0.45;
+}
+
+/** Ground tanks block each other; stationary emplacements push mobile tanks out. */
+function separateTanks(w: World): void {
+  for (let i = 0; i < w.tanks.length; i++) {
+    const a = w.tanks[i];
+    if (!a.alive) continue;
+    for (let j = i + 1; j < w.tanks.length; j++) {
+      const b = w.tanks[j];
+      if (!b.alive) continue;
+      if (a.stationary && b.stationary) continue;
+      const ra = tankCollisionRadius(a);
+      const rb = tankCollisionRadius(b);
+      const min = ra + rb;
+      let dx = b.x - a.x;
+      let dz = b.z - a.z;
+      let d = Math.hypot(dx, dz);
+      if (d >= min) continue;
+      if (d < 1e-5) {
+        const angle = ((a.id * 37 + b.id * 91) % 360) * (Math.PI / 180);
+        dx = Math.sin(angle);
+        dz = Math.cos(angle);
+        d = 1;
+      }
+      const nx = dx / d;
+      const nz = dz / d;
+      const overlap = min - d;
+      const aShare = a.stationary ? 0 : b.stationary ? 1 : 0.5;
+      const bShare = b.stationary ? 0 : a.stationary ? 1 : 0.5;
+      a.x = Math.max(-w.arenaHalf + 1.5, Math.min(w.arenaHalf - 1.5, a.x - nx * overlap * aShare));
+      a.z = Math.max(-w.arenaHalf + 1.5, Math.min(w.arenaHalf - 1.5, a.z - nz * overlap * aShare));
+      b.x = Math.max(-w.arenaHalf + 1.5, Math.min(w.arenaHalf - 1.5, b.x + nx * overlap * bShare));
+      b.z = Math.max(-w.arenaHalf + 1.5, Math.min(w.arenaHalf - 1.5, b.z + nz * overlap * bShare));
+    }
+  }
+}
+
 /** Solid T-base walls: tanks are pushed out, but shells still destroy blocks. */
 function pushOutOfBaseWalls(w: World, t: Tank): void {
   // Treat the tank as a bounding circle and each solid wall block as an AABB.
@@ -2018,6 +2057,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     }
   }
   stepExplosions(w, damaged);
+  separateTanks(w);
   // T-base walls are solid to tanks; shell fire still opens holes.
   for (const t of w.tanks) {
     if (t.alive) pushOutOfBaseWalls(w, t);

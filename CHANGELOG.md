@@ -56,7 +56,12 @@ All notable changes to VECTORZONE are recorded here.
   stacking on the same wall.
 - Under fire, AI reverses out of the line instead of turning its weak rear
   toward the shooter; close-range backoff also reverses.
-- Light AI speed, turret slew, and reload are raised closer to player values.
+- Light AI now matches player hull speed; turret slew and reload are close to
+  player values.
+- Trees offer cover points around their actual trunk instead of the canopy
+  edge, and AI uses nearby cover instead of reversing away from it.
+- Tanks now collide with each other; stationary emplacements push mobile tanks
+  out instead of letting them overlap.
 - Scanner reworked into a team-wide 90 m through-cover sweep; AI uses it before
   contact rather than during a confirmed brawl. Mines, caltrops, and shields now
   deploy on tactical conditions instead of a flat random roll.

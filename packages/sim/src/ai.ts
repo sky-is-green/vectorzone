@@ -28,15 +28,15 @@ export interface AiKnobs {
 export const AI_KNOBS: Record<AiKind, AiKnobs> = {
   slow: {
     speedMul: 0.9, slew: 1.4, thinkTicks: 24, err: 0.105,
-    cooldown: [1.1, 1.6], range: [60, 100], turretShotChance: 0.1,
+    cooldown: [0.9, 1.2], range: [60, 100], turretShotChance: 0.1,
   },
   super: {
     speedMul: 1.2, slew: 2.094, thinkTicks: 15, err: 0.035,
-    cooldown: [0.8, 1.2], range: [40, 80], turretShotChance: 0.15,
+    cooldown: [0.6, 0.9], range: [40, 80], turretShotChance: 0.15,
   },
   turret: {
     speedMul: 0, slew: 1.6, thinkTicks: 15, err: 0.03,
-    cooldown: [1.0, 1.5], range: [0, 50], turretShotChance: 0.2,
+    cooldown: [0.9, 1.3], range: [0, 50], turretShotChance: 0.2,
   },
 };
 
@@ -530,8 +530,11 @@ type Point = { x: number; z: number };
 
 /** Lightweight perimeter samples; long walls get points along their faces. */
 function coverPoints(s: World['structures'][number]): Point[] {
-  const hx = (s.grid.size.x * BLOCK_SIZE) / 2 + 2.2;
-  const hz = (s.grid.size.z * BLOCK_SIZE) / 2 + 2.2;
+  // A pine's canopy is enormous, but the hull-height cover is its 1.5 m
+  // trunk. Stay near the trunk instead of orbiting the canopy edge.
+  const tree = s.kind === 'pine';
+  const hx = (tree ? 1.5 : (s.grid.size.x * BLOCK_SIZE)) / 2 + (tree ? 2.2 : 2.2);
+  const hz = (tree ? 1.5 : (s.grid.size.z * BLOCK_SIZE)) / 2 + (tree ? 2.2 : 2.2);
   const nx = clamp(Math.ceil((s.grid.size.x * BLOCK_SIZE) / 4), 2, 4);
   const nz = clamp(Math.ceil((s.grid.size.z * BLOCK_SIZE) / 4), 2, 4);
   const out: Point[] = [];
@@ -906,11 +909,11 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
     brain.fleeGoal = null;
     if (!brain.patrolGoal || dist2(t, brain.patrolGoal) < 8) brain.patrolGoal = newPatrolGoal(w, t);
     goal = brain.patrolGoal;
-    throttle = 0.75;
+    throttle = 0.85;
   } else if (brain.mode === 'investigate') {
     brain.fleeGoal = null;
     goal = brain.investigateGoal;
-    throttle = 0.85;
+    throttle = 0.95;
   } else if (brain.mode === 'reposition') {
     brain.fleeGoal = null;
     goal = brain.reposition;
@@ -935,9 +938,10 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
       brain.nextCoverSeekTick = w.tick + (underFire ? 45 : 90);
     }
 
-    if (underFire && d < K.range[1] + 20) {
-      // Back straight out of the firing line; never turn the rear toward the
-      // shooter just to retreat.
+    if (underFire && d < K.range[1] + 20 &&
+        (!brain.coverGoal || dist2(t, brain.coverGoal) > 18)) {
+      // With no nearby cover, back straight out of the firing line; never turn
+      // the rear toward the shooter just to retreat. If cover is close, use it.
       goal = null;
       cmd.throttle = -0.8;
       cmd.turn = 0;
@@ -957,7 +961,7 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
       // close distance to tighten the shot
       brain.coverGoal = null;
       goal = target;
-      throttle = 0.8;
+      throttle = 0.95;
     } else if (brain.coverGoal) {
       // fire from beside cover, with LOS already verified by the search
       goal = brain.coverGoal;

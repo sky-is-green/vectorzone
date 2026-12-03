@@ -238,7 +238,7 @@ export function createEnemyTank(
   const turret = parseLayout(turretLayout);
   const stats = computeStats(hull, turret);
   const isSuper = kind === 'super';
-  const mul = isSuper ? 1.8 : 0.9;
+  const mul = isSuper ? 1.8 : 1;
   stats.topSpeed *= mul;
   stats.accel = stats.topSpeed / (isSuper ? 1.8 : 2.5);
   stats.turretSlew = isSuper ? 2.8 : 1.4;

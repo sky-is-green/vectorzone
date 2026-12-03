@@ -199,7 +199,9 @@ Every knob is per-map/per-mode tunable data — the "tone it down" dial is a con
   triggers a short clear escape without dropping engage mode.
 - **TDM objectives** override random patrol. Unsatisfied AI drive to the enemy's current capture stage and hold inside the circle. Visible enemies switch them back to tactical cover/range/orbit behaviour; the objective resumes once the fight clears. Gate pylons are attacked only when the AI is free to siege, aimed at by live cell so repeated shots walk through the remaining generator blocks.
 - **Approach lanes** give each tank a stable lateral offset, and a small ally-avoidance nudge breaks up nose-to-tail convoys after they leave base. Live cover claims prevent two allied tanks from choosing the same structure.
-- **Reverse under fire.** Pressured AI backs straight out with its nose still toward the shooter instead of pivoting and exposing the rear armour.
+- **Reverse under fire.** Pressured AI backs straight out with its nose still toward the shooter instead of pivoting and exposing the rear armour, unless usable cover is already close.
+- **Tree cover.** Pine candidates sit around the trunk, where the hull-height geometry actually blocks fire, rather than around the enormous canopy edge.
+- **Tank collision.** Mobile hulls push apart from each other; emplacements stay fixed and shove mobile tanks out.
 - **AI abilities** are conditional: scanners go down before contact, shields under fire, and mines/caltrops at close range or while breaking away.
 - **Pressure memory** records only shots that hit or pass near a tank, per attacker. AI never reads another brain's target choice, preserving the shared imperfect-information rule.
 - **Debug overlay** (toggle): intent lines, LOS rays, aim cones, memory ghosts. Invaluable for tuning, and a great learning window into how the AI thinks.
