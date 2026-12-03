@@ -5,7 +5,7 @@ import { BLOCK_SIZE } from './grid';
 import { MAZE_LAYOUT, MAZE_TDM_LAYOUT } from './maze-layout';
 import { createEnemyTank, type TankCommand } from './tank';
 import { createBrain } from './ai';
-import { MAZE_HALF, MAZE_SPAWNS } from './maps';
+import { MAZE_HALF, MAZE_TDM_HALF, MAZE_SPAWNS } from './maps';
 
 const N: TankCommand = { throttle: 0, turn: 0, turretYaw: 0, gunPitch: 0, fire: false };
 
@@ -280,18 +280,18 @@ describe('MAZE map', () => {
     const w = createWorld(4, 'maze', 'mines', 'tdm', { humanCount: 4 });
     const maze = w.structures.filter((s) => s.kind.startsWith('maze'));
     expect(maze.length).toBeGreaterThan(20);
-    // Outside the perimeter there are only the two 24 m connector runs.
-    const outside = maze.filter((s) => Math.max(Math.abs(s.x), Math.abs(s.z)) > MAZE_HALF + 0.1);
-    expect(outside).toHaveLength(16);
+    // Outside the perimeter there are only the four short TDM connector runs.
+    const outside = maze.filter((s) => Math.max(Math.abs(s.x), Math.abs(s.z)) > MAZE_TDM_HALF + 0.1);
+    expect(outside).toHaveLength(4);
     for (const m of outside) {
-      expect(m.kind).toBe('mazeWallX');
+      expect(m.kind).toBe('mazeWallX30');
       expect(Math.abs(Math.abs(m.z) - 12)).toBeLessThan(0.1);
-      expect(Math.abs(m.x)).toBeLessThanOrEqual(MAZE_HALF + 63.1);
+      expect(Math.abs(m.x)).toBeLessThanOrEqual(MAZE_TDM_HALF + 30.1);
     }
-    const west = maze.filter((s) => s.kind === 'mazeWallZ' && Math.abs(s.x + MAZE_HALF) < 0.1);
-    const east = maze.filter((s) => s.kind === 'mazeWallZ' && Math.abs(s.x - MAZE_HALF) < 0.1);
-    const south = maze.filter((s) => s.kind === 'mazeWallX' && Math.abs(s.z + MAZE_HALF) < 0.1);
-    const north = maze.filter((s) => s.kind === 'mazeWallX' && Math.abs(s.z - MAZE_HALF) < 0.1);
+    const west = maze.filter((s) => s.kind === 'mazeWallZ30' && Math.abs(s.x + MAZE_TDM_HALF) < 0.1);
+    const east = maze.filter((s) => s.kind === 'mazeWallZ30' && Math.abs(s.x - MAZE_TDM_HALF) < 0.1);
+    const south = maze.filter((s) => s.kind === 'mazeWallX30' && Math.abs(s.z + MAZE_TDM_HALF) < 0.1);
+    const north = maze.filter((s) => s.kind === 'mazeWallX30' && Math.abs(s.z - MAZE_TDM_HALF) < 0.1);
     expect(west).toHaveLength(MAZE_LAYOUT.n - 1);
     expect(east).toHaveLength(MAZE_LAYOUT.n - 1);
     expect(south).toHaveLength(MAZE_LAYOUT.n);
@@ -312,7 +312,7 @@ describe('MAZE map', () => {
     expect(maze.length).toBeGreaterThan(20);
     expect(base.length).toBeGreaterThan(0);
     const connector = (m: Structure): boolean =>
-      m.kind === 'mazeWallX' && Math.abs(Math.abs(m.z) - 12) < 0.1 && Math.abs(m.x) > MAZE_HALF + 0.1;
+      m.kind === 'mazeWallX30' && Math.abs(Math.abs(m.z) - 12) < 0.1 && Math.abs(m.x) > MAZE_TDM_HALF + 0.1;
     for (const m of maze) {
       expect(m.indestructible).toBe(true);
       // Connector runs deliberately meet the existing T-base stem walls.

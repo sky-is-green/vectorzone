@@ -47,10 +47,14 @@ const fence = (id: number, ax: number, az: number, bx: number, bz: number, pa: n
   ({ id, ax, az, bx, bz, pylonA: pa, pylonB: pb, height: 2.4 });
 
 const MAZE_PITCH = 18;
+const MAZE_TDM_PITCH = 30;
 const MAZE_N = MAZE_LAYOUT.n;
 export const MAZE_HALF = (MAZE_N * MAZE_PITCH) / 2;
-const CELL = (i: number): number => (i - (MAZE_N - 1) / 2) * MAZE_PITCH;
-const EDGE = (i: number): number => (i + 0.5 - (MAZE_N - 1) / 2) * MAZE_PITCH;
+export const MAZE_TDM_HALF = (MAZE_N * MAZE_TDM_PITCH) / 2;
+const CELL = (i: number, pitch = MAZE_PITCH): number => (i - (MAZE_N - 1) / 2) * pitch;
+const EDGE = (i: number, pitch = MAZE_PITCH): number => (i + 0.5 - (MAZE_N - 1) / 2) * pitch;
+
+type MazeWallKind = 'mazeWallX' | 'mazeWallZ' | 'mazeWallX30' | 'mazeWallZ30';
 
 type MazeSide = 'w' | 'e' | 'n' | 's';
 
@@ -104,11 +108,17 @@ export const MAZE_SPAWNS: MapSpawn[] = MAZE_ENTRIES.map(entrySpawn);
  * everything except the two entrances aligned with the mirrored bases. */
 const mazePlacements = (mode: 'ffa' | 'tdm'): Placement[] => {
   const out: Placement[] = [];
-  const wall = (kind: 'mazeWallX' | 'mazeWallZ', x: number, z: number): void => {
+  const wall = (kind: MazeWallKind, x: number, z: number): void => {
     out.push({ kind, x, z, indestructible: true });
   };
   const layout = mode === 'ffa' ? MAZE_LAYOUT : MAZE_TDM_LAYOUT;
   const n = layout.n;
+  const pitch = mode === 'ffa' ? MAZE_PITCH : MAZE_TDM_PITCH;
+  const half = mode === 'ffa' ? MAZE_HALF : MAZE_TDM_HALF;
+  const wallX: MazeWallKind = mode === 'ffa' ? 'mazeWallX' : 'mazeWallX30';
+  const wallZ: MazeWallKind = mode === 'ffa' ? 'mazeWallZ' : 'mazeWallZ30';
+  const cellAt = (i: number): number => CELL(i, pitch);
+  const edge = (i: number): number => EDGE(i, pitch);
   const entries = mode === 'ffa' ? MAZE_ENTRIES : MAZE_TDM_ENTRIES;
   const entryKeys = new Set(entries.map((e) => {
     const { c, r } = entryCell(e);
@@ -120,13 +130,13 @@ const mazePlacements = (mode: 'ffa' | 'tdm'): Placement[] => {
     for (let c = 0; c < n; c++) {
       const cell = layout.cells[r * n + c];
       // Internal walls: only east and north so each boundary is emitted once.
-      if (c < n - 1 && !cell.e) wall('mazeWallZ', EDGE(c), CELL(r));
-      if (r < n - 1 && !cell.n) wall('mazeWallX', CELL(c), EDGE(r));
-      // Outer boundary, except the twelve spawn entrances.
-      if (c === 0 && !cell.w && !entrance(c, r)) wall('mazeWallZ', -MAZE_HALF, CELL(r));
-      if (c === n - 1 && !cell.e && !entrance(c, r)) wall('mazeWallZ', MAZE_HALF, CELL(r));
-      if (r === 0 && !cell.s && !entrance(c, r)) wall('mazeWallX', CELL(c), -MAZE_HALF);
-      if (r === n - 1 && !cell.n && !entrance(c, r)) wall('mazeWallX', CELL(c), MAZE_HALF);
+      if (c < n - 1 && !cell.e) wall(wallZ, edge(c), cellAt(r));
+      if (r < n - 1 && !cell.n) wall(wallX, cellAt(c), edge(r));
+      // Outer boundary, except this mode's entrances.
+      if (c === 0 && !cell.w && !entrance(c, r)) wall(wallZ, -half, cellAt(r));
+      if (c === n - 1 && !cell.e && !entrance(c, r)) wall(wallZ, half, cellAt(r));
+      if (r === 0 && !cell.s && !entrance(c, r)) wall(wallX, cellAt(c), -half);
+      if (r === n - 1 && !cell.n && !entrance(c, r)) wall(wallX, cellAt(c), half);
     }
   }
 
@@ -137,27 +147,24 @@ const mazePlacements = (mode: 'ffa' | 'tdm'): Placement[] => {
       const { c, r } = entryCell(entry);
       if (entry.side === 'w' || entry.side === 'e') {
         const sign = entry.side === 'w' ? -1 : 1;
-        const z = CELL(r);
-        wall('mazeWallX', sign * (MAZE_HALF + 9), z - 9);
-        wall('mazeWallX', sign * (MAZE_HALF + 9), z + 9);
-        wall('mazeWallZ', sign * (MAZE_HALF + 18), z);
+        const z = cellAt(r);
+        wall(wallX, sign * (half + 9), z - 9);
+        wall(wallX, sign * (half + 9), z + 9);
+        wall(wallZ, sign * (half + 18), z);
       } else {
         const sign = entry.side === 's' ? -1 : 1;
-        const x = CELL(c);
-        wall('mazeWallZ', x - 9, sign * (MAZE_HALF + 9));
-        wall('mazeWallZ', x + 9, sign * (MAZE_HALF + 9));
-        wall('mazeWallX', x, sign * (MAZE_HALF + 18));
+        const x = cellAt(c);
+        wall(wallZ, x - 9, sign * (half + 9));
+        wall(wallZ, x + 9, sign * (half + 9));
+        wall(wallX, x, sign * (half + 18));
       }
     }
   } else {
-    // Run a sealed 24 m connector from each maze entrance to its T-base gate.
-    // It meets the existing stem walls, so the base compound is the only way
-    // in or out of that side of the maze.
+    // TDM sits close to the T-base gates: one 30 m module per side joins the
+    // maze entrance directly to the existing stem walls.
     for (const side of [-1, 1]) {
-      for (const offset of [9, 27, 45, 63]) {
-        wall('mazeWallX', side * (MAZE_HALF + offset), -12);
-        wall('mazeWallX', side * (MAZE_HALF + offset), 12);
-      }
+      wall(wallX, side * (half + 15), -12);
+      wall(wallX, side * (half + 15), 12);
     }
   }
   return out;

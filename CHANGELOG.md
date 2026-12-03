@@ -42,10 +42,11 @@ All notable changes to VECTORZONE are recorded here.
 - New MAZE map: braided 7x7 indestructible CQB maze with no dead ends, twelve
   sealed one-player spawn corridors, three entrances per side, and A* navigation
   for AI chases. TDM closes the extra entrances and uses the mirrored T-bases as
-  the only spawn rooms, joined to the maze by sealed connector corridors. Its
-  maze seed gives the two base entrances two edge-disjoint routes, a 22-step
-  shortest line that avoids the centre, and no four-way rooms, so reaching the
-  middle does not reveal the enemy base.
+  the only spawn rooms, joined to the maze by short sealed connector corridors.
+  TDM uses 30 m maze modules so the maze sits close to the base gates. Its seed
+  gives the two base entrances two edge-disjoint routes, a 22-step shortest line
+  that avoids the centre, and no four-way rooms, so reaching the middle does not
+  reveal the enemy base.
 - Lobby ready-up and countdown, host settings for mode/map/ability/capacity, and rehost.
 - Host capacity selector (2–8 players), touch controls for phones/tablets,
   `DIRECT`/`RELAY` + RTT diagnostics, host-tab background warning, multiplayer

@@ -10,6 +10,8 @@ import type { V3 } from './raycast';
 export type StructureKind =
   | 'mazeWallX'
   | 'mazeWallZ'
+  | 'mazeWallX30'
+  | 'mazeWallZ30'
   | 'wall' | 'wallZ' | 'wallLong' | 'wallZLong' | 'baseWallX' | 'baseWallZ'
   | 'bunker' | 'tower' | 'depot' | 'rocks' | 'scan' | 'beacon' | 'pylon'
   | SolidKind;
@@ -120,18 +122,27 @@ const BEACON: string[][] = [
   ['...', '.G.', '...'],
 ];
 
-// Maze modules: 18 m long, 0.9 m thick, 3.6 m high. They are indestructible.
+// Maze modules: 18 m (FFA) and 30 m (TDM), 0.9 m thick, 3.6 m high.
+// They are indestructible.
 const MAZE_WALL_X: string[][] = Array.from({ length: 12 }, () => [
   'H'.repeat(60), 'H'.repeat(60), 'H'.repeat(60),
 ]);
 const MAZE_WALL_Z: string[][] = Array.from({ length: 12 }, () =>
   Array(60).fill('HHH'),
 );
+const MAZE_WALL_X30: string[][] = Array.from({ length: 12 }, () => [
+  'H'.repeat(100), 'H'.repeat(100), 'H'.repeat(100),
+]);
+const MAZE_WALL_Z30: string[][] = Array.from({ length: 12 }, () =>
+  Array(100).fill('HHH'),
+);
 
 export function structureGrid(kind: StructureKind): BlockGrid {
   switch (kind) {
     case 'mazeWallX': return parseLayout(MAZE_WALL_X);
     case 'mazeWallZ': return parseLayout(MAZE_WALL_Z);
+    case 'mazeWallX30': return parseLayout(MAZE_WALL_X30);
+    case 'mazeWallZ30': return parseLayout(MAZE_WALL_Z30);
     case 'wall': return parseLayout(WALL);
     case 'wallZ': return parseLayout(WALL_Z);
     case 'wallLong': return parseLayout(WALL_LONG);
