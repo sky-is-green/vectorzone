@@ -52,6 +52,11 @@ All notable changes to VECTORZONE are recorded here.
 - AI combat returns to tactical cover, range-closing, and orbiting instead of
   advancing blind while firing; objective movement resumes after the fight.
 - AI approach lanes and local ally separation break up convoys after the base.
+- AI reserves cover structures so allies spread across different cover instead of
+  stacking on the same wall.
+- Under fire, AI reverses out of the line instead of turning its weak rear
+  toward the shooter; close-range backoff also reverses.
+- Light AI speed, turret slew, and reload are raised closer to player values.
 - Scanner reworked into a team-wide 90 m through-cover sweep; AI uses it before
   contact rather than during a confirmed brawl. Mines, caltrops, and shields now
   deploy on tactical conditions instead of a flat random roll.

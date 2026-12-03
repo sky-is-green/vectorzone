@@ -179,13 +179,13 @@ describe('AI aim & hysteresis', () => {
     w.tanks[1].z = 20;
     brain.nextThink = 0;
     const close = thinkBrain(w, brain, w.tanks[1]);
-    expect(close.throttle).toBeGreaterThan(0);
+    expect(close.throttle).toBeLessThan(0);
 
     w.tanks[1].z = 70;
     w.threats.set(1, { tick: w.tick, from: 0 });
     brain.nextThink = 0;
     const evade = thinkBrain(w, brain, w.tanks[1]);
-    expect(evade.throttle).toBeGreaterThan(0);
+    expect(evade.throttle).toBeLessThan(0);
     expect(brain.debug.evading).toBe(true);
   });
 
@@ -253,7 +253,7 @@ describe('AI aim & hysteresis', () => {
     expect(w.threats.get(1)?.from).toBe(0);
   });
 
-  it('locks onto the closest attacker and flees to cover when outnumbered', () => {
+  it('locks onto the closest attacker and reverses under pressure', () => {
     const w = duel(70, 'slow');
     const nearAttacker = createEnemyTank(2, 'slow', 40, 40, 0);
     const farAttacker = createEnemyTank(3, 'slow', 50, 0, 0);
@@ -270,11 +270,10 @@ describe('AI aim & hysteresis', () => {
     const cmd = thinkBrain(w, brain, w.tanks[1]);
     expect(brain.targetId).toBe(2);
     expect(brain.debug.outnumbered).toBe(true);
-    expect(brain.fleeGoal).not.toBeNull();
-    expect(cmd.throttle).toBeGreaterThan(0);
+    expect(cmd.throttle).toBeLessThan(0);
   });
 
-  it('breaks away from the closest attacker when outnumbered with no cover', () => {
+  it('reverses away from the closest attacker when outnumbered with no cover', () => {
     const w = duel(70, 'slow');
     const attacker = createEnemyTank(2, 'slow', 40, 40, 0);
     attacker.spawnTick = -1000;
@@ -287,8 +286,7 @@ describe('AI aim & hysteresis', () => {
     incoming(w, 1, [0, 2]);
     const cmd = thinkBrain(w, brain, w.tanks[1]);
     expect(brain.targetId).toBe(2);
-    expect(brain.fleeGoal).toBeNull();
-    expect(cmd.throttle).toBeGreaterThan(0);
+    expect(cmd.throttle).toBeLessThan(0);
   });
 
   it('keeps a visible target instead of switching to a closer hidden attacker', () => {
@@ -334,7 +332,7 @@ describe('AI aim & hysteresis', () => {
     expect(brain.targetId).toBe(3);
   });
 
-  it('flees under pressure even while investigating a hidden attacker', () => {
+  it('reverses under pressure even while investigating a hidden attacker', () => {
     const w = duel(70, 'slow');
     w.structures = [
       makeStructure(701, 'tower', 20, 55),
@@ -351,30 +349,8 @@ describe('AI aim & hysteresis', () => {
     incoming(w, 1, [2, 3]);
     const cmd = thinkBrain(w, w.brains.get(1)!, w.tanks[1]);
     expect(w.brains.get(1)!.mode).toBe('investigate');
-    expect(cmd.throttle).toBeGreaterThan(0);
+    expect(cmd.throttle).toBeLessThan(0);
     expect(cmd.fire).toBe(false);
-  });
-
-  it('caches a failed flee search instead of scanning every tick', () => {
-    const w = duel(70, 'slow');
-    w.structures = [];
-    const a = createEnemyTank(2, 'slow', 40, 40, 0);
-    const b = createEnemyTank(3, 'slow', -40, 40, 0);
-    a.spawnTick = -1000;
-    b.spawnTick = -1000;
-    w.tanks.push(a, b);
-    for (const t of [a, b]) {
-      w.awareness.get(1)!.set(t.id, { x: t.x, z: t.z, heading: 0, turretYaw: 0, tick: w.tick, source: 'los' });
-    }
-    incoming(w, 1, [2, 3]);
-    const brain = w.brains.get(1)!;
-    thinkBrain(w, brain, w.tanks[1]);
-    const nextSearch = brain.nextFleeSeekTick;
-    expect(brain.fleeGoal).toBeNull();
-    w.tick++;
-    brain.nextThink = 0;
-    thinkBrain(w, brain, w.tanks[1]);
-    expect(brain.nextFleeSeekTick).toBe(nextSearch);
   });
 
   it('investigates ping information without firing until visual confirmation', () => {

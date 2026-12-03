@@ -27,16 +27,16 @@ export interface AiKnobs {
 
 export const AI_KNOBS: Record<AiKind, AiKnobs> = {
   slow: {
-    speedMul: 0.5, slew: 0.785, thinkTicks: 24, err: 0.105,
-    cooldown: [2.5, 3.5], range: [60, 100], turretShotChance: 0.1,
+    speedMul: 0.9, slew: 1.4, thinkTicks: 24, err: 0.105,
+    cooldown: [1.1, 1.6], range: [60, 100], turretShotChance: 0.1,
   },
   super: {
     speedMul: 1.2, slew: 2.094, thinkTicks: 15, err: 0.035,
-    cooldown: [1.4, 2.0], range: [40, 80], turretShotChance: 0.15,
+    cooldown: [0.8, 1.2], range: [40, 80], turretShotChance: 0.15,
   },
   turret: {
     speedMul: 0, slew: 1.6, thinkTicks: 15, err: 0.03,
-    cooldown: [1.2, 2.0], range: [0, 50], turretShotChance: 0.2,
+    cooldown: [1.0, 1.5], range: [0, 50], turretShotChance: 0.2,
   },
 };
 
@@ -561,30 +561,15 @@ function protectedFrom(w: World, p: Point, enemy: Point): boolean {
   return !hasLos(w, [enemy.x, 1.2, enemy.z], [p.x, 0.45, p.z]);
 }
 
-/** A flee point near real cover, biased away from every observed attacker. */
-function findFleeGoal(w: World, t: Tank, enemies: Point[]): Point | null {
-  if (!enemies.length) return null;
-  const currentMin = Math.min(...enemies.map((e) => dist2(t, e)));
-  let best: Point | null = null;
-  let bestScore = Infinity;
-  for (const s of w.structures) {
-    if (!s.grid.cells.some((c) => c) || dist2(t, s) > 70) continue;
-    for (const candidate of coverPoints(s)) {
-      const fromAi = dist2(t, candidate);
-      if (fromAi > 60 || pointOccupied(w, candidate, s.id)) continue;
-      const distances = enemies.map((e) => dist2(e, candidate));
-      const fromEnemies = Math.min(...distances);
-      if (fromEnemies < currentMin + 3) continue;
-      const protectedCount = enemies.filter((e) => protectedFrom(w, candidate, e)).length;
-      if (!protectedCount) continue;
-      const score = fromAi * 0.55 - fromEnemies * 0.9 - protectedCount * 8;
-      if (score < bestScore) {
-        bestScore = score;
-        best = candidate;
-      }
-    }
+/** Is another living ally already using this structure as its cover? */
+function coverClaimed(w: World, t: Tank, id: number): boolean {
+  for (const [oid, b] of w.brains) {
+    if (oid === t.id || b.coverStructureId !== id) continue;
+    const other = w.tanks.find((x) => x.id === oid);
+    if (!other?.alive) continue;
+    if (w.mode !== 'tdm' || other.team === t.team) return true;
   }
-  return best;
+  return false;
 }
 
 /**
@@ -604,7 +589,7 @@ function findCoverGoal(
   let best: CoverGoal | null = null;
   let bestScore = Infinity;
   for (const s of w.structures) {
-    if (!s.grid.cells.some((c) => c) || dist2(t, s) > 55) continue;
+    if (!s.grid.cells.some((c) => c) || dist2(t, s) > 55 || coverClaimed(w, t, s.id)) continue;
     for (const candidate of coverPoints(s)) {
       const fromAi = dist2(t, candidate);
       const fromTarget = dist2(target, candidate);
@@ -897,44 +882,14 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
     throttle = 0.8;
     if (dist2(t, goal) < 3) brain.avoidGoal = null;
   } else if (outnumbered) {
-    // Pressure overrides locomotion even when the selected target is hidden.
-    // Firing remains governed by the normal LOS/alignment rules below.
-    if (w.tick >= brain.nextFleeSeekTick) {
-      brain.fleeGoal = findFleeGoal(w, t, attackers);
-      brain.nextFleeSeekTick = w.tick + 90;
-    }
-    if (brain.fleeGoal && dist2(t, brain.fleeGoal) < 3) {
-      goal = brain.fleeGoal;
-      throttle = 0;
-      if (w.tick >= brain.nextFleeSeekTick) {
-        brain.fleeGoal = null;
-        brain.nextFleeSeekTick = w.tick + 30;
-      }
-    } else if (brain.fleeGoal) {
-      goal = brain.fleeGoal;
-      throttle = 0.85;
-    } else {
-      // No real cover: break away from the weighted attacker positions.
-      let ax = 0;
-      let az = 0;
-      for (const a of attackers) {
-        const dx = t.x - a.x;
-        const dz = t.z - a.z;
-        const d = Math.hypot(dx, dz) || 1;
-        ax += dx / d;
-        az += dz / d;
-      }
-      const l = Math.hypot(ax, az);
-      if (l < 0.2 && target) {
-        ax = t.x - target.x;
-        az = t.z - target.z;
-      }
-      const nl = Math.hypot(ax, az) || 1;
-      goal = {
-        x: clamp(t.x + (ax / nl) * 30, -190, 190),
-        z: clamp(t.z + (az / nl) * 30, -190, 190),
-      };
-      throttle = 0.85;
+    // Reverse out of pressure instead of turning the weak rear toward the
+    // attackers. The turret keeps working while the hull backs away.
+    brain.fleeGoal = null;
+    goal = null;
+    cmd.throttle = -0.8;
+    if (target) {
+      const face = wrap(angTo(t, target) - t.heading);
+      cmd.turn = Math.abs(face) > 1.2 ? clamp(face * 0.8, -0.35, 0.35) : 0;
     }
     brain.coverGoal = null;
     brain.coverStructureId = null;
@@ -951,11 +906,11 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
     brain.fleeGoal = null;
     if (!brain.patrolGoal || dist2(t, brain.patrolGoal) < 8) brain.patrolGoal = newPatrolGoal(w, t);
     goal = brain.patrolGoal;
-    throttle = 0.55;
+    throttle = 0.75;
   } else if (brain.mode === 'investigate') {
     brain.fleeGoal = null;
     goal = brain.investigateGoal;
-    throttle = 0.7;
+    throttle = 0.85;
   } else if (brain.mode === 'reposition') {
     brain.fleeGoal = null;
     goal = brain.reposition;
@@ -980,23 +935,29 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
       brain.nextCoverSeekTick = w.tick + (underFire ? 45 : 90);
     }
 
-    if (brain.coverGoal && dist2(t, brain.coverGoal) < 3) {
+    if (underFire && d < K.range[1] + 20) {
+      // Back straight out of the firing line; never turn the rear toward the
+      // shooter just to retreat.
+      goal = null;
+      cmd.throttle = -0.8;
+      cmd.turn = 0;
+    } else if (d < K.range[0]) {
+      // too close: restore the band by reversing, nose still on the target
+      brain.coverGoal = null;
+      goal = null;
+      cmd.throttle = -0.65;
+      cmd.turn = 0;
+    } else if (brain.coverGoal && dist2(t, brain.coverGoal) < 3) {
       goal = brain.coverGoal;
       throttle = 0;
-    } else if (underFire && brain.coverGoal) {
+    } else if (brain.coverGoal) {
       goal = brain.coverGoal;
-      throttle = 0.7;
+      throttle = 0.55;
     } else if (d > K.range[1]) {
       // close distance to tighten the shot
       brain.coverGoal = null;
       goal = target;
-      throttle = 0.65;
-    } else if (d < K.range[0]) {
-      // too close: restore the band
-      brain.coverGoal = null;
-      const away = Math.atan2(t.x - target.x, t.z - target.z);
-      goal = { x: clamp(t.x + Math.sin(away) * 25, -190, 190), z: clamp(t.z + Math.cos(away) * 25, -190, 190) };
-      throttle = 0.55;
+      throttle = 0.8;
     } else if (brain.coverGoal) {
       // fire from beside cover, with LOS already verified by the search
       goal = brain.coverGoal;

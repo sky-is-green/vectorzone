@@ -238,10 +238,10 @@ export function createEnemyTank(
   const turret = parseLayout(turretLayout);
   const stats = computeStats(hull, turret);
   const isSuper = kind === 'super';
-  const mul = isSuper ? 1.8 : 0.5;
+  const mul = isSuper ? 1.8 : 0.9;
   stats.topSpeed *= mul;
   stats.accel = stats.topSpeed / (isSuper ? 1.8 : 2.5);
-  stats.turretSlew = isSuper ? 2.8 : 0.785;
+  stats.turretSlew = isSuper ? 2.8 : 1.4;
   if (isSuper) {
     // The reward should be unmistakable: quicker hull, faster reload, and a
     // much thicker armour multiplier on top of the bigger siege-wedge hull.
