@@ -972,14 +972,6 @@ function stepShells(w: World, damaged: Damaged): void {
         hitFence = f;
       }
     }
-    if (tF !== Infinity && hitFence) {
-      sh.pos = add(sh.pos, mul(sh.dir, tF));
-      sh.alive = false;
-      if (hitFence.charges !== undefined) hitFence.charges--;
-      w.events.push({ kind: 'shellImpact', pos: [...sh.pos] });
-      continue;
-    }
-
     // Shooting a mine or caltrop field detonates it.
     const endX = sh.pos[0] + sh.dir[0] * step;
     const endZ = sh.pos[2] + sh.dir[2] * step;
@@ -1038,8 +1030,20 @@ function stepShells(w: World, damaged: Damaged): void {
       for (const h of raycastGrid(ctx.g, lo, ld, step)) cands.push({ t: h.t, ctx, cell: h.cell });
     }
     cands.sort((a, b) => a.t - b.t);
+    // A gate pylon physically sits on the fence line. If the nearest shell hit
+    // is the pylon itself, let that hit resolve first instead of having the
+    // energy curtain absorb point-blank shots aimed at its own generator.
+    const fenceFirst = tF !== Infinity && hitFence && (!cands.length || tF <= cands[0].t);
+    if (fenceFirst && hitFence) {
+      sh.pos = add(sh.pos, mul(sh.dir, tF));
+      sh.alive = false;
+      if (hitFence.charges !== undefined) hitFence.charges--;
+      w.events.push({ kind: 'shellImpact', pos: [...sh.pos] });
+      continue;
+    }
     for (const cand of cands) {
       if (!sh.alive) break;
+      if (hitFence && fenceAlive(w, hitFence) && cand.t >= tF) break;
       const b = getCell(cand.ctx.g, cand.cell[0], cand.cell[1], cand.cell[2]);
       if (!b) continue; // already destroyed earlier along this segment
       const wp = cellWorld(cand.ctx, cand.cell);
@@ -1066,6 +1070,13 @@ function stepShells(w: World, damaged: Damaged): void {
       destroyCell(w, cand.ctx, cand.cell, damaged, sh.owner);
     }
     if (!sh.alive) continue;
+    if (tF !== Infinity && hitFence && fenceAlive(w, hitFence) && tF < step) {
+      sh.pos = add(sh.pos, mul(sh.dir, tF));
+      sh.alive = false;
+      if (hitFence.charges !== undefined) hitFence.charges--;
+      w.events.push({ kind: 'shellImpact', pos: [...sh.pos] });
+      continue;
+    }
     sh.pos = add(sh.pos, mul(sh.dir, step));
     if (sh.pos[1] < 0) {
       sh.alive = false;

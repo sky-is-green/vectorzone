@@ -5,8 +5,9 @@
  * Visual confirmation = engage. Dead/expired target = repeat.
  */
 import { hasLos, recentAttackers, SIGHT_RANGE, targetable, type Known } from './awareness';
+import { fenceAlive } from './fence';
 import { SHELL_SPEED } from './combat';
-import { BLOCK_SIZE, countType } from './grid';
+import { BLOCK_SIZE, countType, getCell } from './grid';
 import { type Tank, type TankCommand } from './tank';
 import type { World } from './world';
 import type { V3 } from './raycast';
@@ -61,6 +62,8 @@ export interface AiBrain {
   nextFleeSeekTick: number;
   avoidGoal: { x: number; z: number } | null;
   reposition: { x: number; z: number } | null;
+  /** TDM capture-point objective; ignored outside team play. */
+  objective: AiObjective | null;
   /** Cached A* waypoints for the current destination. */
   path: Point[];
   pathGoal: Point | null;
@@ -74,6 +77,16 @@ export interface AiBrain {
   lastX: number;
   lastZ: number;
   debug: { intent: V3 | null; los: boolean; err: number; evading: boolean; outnumbered: boolean };
+}
+
+export interface AiObjective {
+  x: number;
+  z: number;
+  /** Stop and hold once inside this radius. */
+  holdRadius: number;
+  /** Live gate pylon to shoot before the capture point is reachable. */
+  siegeId: number | null;
+  aim: { x: number; z: number; y: number } | null;
 }
 
 export function createBrain(kind: AiKind, playerTracker = false): AiBrain {
@@ -98,6 +111,7 @@ export function createBrain(kind: AiKind, playerTracker = false): AiBrain {
     nextFleeSeekTick: 0,
     avoidGoal: null,
     reposition: null,
+    objective: null,
     path: [],
     pathGoal: null,
     pathTick: -9999,
@@ -588,6 +602,61 @@ function searchWindow(w: World, t: Tank, p: Point): number {
   return Math.min(5000, Math.max(900, Math.ceil(dist2(t, p) * 24)));
 }
 
+function pylonAim(pylon: World['structures'][number]): { x: number; z: number; y: number } {
+  const { x: sx, y: sy, z: sz } = pylon.grid.size;
+  for (let y = 0; y < sy; y++) {
+    for (let z = 0; z < sz; z++) {
+      for (let x = 0; x < sx; x++) {
+        if (!getCell(pylon.grid, x, y, z)) continue;
+        return {
+          x: pylon.x + (x - sx / 2 + 0.5) * BLOCK_SIZE,
+          z: pylon.z + (z - sz / 2 + 0.5) * BLOCK_SIZE,
+          y: (y + 0.5) * BLOCK_SIZE,
+        };
+      }
+    }
+  }
+  return { x: pylon.x, z: pylon.z, y: 1.2 };
+}
+
+/** TDM's primary AI goal: take the enemy's current capture stage. If the
+ * defending gate still stands, break its nearest pylon first. */
+function tdmObjective(w: World, t: Tank): AiObjective | null {
+  if (w.mode !== 'tdm' || t.team < 0 || t.team > 1) return null;
+  const enemy = w.bases.find((b) => b.team !== t.team);
+  if (!enemy) return null;
+  const state = w.captures.find((c) => c.baseTeam === enemy.team);
+  if (!state || state.stage >= enemy.stages.length) return null;
+  const stage = enemy.stages[state.stage];
+  const gate = w.fences.find((f) => f.kind === 'gate' && f.passTeam === enemy.team);
+  if (gate && fenceAlive(w, gate)) {
+    const pylons = [gate.pylonA, gate.pylonB]
+      .map((id) => w.structures.find((s) => s.id === id))
+      .filter((s): s is World['structures'][number] => !!s && s.grid.cells.some(Boolean));
+    if (pylons.length) {
+      const pylon = pylons.sort((a, b) => dist2(t, a) - dist2(t, b))[0];
+      const dx = -pylon.x;
+      const dz = -pylon.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const standoff = 12;
+      return {
+        x: pylon.x + (dx / len) * standoff,
+        z: pylon.z + (dz / len) * standoff,
+        holdRadius: 2.5,
+        siegeId: pylon.id,
+        aim: pylonAim(pylon),
+      };
+    }
+  }
+  return {
+    x: stage.x,
+    z: stage.z,
+    holdRadius: Math.max(2.5, stage.radius * 0.6),
+    siegeId: null,
+    aim: null,
+  };
+}
+
 function easeAim(brain: AiBrain, x: number, z: number, y: number, blend: number): void {
   brain.aim = {
     x: brain.aim ? brain.aim.x + (x - brain.aim.x) * blend : x,
@@ -631,6 +700,8 @@ export function thinkBrain(w: World, brain: AiBrain, t: Tank): TankCommand {
       brain.reposition = escape;
     }
   }
+
+  brain.objective = brain.kind === 'turret' ? null : tdmObjective(w, t);
 
   // A dead target is cleared immediately; the loop repeats from patrol or
   // another known contact instead of staring at a wreck.
@@ -770,6 +841,7 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
     brain.aim = null;
     brain.patrolGoal = null;
   }
+  const siege = brain.mode === 'patrol' && brain.objective?.siegeId !== null;
 
   const turretDead = countType(t.turret, 'gun') === 0;
   const attackers = observedAttackerPoints(w, t);
@@ -831,6 +903,15 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
     }
     brain.coverGoal = null;
     brain.coverStructureId = null;
+  } else if (brain.mode === 'patrol' && brain.objective) {
+    brain.fleeGoal = null;
+    const d = dist2(t, brain.objective);
+    goal = d <= brain.objective.holdRadius ? null : brain.objective;
+    throttle = 0.7;
+    if (brain.objective.siegeId !== null && brain.objective.aim) {
+      brain.aim = brain.objective.aim;
+      brain.aimY = brain.objective.aim.y;
+    }
   } else if (brain.mode === 'patrol') {
     brain.fleeGoal = null;
     if (!brain.patrolGoal || dist2(t, brain.patrolGoal) < 8) brain.patrolGoal = newPatrolGoal(w, t);
@@ -910,7 +991,7 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
   if (brain.mode === 'patrol') {
     // slow scan while moving; deterministic, no target required
     cmd.turretYaw = Math.sin(w.tick * 0.01 + t.id) * 0.35;
-    return cmd;
+    if (!siege) return cmd;
   }
 
   if (brain.aim) {
@@ -926,10 +1007,11 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
     // Base turrets are deliberately short-ranged (50 m); mobile AI can still
     // take a slightly longer speculative shot.
     const fireRange = K.range[1] + (brain.kind === 'turret' ? 0 : 40);
-    if (brain.mode === 'engage' && brain.debug.los && Math.abs(dYaw) < 0.1 && d < fireRange && t.cooldown === 0) {
+    if ((brain.mode === 'engage' && brain.debug.los || siege) && Math.abs(dYaw) < 0.1 && d < fireRange && t.cooldown === 0) {
       const widening = 1 + d / 100 + (target ? target.speed * Math.abs(Math.sin(target.heading - angTo(t, target))) / 10 : 0);
       const ranging = brain.shotsAtContact === 0 ? 2 : 1;
-      const err = K.err * widening * ranging;
+      // A stationary gate pylon is a deliberate siege target, not a snapshot.
+      const err = siege ? K.err * 0.2 : K.err * widening * ranging;
       brain.debug.err = err;
       t.turretYaw += (w.rng.next() - 0.5) * 2 * err;
       cmd.fire = true;

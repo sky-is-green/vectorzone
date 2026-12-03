@@ -24,10 +24,13 @@ asset downloads.
 - **Environment-aware AI.** A 4 m A* navigation grid plus local path probes
   route around walls, trees, maze corridors, and base structures instead of
   ramming them.
+- **TDM objective AI.** AI drives to the enemy's current capture stage, breaks
+  the gate pylon when it blocks the route, and holds the circle until the stage
+  falls.
 - **A full kill-streak ladder.** Missile strike, supertank, player-flown
   bomber, and a once-per-match top-down artillery bombard.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
-  and covered by 327 tests.
+  and covered by 329 tests.
 
 ## Play
 
@@ -225,8 +228,8 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **327** |
-| Client size | **190.4 KB gzipped + 29.1 KB WebRTC + 22.8 KB QR chunks** (245.4 KB total, budget 300 KB) |
+| Tests | **329** |
+| Client size | **190.8 KB gzipped + 29.1 KB WebRTC + 22.8 KB QR chunks** (245.8 KB total, budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets (README captures are documentation only) |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

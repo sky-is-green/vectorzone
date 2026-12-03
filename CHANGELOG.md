@@ -39,6 +39,8 @@ All notable changes to VECTORZONE are recorded here.
 - Multiplayer TDM with alternating teams, base spawns, capture snapshots, and team HUD.
 - Environment-aware AI steering: path probes, cover approach around obstacles,
   and clear stuck escapes for walls, trees, and base structures.
+- TDM AI now treats capture points as its primary objective: attack the current
+  enemy stage, destroy the blocking gate pylon, hold the circle, then advance.
 - New MAZE map: braided 7x7 indestructible CQB maze with no dead ends, twelve
   sealed one-player spawn corridors, three entrances per side, and A* navigation
   for AI chases. TDM closes the extra entrances and uses the mirrored T-bases as

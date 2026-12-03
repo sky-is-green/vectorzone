@@ -4,6 +4,7 @@ import { createTank, createEnemyTank, neutralCommand } from './tank';
 import { MATCH_TICKS, RESPAWN_TICKS, SELF_DESTRUCT_TICKS } from './combat';
 import { getCell } from './grid';
 import { fenceAlive } from './fence';
+import { createBrain } from './ai';
 
 function tdmWorld(ability: 'mines' | 'caltrops' | 'scanner' | 'shield' = 'mines') {
   const w = createWorld(41, 'classic', ability, 'tdm');
@@ -654,5 +655,42 @@ describe('TDM teams and bases', () => {
     // ...without penetrating it or snapping a large distance in one tick.
     expect(t.x).toBeGreaterThan(wall.x - 1);
     expect(maxStep).toBeLessThan(1);
+  });
+});
+
+
+describe('AI capture objectives', () => {
+  function objectiveWorld(x = 100, z = 0) {
+    const w = cleanTdmWorld();
+    const ai = createEnemyTank(90, 'super', x, z, Math.PI / 2, 0);
+    ai.spawnTick = w.tick - 300;
+    w.tanks = [ai];
+    w.brains.clear();
+    w.brains.set(ai.id, createBrain('super'));
+    w.players.clear();
+    w.awareness.clear();
+    w.drones = [];
+    return { w, ai };
+  }
+
+  it('drives to the enemy capture stage and starts capturing', () => {
+    const { w, ai } = objectiveWorld();
+    const gate = w.fences.find((f) => f.kind === 'gate' && f.passTeam === 1)!;
+    gate.charges = 0;
+    const enemyBase = w.bases.find((b) => b.team === 1)!;
+    const state = w.captures.find((c) => c.baseTeam === 1)!;
+    for (let i = 0; i < 3600; i++) stepWorld(w, [neutralCommand()]);
+    expect(state.stage).toBeGreaterThanOrEqual(1);
+    expect(Math.hypot(ai.x - enemyBase.x, ai.z - enemyBase.z)).toBeLessThan(60);
+  });
+
+  it('shoots down the enemy gate pylon blocking the route', () => {
+    const { w } = objectiveWorld();
+    const gate = w.fences.find((f) => f.kind === 'gate' && f.passTeam === 1)!;
+    const pylon = w.structures.find((s) => s.id === gate.pylonA)!;
+    const before = pylon.grid.cells.filter(Boolean).length;
+    for (let i = 0; i < 3600 && fenceAlive(w, gate); i++) stepWorld(w, [neutralCommand()]);
+    expect(fenceAlive(w, gate)).toBe(false);
+    expect(pylon.grid.cells.filter(Boolean).length).toBeLessThan(before);
   });
 });
