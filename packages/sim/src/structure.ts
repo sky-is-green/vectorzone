@@ -3,7 +3,7 @@
  * Structural integrity = flood-fill from anchors; disconnected cells detach
  * as tumbling chunks. Anchors: hull = core, turret = gun, structure = base.
  */
-import { getCell, parseLayout, setCell, type BlockGrid, type BlockType } from './grid';
+import { createGrid, getCell, parseLayout, setCell, type BlockGrid, type BlockType } from './grid';
 import { SOLID_PLACEMENTS, solidGrid, type SolidKind } from './arena';
 import type { V3 } from './raycast';
 
@@ -14,6 +14,7 @@ export type StructureKind =
   | 'mazeWallZ30'
   | 'wall' | 'wallZ' | 'wallLong' | 'wallZLong' | 'baseWallX' | 'baseWallZ'
   | 'bunker' | 'tower' | 'depot' | 'rocks' | 'scan' | 'beacon' | 'pylon'
+  | 'debris'
   | SolidKind;
 
 export interface Structure {
@@ -157,6 +158,7 @@ export function structureGrid(kind: StructureKind): BlockGrid {
     case 'beacon': return parseLayout(BEACON);
     case 'pylon': return parseLayout(PYLON);
     case 'pine': return solidGrid('pine');
+    case 'debris': return createGrid({ x: 3, y: 1, z: 3 });
   }
 }
 
