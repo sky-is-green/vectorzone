@@ -585,6 +585,8 @@ interface StructureBody {
   chunks: ChunkView[];
   rev: number;
   grid: typeof tank.hull;
+  /** Hysteresis state: once visible, stay visible a little farther away. */
+  shown?: boolean;
 }
 
 function structureChunks(size: { x: number; y: number; z: number }): CellBounds[] {
@@ -876,6 +878,8 @@ interface EnemyBody {
   hull: Body;
   turret: Body;
   turretMats?: { active: LineMaterial; dim: LineMaterial };
+  /** Hysteresis state: once visible, stay visible a little farther away. */
+  shown?: boolean;
 }
 const enemyBodies = new Map<number, EnemyBody>();
 const missileGroups = new Map<number, LineSegments2>();
@@ -2477,10 +2481,18 @@ function frame(now: number): void {
   // bomber run the ground tank stays behind, so using its position hid the
   // enemy base and tanks the bomber was flying toward.
   const bomberFocus = world.bomber?.playerControlled ? world.bomber : null;
-  const viewX = bomberFocus ? bomberFocus.pos[0] : tank.x;
-  const viewZ = bomberFocus ? bomberFocus.pos[2] : tank.z;
-  const structureCull = bomberFocus ? 260 : 200;
-  const tankCull = bomberFocus ? 300 : 220;
+  const viewX = bomberFocus ? bomberFocus.pos[0] : playerView.x;
+  const viewZ = bomberFocus ? bomberFocus.pos[2] : playerView.z;
+  // Keep the cull boundary at/behind the normal fog wall so objects fade fully
+  // into the horizon before they disappear. Cinematic views intentionally see
+  // the whole arena, so they use a wider static boundary instead.
+  const cinematic = (demoMode && settings.director) ||
+    world.artilleryAim !== null || world.tick < world.artilleryWatchUntil;
+  const wideCull = cinematic ? Infinity : 260;
+  const structureCull = bomberFocus ? 300 : wideCull;
+  const tankCull = bomberFocus ? 320 : wideCull;
+  const structureExit = structureCull + (cinematic ? 0 : 28);
+  const tankExit = tankCull + (cinematic ? 0 : 32);
 
   // --- M3 sync: structures, rubble, chunks, dead tank ------------------------
   hull.group.visible = tank.alive && !world.bomber?.playerControlled;
@@ -2495,7 +2507,10 @@ function frame(now: number): void {
       structureBodies.set(s.id, b);
     }
     refreshStructureBody(b, s.grid, `${s.kind}#${s.id}`);
-    b.group.visible = Math.hypot(s.x - viewX, s.z - viewZ) < structureCull;
+    const sdist = Math.hypot(s.x - viewX, s.z - viewZ);
+    const shown = b.shown ?? false;
+    b.shown = shown ? sdist < structureExit : sdist < structureCull;
+    b.group.visible = b.shown;
     if (b.group.visible) visibleStructs++;
   }
   if (world.rubbleRev !== rubbleRev && now >= rubbleRebuildAt) {
@@ -2635,7 +2650,10 @@ function frame(now: number): void {
       }
     }
     fillTankView(t, scratchView);
-    eb.hull.group.visible = t.alive && Math.hypot(scratchView.x - viewX, scratchView.z - viewZ) < tankCull;
+    const tdist = Math.hypot(scratchView.x - viewX, scratchView.z - viewZ);
+    const shown = eb.shown ?? false;
+    eb.shown = t.alive && (shown ? tdist < tankExit : tdist < tankCull);
+    eb.hull.group.visible = eb.shown;
     eb.hull.group.position.set(scratchView.x, 0, scratchView.z);
     eb.hull.group.rotation.y = scratchView.heading;
     eb.turret.group.rotation.y = scratchView.turretYaw;
