@@ -1,5 +1,5 @@
 import { createRng, type Rng } from './rng';
-import { BLOCK_SIZE, BLOCK_HP, countType, createGrid, getCell, setCell, type BlockGrid, type BlockType } from './grid';
+import { BLOCK_SIZE, BLOCK_HP, countType, getCell, setCell, type BlockGrid, type BlockType } from './grid';
 import {
   createTank,
   createEnemyTank,
@@ -100,9 +100,6 @@ export interface Chunk {
   spin: number;
   settleTick: number;
   cells: { off: V3; type: BlockType }[];
-  /** This is the main body of a destroyed natural object; on settling it
-   * becomes a solid fallen-debris obstacle instead of disappearing. */
-  wreck?: boolean;
 }
 
 export interface BaseZone {
@@ -1261,7 +1258,7 @@ function stepExplosions(w: World, damaged: Damaged): void {
 
 // --- structural integrity, chunks, rubble ----------------------------------
 
-function spawnChunk(w: World, ctx: GridCtx, cells: V3[], types: BlockType[], wreck = false): void {
+function spawnChunk(w: World, ctx: GridCtx, cells: V3[], types: BlockType[]): void {
   if (!cells.length) return;
   const wps = cells.map((c) => cellWorld(ctx, c));
   const cen: V3 = [0, 0, 0];
@@ -1278,41 +1275,9 @@ function spawnChunk(w: World, ctx: GridCtx, cells: V3[], types: BlockType[], wre
     spin: (w.rng.next() - 0.5) * 6,
     settleTick: w.tick + CHUNK_SETTLE_TICKS,
     cells: cells.map((_c, i) => ({ off: sub(wps[i], cen), type: types[i] ?? 'hull' })),
-    wreck: wreck || undefined,
   };
   w.chunks.push(chunk);
   w.events.push({ kind: 'chunkDetached', id: chunk.id });
-}
-
-/** Convert settled natural-debris cells into a low, solid wreck structure. */
-function spawnWreck(w: World, ch: Chunk): void {
-  if (!ch.wreck || ch.cells.length < 8) return;
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  for (const c of ch.cells) {
-    minX = Math.min(minX, c.off[0]); maxX = Math.max(maxX, c.off[0]);
-    minZ = Math.min(minZ, c.off[2]); maxZ = Math.max(maxZ, c.off[2]);
-  }
-  const halfX = Math.max(1, Math.min(12, Math.ceil(Math.max(Math.abs(minX), Math.abs(maxX)) / BLOCK_SIZE)));
-  const halfZ = Math.max(1, Math.min(12, Math.ceil(Math.max(Math.abs(minZ), Math.abs(maxZ)) / BLOCK_SIZE)));
-  const g = createGrid({ x: halfX * 2 + 1, y: 2, z: halfZ * 2 + 1 });
-  const cx = (g.size.x - 1) / 2;
-  const cz = (g.size.z - 1) / 2;
-  for (const c of ch.cells) {
-    const x = Math.max(0, Math.min(g.size.x - 1, Math.round(c.off[0] / BLOCK_SIZE + cx)));
-    const z = Math.max(0, Math.min(g.size.z - 1, Math.round(c.off[2] / BLOCK_SIZE + cz)));
-    setCell(g, x, 0, z, { type: c.type, hp: BLOCK_HP[c.type] });
-    // A little depth makes the fallen body read as debris, not a flat decal.
-    if (((x * 13 + z * 7) & 3) === 0) {
-      setCell(g, x, 1, z, { type: c.type, hp: BLOCK_HP[c.type] });
-    }
-  }
-  w.structures.push({
-    id: w.nextId++,
-    kind: 'debris',
-    grid: g,
-    x: ch.pos[0],
-    z: ch.pos[2],
-  });
 }
 
 function stepIntegrity(w: World, damaged: Damaged): void {
@@ -1327,10 +1292,7 @@ function stepIntegrity(w: World, damaged: Damaged): void {
     const anchors = anchorCells(g, kind);
     if (anchors.length === 0) {
       const cells = detachDisconnected(g, [], types, CHUNK_CELL_CAP);
-      const wreck = !!ctx.structure &&
-        (ctx.structure.kind === 'pine' || ctx.structure.kind === 'rocks') &&
-        cells.length >= 20;
-      spawnChunk(w, ctx, cells, types, wreck);
+      spawnChunk(w, ctx, cells, types);
       if (ctx.tank && ctx.part === 'hull') {
         ctx.tank.alive = false;
         const by = w.lastHitBy.get(ctx.tank.id) ?? null;
@@ -1398,7 +1360,6 @@ function stepSelfDestruct(w: World, damaged: Damaged): void {
 function stepChunks(w: World): void {
   let write = 0;
   let settledAny = false;
-  let rubbleChanged = false;
   for (let i = 0; i < w.chunks.length; i++) {
     const ch = w.chunks[i];
     ch.vel[1] -= 9.8 * TICK_DT;
@@ -1409,11 +1370,6 @@ function stepChunks(w: World): void {
       continue;
     }
     settledAny = true;
-    if (ch.wreck) {
-      spawnWreck(w, ch);
-      continue;
-    }
-    rubbleChanged = true;
     for (const cell of ch.cells) {
       w.rubble.push({
         x: ch.pos[0] + cell.off[0],
@@ -1425,11 +1381,9 @@ function stepChunks(w: World): void {
   }
   if (!settledAny) return;
   w.chunks.length = write;
-  if (rubbleChanged) {
-    while (w.rubble.length > RUBBLE_CAP) w.rubble.shift();
-    w.rubbleRev++;
-    w.events.push({ kind: 'rubbleChanged' });
-  }
+  while (w.rubble.length > RUBBLE_CAP) w.rubble.shift();
+  w.rubbleRev++;
+  w.events.push({ kind: 'rubbleChanged' });
 }
 
 function deployMine(w: World, t: Tank): void {
@@ -2057,7 +2011,7 @@ function pushOutOfBaseWalls(w: World, t: Tank): void {
     let bestNx = 0;
     let bestNz = 0;
     for (const s of w.structures) {
-      if ((!isBaseWall(s) && !s.indestructible && s.kind !== 'debris') || !s.grid.cells.some((c) => c)) continue;
+      if ((!isBaseWall(s) && !s.indestructible) || !s.grid.cells.some((c) => c)) continue;
       const sx = (s.grid.size.x * BLOCK_SIZE) / 2;
       const sz = (s.grid.size.z * BLOCK_SIZE) / 2;
       if (t.x < s.x - sx - radius || t.x > s.x + sx + radius) continue;
@@ -2282,7 +2236,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     const reach = Math.hypot(halfX, halfZ) + BLOCK_SIZE;
     const tankTop = t.hull.size.y * BLOCK_SIZE;
     for (const s of w.structures) {
-      if (isBaseWall(s) || s.indestructible || s.kind === 'debris') continue;
+      if (isBaseWall(s) || s.indestructible) continue;
       const hx = (s.grid.size.x * BLOCK_SIZE) / 2 + reach;
       const hz = (s.grid.size.z * BLOCK_SIZE) / 2 + reach;
       if (Math.abs(t.x - s.x) > hx || Math.abs(t.z - s.z) > hz) continue;

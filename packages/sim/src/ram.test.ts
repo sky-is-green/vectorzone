@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createWorld, stepWorld } from './world';
 import { makeStructure } from './structure';
-import { createGrid, getCell, setCell } from './grid';
+import { getCell } from './grid';
 import { MATCH_TICKS } from './combat';
 import type { TankCommand } from './tank';
 import type { Shell } from './combat';
@@ -38,28 +38,6 @@ describe('ramming & shot-blocking (user direction 2026-11-25)', () => {
     for (let i = 0; i < 600; i++) stepWorld(w, [{ ...N, throttle: 1 }]);
     expect(t.z).toBeGreaterThan(31); // plowed through, not stopped
     expect(tree.grid.cells.filter((c) => c).length).toBe(0);
-    // The largest part of the tree tumbles, then settles into a low obstacle.
-    const debris = w.structures.find((s) => s.kind === 'debris');
-    expect(debris).toBeDefined();
-    expect(debris!.grid.cells.filter((c) => c).length).toBeGreaterThan(0);
-  });
-
-  it('fallen debris blocks a tank instead of vanishing', () => {
-    const w = createWorld(36);
-    w.nextSpawnTick = 1e9;
-    w.nextBomberTick = 1e9;
-    const grid = createGrid({ x: 9, y: 2, z: 9 });
-    for (let z = 0; z < 9; z++)
-      for (let x = 0; x < 9; x++)
-        for (let y = 0; y < 2; y++)
-          setCell(grid, x, y, z, { type: 'hull', hp: 3 });
-    w.structures.push({ id: 950, kind: 'debris', grid, x: 0, z: 20 });
-    const t = w.tanks[0];
-    t.x = 0;
-    t.z = 8;
-    t.heading = 0;
-    for (let i = 0; i < 300; i++) stepWorld(w, [{ ...N, throttle: 1 }]);
-    expect(t.z).toBeLessThan(19.5);
   });
 
   it('shells tunnel classic trees', () => {
