@@ -5,7 +5,8 @@
  */
 import * as THREE from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { BLOCK_SIZE, type RubbleCell } from '@vectorzone/sim';
+import { BLOCK_SIZE, createGrid, setCell, type BlockType, type RubbleCell } from '@vectorzone/sim';
+import { buildEntityGeometry } from './geometry';
 import { makeFatLinesFromPositions, makeLineMaterial } from './fatlines';
 
 const DIM = 0x1d7a3a;
@@ -239,9 +240,41 @@ export function buildRubbleGeometry(rubble: RubbleCell[]): {
 }
 
 /** A tumbling chunk: cube edges per cell, offsets from the chunk centroid. */
-export function buildChunkGeometry(cells: { off: [number, number, number] }[]): THREE.BufferGeometry {
-  const ep: number[] = [];
+export function buildChunkGeometry(cells: { off: [number, number, number]; type?: BlockType }[]): THREE.BufferGeometry {
   const h = BLOCK_SIZE / 2;
+  // Large severed bodies (a full pine crown) are rendered as one silhouette
+  // instead of 12 edges per voxel. The shape stays recognizable, but the
+  // line count drops enough to avoid a geometry hitch when the tree detaches.
+  if (cells.length > 96) {
+    let minX = Infinity, minY = Infinity, minZ = Infinity;
+    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    const idx: [number, number, number][] = [];
+    for (const { off } of cells) {
+      const ix = Math.round(off[0] / BLOCK_SIZE);
+      const iy = Math.round(off[1] / BLOCK_SIZE);
+      const iz = Math.round(off[2] / BLOCK_SIZE);
+      idx.push([ix, iy, iz]);
+      minX = Math.min(minX, ix); maxX = Math.max(maxX, ix);
+      minY = Math.min(minY, iy); maxY = Math.max(maxY, iy);
+      minZ = Math.min(minZ, iz); maxZ = Math.max(maxZ, iz);
+    }
+    const g = createGrid({ x: maxX - minX + 1, y: maxY - minY + 1, z: maxZ - minZ + 1 });
+    for (let i = 0; i < cells.length; i++) {
+      const [ix, iy, iz] = idx[i];
+      setCell(g, ix - minX, iy - minY, iz - minZ, { type: cells[i].type ?? 'hull', hp: 1 });
+    }
+    const geo = buildEntityGeometry(g, 'silhouette', true);
+    geo.faces.dispose();
+    // buildEntityGeometry centres cells on the grid; shift back to the chunk
+    // centroid frame used by the falling body.
+    geo.edges.translate(
+      (minX - 0.5 + g.size.x / 2) * BLOCK_SIZE,
+      (minY - 0.5) * BLOCK_SIZE,
+      (minZ - 0.5 + g.size.z / 2) * BLOCK_SIZE,
+    );
+    return geo.edges;
+  }
+  const ep: number[] = [];
   for (const { off } of cells) {
     const [cx, cy, cz] = off;
     const c = [

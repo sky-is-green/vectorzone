@@ -37,6 +37,7 @@ export function buildEntityGeometryRange(
   g: BlockGrid,
   b: CellBounds,
   edgeStyle: EdgeStyle = 'cells',
+  edgesOnly = false,
 ): EntityGeometry {
   const facePos: number[] = [];
   const edgeMap = new Map<number, number[]>();
@@ -67,7 +68,9 @@ export function buildEntityGeometryRange(
           if (getCell(g, x + d[0], y + d[1], z + d[2])) continue; // interior: culled
           const p = corners.map((c) => point(c, x, y, z));
           // two triangles per exposed face
-          for (const i of [0, 1, 2, 0, 2, 3]) facePos.push(...p[i]);
+          if (!edgesOnly) {
+            for (const i of [0, 1, 2, 0, 2, 3]) facePos.push(...p[i]);
+          }
           // four edges, deduped across adjacent faces
           for (let i = 0; i < 4; i++) {
             const ca = corners[i];
@@ -115,9 +118,13 @@ export function buildEntityGeometryRange(
   return { faces, edges };
 }
 
-export function buildEntityGeometry(g: BlockGrid, edgeStyle: EdgeStyle = 'cells'): EntityGeometry {
+export function buildEntityGeometry(
+  g: BlockGrid,
+  edgeStyle: EdgeStyle = 'cells',
+  edgesOnly = false,
+): EntityGeometry {
   return buildEntityGeometryRange(g, {
     x0: 0, y0: 0, z0: 0,
     x1: g.size.x - 1, y1: g.size.y - 1, z1: g.size.z - 1,
-  }, edgeStyle);
+  }, edgeStyle, edgesOnly);
 }

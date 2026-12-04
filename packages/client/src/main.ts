@@ -1546,10 +1546,10 @@ function updateDirectorCamera(dt: number): void {
   if (!directorCam.active) initDirectorCamera();
   const speed = (directorCam.keys.has('ShiftLeft') || directorCam.keys.has('ShiftRight') ? 70 : 22) * dt;
   const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(directorCam.pitch, directorCam.yaw, 0, 'YXZ'));
-  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
-  forward.y = 0;
-  if (forward.lengthSq() < 1e-4) forward.set(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), directorCam.yaw);
-  forward.normalize();
+  // Fly along the actual view direction, including pitch. The old code
+  // flattened Y, which made W/S glide along the floor no matter where the
+  // director was looking.
+  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(q).normalize();
   const right = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), directorCam.yaw);
   if (directorCam.keys.has('KeyW')) directorCam.pos.addScaledVector(forward, speed);
   if (directorCam.keys.has('KeyS')) directorCam.pos.addScaledVector(forward, -speed);
