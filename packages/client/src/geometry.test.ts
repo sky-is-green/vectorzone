@@ -11,7 +11,7 @@ function wallGrid() {
 }
 
 const segments = (g: ReturnType<typeof buildEntityGeometryRange>): number =>
-  g.edges.getAttribute('position').count / 6;
+  g.edges.getAttribute('position').count / 2;
 
 describe('entity geometry edge styles', () => {
   it('silhouette mode drops coplanar wall seams but keeps the outline', () => {
@@ -26,7 +26,7 @@ describe('entity geometry edge styles', () => {
       .toBe(cells.faces.getAttribute('position').count);
   });
 
-  it('keeps every edge of a tank-style block grid', () => {
+  it('thins tank-style seams while preserving an outline', () => {
     const g = createGrid({ x: 2, y: 1, z: 1 });
     setCell(g, 0, 0, 0, { type: 'hull', hp: 3 });
     setCell(g, 1, 0, 0, { type: 'hull', hp: 3 });

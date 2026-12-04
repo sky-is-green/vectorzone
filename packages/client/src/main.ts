@@ -428,15 +428,20 @@ interface Body {
   lines: LineSegments2;
   rev: number;
   grid: typeof tank.hull;
+  edgeStyle: EdgeStyle;
 }
 
-function makeBody(grid: typeof tank.hull, lineMat: LineMaterial = edgeMat): Body {
-  const geo = buildEntityGeometry(grid);
+function makeBody(
+  grid: typeof tank.hull,
+  lineMat: LineMaterial = edgeMat,
+  edgeStyle: EdgeStyle = 'silhouette',
+): Body {
+  const geo = buildEntityGeometry(grid, edgeStyle);
   const mesh = new THREE.Mesh(geo.faces, faceMat);
   const lines = makeFatLines(geo.edges, lineMat);
   const group = new THREE.Group();
   group.add(mesh, lines);
-  return { group, mesh, lines, rev: grid.rev, grid };
+  return { group, mesh, lines, rev: grid.rev, grid, edgeStyle };
 }
 
 interface RebuildRecord {
@@ -451,7 +456,7 @@ function refreshBody(body: Body, grid: typeof tank.hull, label = ''): void {
   // an id collision feeding a different structure into the same body.
   if (body.rev === grid.rev && body.grid === grid) return;
   const start = performance.now();
-  const geo = buildEntityGeometry(grid);
+  const geo = buildEntityGeometry(grid, body.edgeStyle);
   body.mesh.geometry.dispose();
   body.lines.geometry.dispose();
   body.mesh.geometry = geo.faces;
@@ -640,10 +645,11 @@ const structureMat = (kind: string): LineMaterial =>
   kind === 'depot' ? depotEdgeMat
     : kind === 'scan' || kind === 'beacon' ? scanEdgeMat
       : objectEdgeMat;
-/** Trees and rock clusters keep per-block seams; built walls only need their
- * silhouette, which cuts their line count by roughly an order of magnitude. */
+/** Trees join the silhouette pass; rock clusters keep their block seams for
+ * readable facets. Built walls only need their outline, which cuts their line
+ * count by roughly an order of magnitude. */
 const structureEdgeStyle = (kind: string): EdgeStyle =>
-  kind === 'pine' || kind === 'rocks' ? 'cells' : 'silhouette';
+  kind === 'rocks' ? 'cells' : 'silhouette';
 for (const s of world.structures) {
   // Indestructible maze walls never rebuild, so keep each wall in one chunk.
   const b = makeStructureBody(s.grid, structureMat(s.kind), s.indestructible === true, structureEdgeStyle(s.kind));

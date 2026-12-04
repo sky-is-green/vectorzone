@@ -115,9 +115,9 @@ export function buildEntityGeometryRange(
   return { faces, edges };
 }
 
-export function buildEntityGeometry(g: BlockGrid): EntityGeometry {
+export function buildEntityGeometry(g: BlockGrid, edgeStyle: EdgeStyle = 'cells'): EntityGeometry {
   return buildEntityGeometryRange(g, {
     x0: 0, y0: 0, z0: 0,
     x1: g.size.x - 1, y1: g.size.y - 1, z1: g.size.z - 1,
-  });
+  }, edgeStyle);
 }
