@@ -1364,6 +1364,12 @@ function applySettings(s: Settings): void {
   scen.mountainMat.color.setHex(P.dim);
   scen.volcanoMat.color.setHex(P.dim);
   scen.moonMat.color.setHex(P.moon);
+  scen.setSky(P.skyTop, P.skyHorizon);
+  scen.groundMat.color.setHex(P.ground);
+  scen.mountainFaceMat.color.setHex(P.mountain);
+  scen.volcanoFaceMat.color.setHex(P.volcano);
+  sceneFog.color.setHex(P.skyHorizon);
+  (scene.background as THREE.Color).setHex(P.skyTop);
   scene.remove(grid);
   grid.geometry.dispose();
   (grid.material as THREE.Material).dispose();

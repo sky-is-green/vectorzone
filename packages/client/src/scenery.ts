@@ -14,14 +14,61 @@ const TAU = Math.PI * 2;
 export interface Scenery {
   crater: THREE.Vector3;
   mountainMat: LineMaterial;
+  mountainFaceMat: THREE.MeshBasicMaterial;
   volcanoMat: LineMaterial;
+  volcanoFaceMat: THREE.MeshBasicMaterial;
   moonMat: LineMaterial;
+  setSky: (top: number, horizon: number) => void;
+  groundMat: THREE.MeshBasicMaterial;
   makeGrid: (center: number, grid: number) => THREE.GridHelper;
 }
 
 export function buildScenery(scene: THREE.Scene): Scenery {
   // arena floor: 5 m cells, fog-faded (rebuilt on palette change)
   const makeGrid = (center: number, grid: number) => new THREE.GridHelper(400, 80, center, grid);
+
+  // A dark neutral sky dome gives every black vector face something to sit
+  // against. Vertex colours keep it inside the normal MeshBasic pipeline so
+  // palette changes and output colour-space conversion stay consistent.
+  const skyGeo = new THREE.SphereGeometry(900, 32, 16);
+  skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(
+    new Float32Array(skyGeo.attributes.position.count * 3),
+    3,
+  ));
+  const skyMat = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    side: THREE.BackSide,
+    depthWrite: false,
+    depthTest: false,
+    fog: false,
+  });
+  const sky = new THREE.Mesh(skyGeo, skyMat);
+  sky.renderOrder = -100;
+  sky.frustumCulled = false;
+  scene.add(sky);
+  const setSky = (top: number, horizon: number): void => {
+    const pos = skyGeo.attributes.position;
+    const attr = skyGeo.attributes.color as THREE.BufferAttribute;
+    const topColor = new THREE.Color(top);
+    const horizonColor = new THREE.Color(horizon);
+    const out = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const h = Math.max(0, Math.min(1, pos.getY(i) / 900));
+      out.copy(horizonColor).lerp(topColor, Math.pow(h, 0.55));
+      attr.setXYZ(i, out.r, out.g, out.b);
+    }
+    attr.needsUpdate = true;
+  };
+  setSky(0x030705, 0x0b1710);
+
+  // Ground fill: not a lit surface, just a neutral plateau between the grid
+  // and the horizon so black hulls and walls are not floating in a void.
+  const groundMat = new THREE.MeshBasicMaterial({ color: 0x090e0a });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.06;
+  ground.renderOrder = -90;
+  scene.add(ground);
 
   // mountain ring: seeded-looking silhouette from layered sines
   const pts: number[] = [];
@@ -46,9 +93,8 @@ export function buildScenery(scene: THREE.Scene): Scenery {
   const mountainMat = makeLineMaterial(DIM, 1.1, { fog: false });
   scene.add(makeFatLinesFromPositions(mseg, mountainMat));
 
-  // Solid inner-facing mountain wall. The black faces occlude anything behind
-  // the ridge (including ambient AA launch points); the glowing top line keeps
-  // the solid-vector silhouette readable.
+  // Solid inner-facing mountain wall. A neutral dark face rather than pure
+  // black separates the ridge from both the sky and the arena floor.
   const mountainFaces: number[] = [];
   for (let i = 0; i < N; i++) {
     const a = i * 3;
@@ -65,7 +111,7 @@ export function buildScenery(scene: THREE.Scene): Scenery {
   const mountainFaceGeo = new THREE.BufferGeometry();
   mountainFaceGeo.setAttribute('position', new THREE.Float32BufferAttribute(mountainFaces, 3));
   const mountainFaceMat = new THREE.MeshBasicMaterial({
-    color: 0x000000,
+    color: 0x101a13,
     side: THREE.DoubleSide,
     fog: false,
   });
@@ -86,6 +132,20 @@ export function buildScenery(scene: THREE.Scene): Scenery {
       seg.push(vx + Math.sin(a) * r, h, vz + Math.cos(a) * r, vx + Math.sin(b) * r, h, vz + Math.cos(b) * r);
     }
   }
+  const volcanoFaces: number[] = [];
+  for (let k = 0; k < rings.length - 1; k++) {
+    const [h1, r1] = rings[k];
+    const [h2, r2] = rings[k + 1];
+    for (let i = 0; i < S; i++) {
+      const a = (i / S) * TAU;
+      const b = ((i + 1) / S) * TAU;
+      const p1 = [vx + Math.sin(a) * r1, h1, vz + Math.cos(a) * r1];
+      const p2 = [vx + Math.sin(b) * r1, h1, vz + Math.cos(b) * r1];
+      const p3 = [vx + Math.sin(b) * r2, h2, vz + Math.cos(b) * r2];
+      const p4 = [vx + Math.sin(a) * r2, h2, vz + Math.cos(a) * r2];
+      volcanoFaces.push(...p1, ...p2, ...p3, ...p1, ...p3, ...p4);
+    }
+  }
   for (let i = 0; i < S; i++) {
     const a = (i / S) * TAU;
     for (let k = 0; k < rings.length - 1; k++) {
@@ -94,6 +154,14 @@ export function buildScenery(scene: THREE.Scene): Scenery {
       seg.push(vx + Math.sin(a) * r1, h1, vz + Math.cos(a) * r1, vx + Math.sin(a) * r2, h2, vz + Math.cos(a) * r2);
     }
   }
+  const volcanoFaceGeo = new THREE.BufferGeometry();
+  volcanoFaceGeo.setAttribute('position', new THREE.Float32BufferAttribute(volcanoFaces, 3));
+  const volcanoFaceMat = new THREE.MeshBasicMaterial({
+    color: 0x160f0b,
+    side: THREE.DoubleSide,
+    fog: false,
+  });
+  scene.add(new THREE.Mesh(volcanoFaceGeo, volcanoFaceMat));
   const volcanoMat = makeLineMaterial(DIM, 1.2, { fog: false });
   scene.add(makeFatLinesFromPositions(seg, volcanoMat));
   const crater = new THREE.Vector3(vx, 78, vz);
@@ -118,7 +186,17 @@ export function buildScenery(scene: THREE.Scene): Scenery {
   const moonMat = makeLineMaterial(0x9fffc0, 1.2, { fog: false });
   scene.add(makeFatLinesFromPositions(moonSeg, moonMat));
 
-  return { crater, mountainMat, volcanoMat, moonMat, makeGrid };
+  return {
+    crater,
+    mountainMat,
+    mountainFaceMat,
+    volcanoMat,
+    volcanoFaceMat,
+    moonMat,
+    setSky,
+    groundMat,
+    makeGrid,
+  };
 }
 
 /** Settled rubble: one merged face+edge pair, rebuilt only when rubble changes. */

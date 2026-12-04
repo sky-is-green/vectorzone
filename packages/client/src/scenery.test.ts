@@ -7,7 +7,9 @@ describe('mountain horizon geometry', () => {
     const scene = new THREE.Scene();
     buildScenery(scene);
     const wall = scene.children.find((o) =>
-      o instanceof THREE.Mesh && (o as THREE.Mesh).material instanceof THREE.MeshBasicMaterial,
+      o instanceof THREE.Mesh &&
+      (o as THREE.Mesh).material instanceof THREE.MeshBasicMaterial &&
+      o.geometry.attributes.position.count === 256 * 6,
     ) as THREE.Mesh;
     expect(wall).toBeTruthy();
     expect(wall.geometry.attributes.position.count).toBe(256 * 6);
@@ -22,5 +24,27 @@ describe('mountain horizon geometry', () => {
     expect(hits.length).toBeGreaterThan(0);
     expect(hits[0].distance).toBeGreaterThan(619);
     expect(hits[0].distance).toBeLessThan(621);
+  });
+
+  it('adds neutral sky, ground and volcano fills', () => {
+    const scene = new THREE.Scene();
+    buildScenery(scene);
+    const meshes = scene.children.filter((o): o is THREE.Mesh => o instanceof THREE.Mesh);
+    const sky = meshes.find((m) =>
+      m.material instanceof THREE.MeshBasicMaterial && m.material.vertexColors === true,
+    );
+    expect(sky).toBeTruthy();
+    expect((sky!.material as THREE.MeshBasicMaterial).side).toBe(THREE.BackSide);
+    expect(sky!.geometry.attributes.color).toBeTruthy();
+
+    const ground = meshes.find((m) => m.geometry.attributes.position.count === 4);
+    expect(ground).toBeTruthy();
+    const groundColor = (ground!.material as THREE.MeshBasicMaterial).color;
+    expect(groundColor.r + groundColor.g + groundColor.b).toBeGreaterThan(0);
+
+    const volcano = meshes.find((m) => m.geometry.attributes.position.count === 240);
+    expect(volcano).toBeTruthy();
+    const volcanoColor = (volcano!.material as THREE.MeshBasicMaterial).color;
+    expect(volcanoColor.r + volcanoColor.g + volcanoColor.b).toBeGreaterThan(0);
   });
 });
