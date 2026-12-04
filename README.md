@@ -32,6 +32,9 @@ asset downloads.
 - **Smooth at high refresh.** Fixed 60 Hz simulation with local render
   interpolation, multisampled post-processing, FXAA, and anti-aliased fat
   lines. Distance culling uses hysteresis and hides at the fog wall.
+- **Synthesized soundscape.** Engine, treads, servos, weapons, explosions,
+  abilities, rewards, TDM objectives, and arena ambience are generated at
+  runtime with Web Audio. No audio files.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
   and covered by 346 tests.
 
@@ -182,6 +185,7 @@ All three controls are also available in **OPTIONS** as `director cam`, `directo
 | `C` | Periscope / chase camera; bomber chase / under-belly camera |
 | `F` / `G` / `H` (TDM) | Command AI teammates: follow / capture point / defend base |
 | OPTIONS → mouse aim | Optional mouse turret control; click the view to capture. Mouse slew is capped slower than keyboard aim. |
+| OPTIONS → vol / sfx | Master and effects volume; set either to zero to mute. |
 | Touch FOLLOW / CAPTURE / DEFEND (TDM) | Same squad orders on mobile |
 | `Tab` (multiplayer) | Hold for the FFA scoreboard |
 | Mouse wheel / `[` `]` | Zoom the minimap |
@@ -256,6 +260,8 @@ and the tests execute it headlessly.
 - **Procedural rendering.** Block grids become unlit vector faces and glowing
   fat lines; post-processing adds bloom and CRT scanlines, with 8× MSAA and
   FXAA for edge stability.
+- **Procedural audio.** Web Audio oscillators and filtered noise drive the
+  engine, weapons, UI, and ambience; positional sounds use HRTF panning.
 - **No runtime assets.** The shipped client is fully procedural; `npm run check`
   rejects binary runtime assets.
 - **Stable culling.** Structures and tanks cull at the fog wall with hysteresis;
@@ -266,7 +272,7 @@ and the tests execute it headlessly.
 | Check | Current |
 |---|---|
 | Tests | **346** |
-| Client size | **254.1 KB gzipped total** (game 199.1 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
+| Client size | **258.7 KB gzipped total** (game 203.7 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

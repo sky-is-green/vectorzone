@@ -51,6 +51,7 @@ import {
   type World,
 } from '@vectorzone/sim';
 import { AmbientAa } from './aa';
+import { createAudio } from './audio';
 import { buildEntityGeometry, buildEntityGeometryRange, type CellBounds, type EdgeStyle } from './geometry';
 import { createHud } from './hud';
 import { bindInput, consumeOneShots, readCommand, requestSelfDestruct, setTouchAxes, setTouchButton } from './input';
@@ -89,6 +90,8 @@ const camera = new THREE.PerspectiveCamera(
   0.1,
   2000,
 );
+const audioForward = new THREE.Vector3();
+const audioUp = new THREE.Vector3();
 const stats = document.getElementById('stats')!;
 
 // --- materials: the whole game is unlit -----------------------------------
@@ -107,6 +110,7 @@ const scanEdgeMat = makeLineMaterial(0x35e0ff, 2.0);
 
 // --- sim + tank visuals ----------------------------------------------------
 const settings = loadSettings();
+const audio = createAudio(settings.volMaster, settings.volSfx);
 const params = new URLSearchParams(window.location.search);
 let perfSampling = params.get('perf') === '1';
 const demoMode = params.get('demo') === '1' || params.get('ai') === '1';
@@ -1232,6 +1236,16 @@ const Q_HALF_TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,
 
 bindInput();
 
+// Audio starts only after a user gesture. UI clicks use the same gesture to
+// unlock the context and play the first blip.
+window.addEventListener('pointerdown', () => audio.unlock(), { passive: true });
+window.addEventListener('keydown', () => audio.unlock());
+document.addEventListener('click', (e) => {
+  const el = e.target instanceof Element ? e.target.closest('button') : null;
+  if (el) audio.ui('click');
+});
+document.addEventListener('visibilitychange', () => audio.setHidden(document.hidden));
+
 // --- touch controls (phones/tablets) -------------------------------------
 const touchRoot = document.createElement('div');
 touchRoot.id = 'touch-controls';
@@ -1458,6 +1472,7 @@ function applySettings(s: Settings): void {
     return;
   }
   const P = PALETTES[s.palette % PALETTES.length];
+  audio.setVolumes(s.volMaster, s.volSfx);
   camera.fov = s.fov;
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * s.res);
@@ -1776,6 +1791,7 @@ const perf = {
   debug,
   perf,
   hud,
+  audio,
   get radarRange() {
     return radarRange;
   },
@@ -3024,6 +3040,7 @@ function frame(now: number): void {
 
   // combat events → particles & scorch rings
   for (const ev of evQueue) {
+    audio.event(ev, localTankId, tank.team, world.matchWinner);
     if (ev.kind === 'superSpawn') hud.alert('SUPERTANK INBOUND');
     else if (ev.kind === 'bomberInbound') hud.alert('BOMBER RUN');
     else if (ev.kind === 'volcanoRumble') hud.alert('VOLCANO RUMBLING — ERUPTION IMMINENT');
@@ -3295,6 +3312,20 @@ function frame(now: number): void {
     camera.position.y += (Math.random() - 0.5) * shakeAmp;
     camera.position.z += (Math.random() - 0.5) * shakeAmp;
   }
+
+  camera.getWorldDirection(audioForward);
+  audioUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
+  audio.update(dt, {
+    active: gameStarted && world.phase === 'play',
+    local: tank,
+    command: cmd,
+    world,
+    listener: {
+      x: camera.position.x, y: camera.position.y, z: camera.position.z,
+      fx: audioForward.x, fy: audioForward.y, fz: audioForward.z,
+      ux: audioUp.x, uy: audioUp.y, uz: audioUp.z,
+    },
+  });
 
   const syncMs = performance.now() - syncStart;
   renderer.info.reset();

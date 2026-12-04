@@ -229,6 +229,12 @@ Each milestone lists: **Read** (design sections), **Build**, **Accept** (objecti
 
 ### M6 — Sound
 
+**Status:** first procedural pass implemented. Local engine/tread/servo loops,
+nearby enemy engines, bomber and arena ambience are live, along with spatial
+weapon, damage, ability, reward, TDM and UI sounds. Remaining polish: drone and
+missile approach loops, shell flybys, explicit material/surface layering, and
+the full lobby/countdown set.
+
 **Scope:** [`docs/AUDIO.md`](AUDIO.md) lists the full sound catalog, event
 mapping, signal chain, missing sim hooks, voice budget, and implementation
 phases.

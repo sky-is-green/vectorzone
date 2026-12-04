@@ -3,6 +3,12 @@
 *M6 sound design and implementation inventory. Everything is synthesized at
 runtime with the Web Audio API; the repo must remain free of audio files.*
 
+> **Implementation status:** first procedural pass live in
+> `packages/client/src/audio.ts` — local engine/tread/servo, nearby enemy
+> engines, bomber/volcano/storm ambience, all current `SimEvent` mappings,
+> abilities/rewards/TDM cues, and UI clicks. Remaining polish is noted at the
+> end of this document.
+
 ## Goals
 
 - Give every simulation event and player action an audible response.
