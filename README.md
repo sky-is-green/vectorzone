@@ -118,20 +118,42 @@ name, radar contact, killfeed entry, and scoreboard row.
 
 FFA spawns at the arena perimeter. Hazard fields are kept clear of every spawn.
 
-## AI demo matches
+## AI demo + director mode
 
-For recording, append `?demo=1` to run an AI-controlled match without the start menu:
+There is **no separate demo build or menu entry**. Open the normal game URL and
+add **`?demo=1`** to the end:
 
 ```
-?demo=1&mode=ffa&map=classic&minutes=5
-?demo=1&mode=ffa&map=battleground&minutes=5
-?demo=1&mode=ffa&map=maze&minutes=5
-?demo=1&mode=tdm&map=classic&minutes=5
-?demo=1&mode=tdm&map=battleground&minutes=5
-?demo=1&mode=tdm&map=maze&minutes=5
+https://sky-is-green.github.io/vectorzone/?demo=1
 ```
 
-The local tank is driven by AI, so the match plays itself. Add `seed=1234` for a different match, and stop recording when the results screen appears.
+That immediately starts a five-minute FFA match with the AI driving your tank
+and the free-flying director camera enabled. `?ai=1` is an alias.
+
+Choose a mode or map by adding normal URL parameters:
+
+```
+https://sky-is-green.github.io/vectorzone/?demo=1&mode=ffa&map=classic&minutes=5
+https://sky-is-green.github.io/vectorzone/?demo=1&mode=ffa&map=battleground&minutes=5
+https://sky-is-green.github.io/vectorzone/?demo=1&mode=ffa&map=maze&minutes=5
+https://sky-is-green.github.io/vectorzone/?demo=1&mode=tdm&map=classic&minutes=5
+https://sky-is-green.github.io/vectorzone/?demo=1&mode=tdm&map=battleground&minutes=5
+https://sky-is-green.github.io/vectorzone/?demo=1&mode=tdm&map=maze&minutes=5
+```
+
+`mode` is `ffa` or `tdm`, `map` is `classic` (FOREST), `battleground`, or
+`maze`, and `minutes` is 1–10. Add `seed=1234` for a different match. When
+editing the URL by hand, the first parameter follows `?` and later parameters
+follow `&`.
+
+For a local dev server:
+
+```
+http://localhost:5173/?demo=1&mode=tdm&map=classic&minutes=5
+```
+
+The local tank is AI-controlled, so the match plays itself. Stop recording when
+the results screen appears.
 
 Director camera is enabled by default in demo mode:
 
