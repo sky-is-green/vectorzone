@@ -10,6 +10,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 
 export const CRTShader = {
   uniforms: {
@@ -52,7 +53,7 @@ export const CRTShader = {
       col = max(col, texture2D(tPrev, uv).rgb * uPersist);
 
       // scanlines: one dark row per two pixel rows
-      float lines = 0.5 + 0.5 * sin(uv.y * uRes.y * 3.14159);
+      float lines = 0.5 + 0.5 * sin(uv.y * uRes.y * 1.5708);
       col *= 1.0 - uScan * lines;
 
       // slow rolling bright band (CRT refresh), disabled in safe mode
@@ -63,8 +64,9 @@ export const CRTShader = {
       float vig = smoothstep(0.85, 0.25, length(c) * 1.35);
       col *= mix(1.0, vig, uVignette);
 
-      // mains flicker (~57 Hz beat), disabled in safe mode
-      col *= 1.0 - (1.0 - uSafe) * 0.03 * (0.5 + 0.5 * sin(uTime * 57.0));
+      // mains flicker (~57 Hz beat), disabled in safe mode. Kept very low:
+      // at high refresh rates a strong flicker reads as edge shimmer.
+      col *= 1.0 - (1.0 - uSafe) * 0.008 * (0.5 + 0.5 * sin(uTime * 57.0));
 
       gl_FragColor = vec4(col, 1.0);
     }
@@ -85,12 +87,21 @@ export function createPost(
   camera: THREE.Camera,
 ): Post {
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-  // LDR byte target: keeps readback (verification probes) simple and cheap
-  const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.UnsignedByteType });
+  // LDR byte target with 8× MSAA. The default renderer antialias flag only
+  // affects the canvas framebuffer; the post chain renders into this target,
+  // so without multisampling every thin vector edge aliases and crawls as the
+  // camera moves.
+  const target = new THREE.WebGLRenderTarget(size.x, size.y, {
+    type: THREE.UnsignedByteType,
+    samples: 8,
+  });
   const composer = new EffectComposer(renderer, target);
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.9, 0.5, 0.0);
   composer.addPass(bloom);
+  const fxaa = new ShaderPass(FXAAShader);
+  fxaa.uniforms.resolution.value.set(1 / size.x, 1 / size.y);
+  composer.addPass(fxaa);
   const crt = new ShaderPass(CRTShader);
   crt.uniforms.uRes.value.set(size.x, size.y);
   composer.addPass(crt);
@@ -112,6 +123,7 @@ export function createPost(
       composer.setSize(w, h);
       const s = renderer.getDrawingBufferSize(new THREE.Vector2());
       crt.uniforms.uRes.value.set(s.x, s.y);
+      fxaa.uniforms.resolution.value.set(1 / s.x, 1 / s.y);
       prev.dispose();
       prev = new THREE.FramebufferTexture(s.x, s.y);
       crt.uniforms.tPrev.value = prev;

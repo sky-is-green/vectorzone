@@ -22,7 +22,9 @@ export function makeLineMaterial(
     opacity: opts.opacity ?? 1,
     fog: opts.fog ?? true,
     depthWrite: false,
+    alphaToCoverage: true,
   });
+  mat.userData.baseWidth = width;
   materials.push(mat);
   return mat;
 }
@@ -72,6 +74,9 @@ export function updateFatLinesFromArray(lines: LineSegments2, pos: number[] | Fl
   lines.geometry.setPositions(pos);
 }
 
-export function setLineResolution(w: number, h: number): void {
-  for (const m of materials) m.resolution.set(w, h);
+export function setLineResolution(w: number, h: number, scale = 1): void {
+  for (const m of materials) {
+    m.resolution.set(w, h);
+    m.linewidth = (m.userData.baseWidth as number) * scale;
+  }
 }

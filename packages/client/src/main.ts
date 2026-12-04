@@ -93,17 +93,17 @@ const stats = document.getElementById('stats')!;
 
 // --- materials: the whole game is unlit -----------------------------------
 const faceMat = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide });
-const edgeMat = makeLineMaterial(PHOSPHOR, 2.4); // tanks: thickest
-const teamAllyMat = makeLineMaterial(0x39ff6b, 2.4);
-const teamEnemyMat = makeLineMaterial(0xff4433, 2.4);
-const turretAllyDimMat = makeLineMaterial(0x176b34, 2.2);
-const turretEnemyDimMat = makeLineMaterial(0x7a1a16, 2.2);
-const objectEdgeMat = makeLineMaterial(PHOSPHOR, 1.4); // structures: middle
-const effectEdgeMat = makeLineMaterial(PHOSPHOR, 1.8); // aircraft
-const missileEdgeMat = makeLineMaterial(0xffaa33, 2.6, { fog: false });
+const edgeMat = makeLineMaterial(PHOSPHOR, 2.7); // tanks: thickest
+const teamAllyMat = makeLineMaterial(0x39ff6b, 2.7);
+const teamEnemyMat = makeLineMaterial(0xff4433, 2.7);
+const turretAllyDimMat = makeLineMaterial(0x176b34, 2.4);
+const turretEnemyDimMat = makeLineMaterial(0x7a1a16, 2.4);
+const objectEdgeMat = makeLineMaterial(PHOSPHOR, 1.6); // structures: middle
+const effectEdgeMat = makeLineMaterial(PHOSPHOR, 2.0); // aircraft
+const missileEdgeMat = makeLineMaterial(0xffaa33, 2.8, { fog: false });
 const missileCoreMat = new THREE.MeshBasicMaterial({ color: 0xff6b2b, fog: false, depthWrite: false });
-const depotEdgeMat = makeLineMaterial(0xff4433, 1.8);
-const scanEdgeMat = makeLineMaterial(0x35e0ff, 1.8);
+const depotEdgeMat = makeLineMaterial(0xff4433, 2.0);
+const scanEdgeMat = makeLineMaterial(0x35e0ff, 2.0);
 
 // --- sim + tank visuals ----------------------------------------------------
 const settings = loadSettings();
@@ -757,7 +757,7 @@ for (const s of world.structures) {
   structureBodies.set(s.id, b);
 }
 const rubbleMat = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide });
-const rubbleEdgeMat = makeLineMaterial(0x1d7a3a, 1.0);
+const rubbleEdgeMat = makeLineMaterial(0x1d7a3a, 1.2);
 let rubbleMesh = new THREE.Mesh(new THREE.BufferGeometry(), rubbleMat);
 let rubbleLines = makeFatLinesFromPositions(new Float32Array(6), rubbleEdgeMat);
 // empty initial geometry has a NaN bounding sphere; never cull these
@@ -1455,7 +1455,8 @@ function applySettings(s: Settings): void {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * s.res);
   renderer.setSize(window.innerWidth, window.innerHeight);
   post.resize(window.innerWidth, window.innerHeight);
-  setLineResolution(window.innerWidth, window.innerHeight);
+  const lineRes = renderer.getDrawingBufferSize(new THREE.Vector2());
+  setLineResolution(lineRes.x, lineRes.y, renderer.getPixelRatio());
   edgeMat.color.setHex(P.world);
   objectEdgeMat.color.setHex(P.world);
   effectEdgeMat.color.setHex(P.world);
@@ -1487,11 +1488,11 @@ function applySettings(s: Settings): void {
   document.getElementById('alerts')!.style.color = P.hud;
   post.bloom.strength = s.bloom;
   const u = post.crt.uniforms;
-  u.uScan.value = 0.3 * s.crt;
+  u.uScan.value = 0.22 * s.crt;
   u.uVignette.value = 0.6 * s.crt;
   u.uBarrel.value = 0.06 * s.crt;
-  u.uPersist.value = s.safe ? 0 : 0.55 * s.crt;
-  u.uRoll.value = s.safe ? 0 : 0.15 * s.crt;
+  u.uPersist.value = s.safe ? 0 : 0.3 * s.crt;
+  u.uRoll.value = s.safe ? 0 : 0.08 * s.crt;
   u.uSafe.value = s.safe ? 1 : 0;
   faceMat.visible = !s.wireframe;
   rubbleMat.visible = !s.wireframe;
@@ -3478,5 +3479,6 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   post.resize(window.innerWidth, window.innerHeight);
-  setLineResolution(window.innerWidth, window.innerHeight);
+  const lineRes = renderer.getDrawingBufferSize(new THREE.Vector2());
+  setLineResolution(lineRes.x, lineRes.y, renderer.getPixelRatio());
 });
