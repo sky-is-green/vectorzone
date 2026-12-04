@@ -99,7 +99,6 @@ All notable changes to VECTORZONE are recorded here.
 ### Changed
 
 - Visible falling bomber bombs with a drop origin and trail.
-- README gameplay captures now play inline through GitHub user attachments.
 
 
 ## [1.0.0] — 2026-12-01

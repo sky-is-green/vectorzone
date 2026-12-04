@@ -10,9 +10,9 @@ runtime from code — the shipped game has no textures, models, fonts, or runtim
 asset downloads.
 
 - **Destructible block tanks.** Shoot a hole clean through a hull, detach
-  chunks, collapse walls, and leave persistent rubble cover.
+  chunks, collapse walls, and leave persistent rubble.
 - **Two modes.** FFA deathmatch and a three-stage TDM base assault.
-- **Online FFA.** Host a WebRTC room for 2–8 players from the game tab and
+- **Online FFA and TDM.** Host a WebRTC room for 2–8 players from the game tab and
   share a short join code; peers connect across networks with no port
   forwarding.
 - **Three maps.** FOREST's dense pines, BATTLEGROUND's open hazard field, and
@@ -29,8 +29,11 @@ asset downloads.
   falls.
 - **A full kill-streak ladder.** Missile strike, supertank, player-flown
   bomber, and a once-per-match top-down artillery bombard.
+- **Smooth at high refresh.** Fixed 60 Hz simulation with local render
+  interpolation, multisampled post-processing, FXAA, and anti-aliased fat
+  lines. Distance culling uses hysteresis and hides at the fog wall.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
-  and covered by 339 tests.
+  and covered by 346 tests.
 
 ## Play
 
@@ -39,24 +42,6 @@ asset downloads.
 No install. Keyboard and mouse in a current desktop browser. Choose **HOST
 ONLINE** and share the join code, or enter a friend's code under **JOIN
 ONLINE**.
-
-## Media
-
-60 fps captures, no HUD.
-
-### TDM base assault
-
-https://github.com/user-attachments/assets/bb4b2bd7-719f-421d-9c2b-0adaed554473
-
-### Volcano eruption
-
-https://github.com/user-attachments/assets/bb5e22f5-856c-402f-9fe7-85789ecec75a
-
-### Bomber run
-
-https://github.com/user-attachments/assets/ea008cba-17b1-40ef-938e-6905887079c5
-
-The original H.264 files are also in [`docs/media/`](docs/media/).
 
 ## Multiplayer (host-started FFA / TDM)
 
@@ -92,7 +77,7 @@ diagnostics.
 Guests automatically reconnect after a transient WebRTC/VPN drop and reclaim
 their slot; the host only removes a silent guest after 30 seconds. Snapshots
 go to guests at 30 Hz to keep relay/VPN links stable while the host simulates
-and renders at 60 Hz.
+at 60 Hz and renders at the display rate.
 
 Phones/tablets use a landscape touch layout: two analog sticks, fire, deploy,
 kill-streak reward buttons (**MISSILE / SUPER / BOMBER / ARTY**, greyed until
@@ -109,7 +94,7 @@ code already filled in. `COPY QR` copies the PNG (or downloads it when the
 clipboard is unavailable), `COPY LINK` copies the join URL, and the code is
 also shown for manual entry.
 
-This is an early scaffold: FFA only, with a pre-match lobby and countdown.
+Multiplayer supports both FFA and TDM, with a pre-match lobby and countdown.
 Remote tanks, shells, missiles, and the bomber are interpolated between
 snapshots. The local tank is predicted from input and reconciled against host
 snapshots, so driving and aiming stay responsive. Tank damage and structure
@@ -151,7 +136,7 @@ The local tank is driven by AI, so the match plays itself. Add `seed=1234` for a
 Director camera is enabled by default in demo mode:
 
 - Click the scene to capture the mouse, then look with the mouse.
-- `WASD` flies the camera; `Q`/`E` moves down/up; hold `Shift` for fast movement.
+- `WASD` flies the camera along the view direction (look up/down to climb or dive); `Q`/`E` moves straight down/up; hold `Shift` for fast movement.
 - `V` switches between free camera and first-person.
 - `U` hides or restores the HUD/options UI.
 
@@ -247,18 +232,21 @@ and the tests execute it headlessly.
   `hashWorld` proves two runs with the same seed and command stream match.
 - **Command-driven.** The player and AI produce the same command shape.
 - **Procedural rendering.** Block grids become unlit vector faces and glowing
-  fat lines; post-processing adds bloom, CRT scanlines, and phosphor palettes.
+  fat lines; post-processing adds bloom and CRT scanlines, with 8× MSAA and
+  FXAA for edge stability.
 - **No runtime assets.** The shipped client is fully procedural; `npm run check`
-  rejects binary runtime assets. README captures live in `docs/media/`.
+  rejects binary runtime assets.
+- **Stable culling.** Structures and tanks cull at the fog wall with hysteresis;
+  cinematic director/artillery views keep the whole arena visible.
 
 ## Verification
 
 | Check | Current |
 |---|---|
-| Tests | **339** |
-| Client size | **193.7 KB gzipped + 29.1 KB WebRTC + 22.8 KB QR chunks** (248.7 KB total, budget 300 KB) |
+| Tests | **346** |
+| Client size | **254.1 KB gzipped total** (game 199.1 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
-| Assets | Zero runtime assets (README captures are documentation only) |
+| Assets | Zero runtime assets |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |
 
 ## Design documents
