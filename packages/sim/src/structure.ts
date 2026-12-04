@@ -3,7 +3,7 @@
  * Structural integrity = flood-fill from anchors; disconnected cells detach
  * as tumbling chunks. Anchors: hull = core, turret = gun, structure = base.
  */
-import { getCell, parseLayout, setCell, type BlockGrid } from './grid';
+import { getCell, parseLayout, setCell, type BlockGrid, type BlockType } from './grid';
 import { SOLID_PLACEMENTS, solidGrid, type SolidKind } from './arena';
 import type { V3 } from './raycast';
 
@@ -205,15 +205,28 @@ export function anchorCells(g: BlockGrid, kind: AnchorKind): V3[] {
 
 const NEIGHBOURS: V3[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 
-/** Remove and return occupied cells not connected to any anchor. */
-export function detachDisconnected(g: BlockGrid, anchors: V3[]): V3[] {
+/** Remove and return occupied cells not connected to any anchor. When
+ * `types` is provided, matching block types are appended alongside the cell
+ * coordinates so callers never need to snapshot the whole grid into a map. */
+export function detachDisconnected(
+  g: BlockGrid,
+  anchors: V3[],
+  types?: BlockType[],
+  maxCells = Infinity,
+): V3[] {
   if (anchors.length === 0) {
     const all: V3[] = [];
     for (let z = 0; z < g.size.z; z++)
       for (let y = 0; y < g.size.y; y++)
-        for (let x = 0; x < g.size.x; x++)
-          if (getCell(g, x, y, z)) all.push([x, y, z]);
-    for (const c of all) setCell(g, c[0], c[1], c[2], null);
+        for (let x = 0; x < g.size.x; x++) {
+          const b = getCell(g, x, y, z);
+          if (!b) continue;
+          if (all.length < maxCells) {
+            all.push([x, y, z]);
+            if (types) types.push(b.type);
+          }
+          setCell(g, x, y, z, null);
+        }
     return all;
   }
   // Integer flood fill: large pines are 17x40x17, so string-keyed sets made
@@ -255,10 +268,14 @@ export function detachDisconnected(g: BlockGrid, anchors: V3[]): V3[] {
     for (let y = 0; y < sy; y++) {
       for (let x = 0; x < sx; x++) {
         const i = idx(x, y, z);
-        if (g.cells[i] && !seen[i]) detached.push([x, y, z]);
+        if (!g.cells[i] || seen[i]) continue;
+        if (detached.length < maxCells) {
+          detached.push([x, y, z]);
+          if (types) types.push(g.cells[i]!.type);
+        }
+        setCell(g, x, y, z, null);
       }
     }
   }
-  for (const c of detached) setCell(g, c[0], c[1], c[2], null);
   return detached;
 }

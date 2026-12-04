@@ -15,6 +15,9 @@ export const EXPLOSION_RADIUS = 2.5; // m
 export const EXPLOSION_DAMAGE = 3;
 export const RUBBLE_CAP = 400;
 export const CHUNK_SETTLE_TICKS = 72; // 1.2 s of tumble before settling
+/** Visual debris cap per chunk. Large pines otherwise generate a thousands-
+ * cell chunk, a huge geometry rebuild, and a frame hitch on death. */
+export const CHUNK_CELL_CAP = 160;
 export const MATCH_TICKS = 36000; // 10 minutes
 export const VOLCANO_FINAL_TICKS = 7200; // erupts only in the final 2 minutes
 export const BOMB_DROP_TICKS = 45; // bomber denies its flight path

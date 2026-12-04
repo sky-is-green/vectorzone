@@ -24,6 +24,7 @@ import {
   ARTILLERY_STAGGER_TICKS,
   ARTILLERY_TELEGRAPH_TICKS,
   CHUNK_SETTLE_TICKS,
+  CHUNK_CELL_CAP,
   EXPLOSION_DAMAGE,
   EXPLOSION_RADIUS,
   LAVA_DAMAGE,
@@ -899,33 +900,68 @@ interface GridCtx {
   bounds?: { cx: number; cy: number; cz: number; r: number };
 }
 
-function ctxBounds(g: BlockGrid, tank?: Tank, part?: 'hull' | 'turret', structure?: Structure): GridCtx['bounds'] {
-  const half = Math.hypot(
+function setCtxBounds(
+  ctx: GridCtx,
+  g: BlockGrid,
+  tank?: Tank,
+  part?: 'hull' | 'turret',
+  structure?: Structure,
+): void {
+  const b = ctx.bounds!;
+  b.r = Math.hypot(
     (g.size.x * BLOCK_SIZE) / 2,
     (g.size.y * BLOCK_SIZE) / 2,
     (g.size.z * BLOCK_SIZE) / 2,
   ) + BLOCK_SIZE / 2;
-  if (structure) return { cx: structure.x, cy: (g.size.y * BLOCK_SIZE) / 2, cz: structure.z, r: half };
-  if (part === 'turret' && tank) {
+  b.cy = (g.size.y * BLOCK_SIZE) / 2;
+  if (structure) {
+    b.cx = structure.x; b.cz = structure.z;
+  } else if (part === 'turret' && tank) {
     const c = turretToWorld(tank, [0, 0, 0]);
-    return { cx: c[0], cy: c[1], cz: c[2], r: half };
+    b.cx = c[0]; b.cy = c[1]; b.cz = c[2];
+  } else {
+    b.cx = tank!.x; b.cz = tank!.z;
   }
-  return { cx: tank!.x, cy: (g.size.y * BLOCK_SIZE) / 2, cz: tank!.z, r: half };
 }
 
+const ctxCache = new WeakMap<World, { tick: number; structureCount: number; ctxs: GridCtx[] }>();
+
 function gridCtxs(w: World): GridCtx[] {
-  const out: GridCtx[] = w.structures.map((s) => ({
-    g: s.grid,
-    structure: s,
-    bounds: ctxBounds(s.grid, undefined, undefined, s),
-  }));
+  const cached = ctxCache.get(w);
+  if (cached && cached.tick === w.tick && cached.structureCount === w.structures.length) {
+    return cached.ctxs;
+  }
+  // Reuse the previous tick's context objects: shell and blast passes both
+  // need the same list, and allocating ~100 contexts twice per tick was pure
+  // GC pressure.
+  const out = cached?.ctxs ?? [];
+  let n = 0;
+  const take = (
+    g: BlockGrid,
+    tank?: Tank,
+    part?: 'hull' | 'turret',
+    structure?: Structure,
+  ): void => {
+    let ctx = out[n];
+    if (!ctx) {
+      ctx = { g, bounds: { cx: 0, cy: 0, cz: 0, r: 0 } };
+      out[n] = ctx;
+    }
+    ctx.g = g;
+    ctx.tank = tank;
+    ctx.part = part;
+    ctx.structure = structure;
+    setCtxBounds(ctx, g, tank, part, structure);
+    n++;
+  };
+  for (const s of w.structures) take(s.grid, undefined, undefined, s);
   for (const t of w.tanks) {
     if (!t.alive) continue;
-    out.push(
-      { g: t.hull, tank: t, part: 'hull', bounds: ctxBounds(t.hull, t, 'hull') },
-      { g: t.turret, tank: t, part: 'turret', bounds: ctxBounds(t.turret, t, 'turret') },
-    );
+    take(t.hull, t, 'hull');
+    take(t.turret, t, 'turret');
   }
+  out.length = n;
+  ctxCache.set(w, { tick: w.tick, structureCount: w.structures.length, ctxs: out });
   return out;
 }
 
@@ -998,7 +1034,6 @@ function destroyCell(w: World, ctx: GridCtx, c: V3, damaged: Damaged, by: number
     if (!nb) continue;
     nb.hp -= SPLASH_DAMAGE * (ctx.tank?.stats.damageTakenMul ?? 1);
     if (ctx.tank) ctx.tank.systems = undefined;
-    damaged.set(ctx.g, ctx);
     if (nb.hp <= 0) destroyCell(w, ctx, nc, damaged, by, source);
   }
 }
@@ -1010,7 +1045,6 @@ function damageCell(w: World, ctx: GridCtx, c: V3, dmg: number, damaged: Damaged
   if (!b) return;
   b.hp -= dmg * (ctx.tank?.stats.damageTakenMul ?? 1);
   if (ctx.tank) ctx.tank.systems = undefined;
-  damaged.set(ctx.g, ctx);
   if (ctx.tank) {
     w.lastHitSource.set(ctx.tank.id, source);
     if (by !== null) {
@@ -1183,7 +1217,9 @@ function stepShells(w: World, damaged: Damaged): void {
       sh.alive = false;
     }
   }
-  w.shells = w.shells.filter((s) => s.alive);
+  let write = 0;
+  for (const s of w.shells) if (s.alive) w.shells[write++] = s;
+  w.shells.length = write;
 }
 
 function stepExplosions(w: World, damaged: Damaged): void {
@@ -1198,6 +1234,7 @@ function stepExplosions(w: World, damaged: Damaged): void {
       source: blast.source,
     });
     for (const ctx of ctxs) {
+      if (ctx.tank && !ctx.tank.alive) continue;
       if (ctx.bounds) {
         const b = ctx.bounds;
         if (Math.hypot(blast.pos[0] - b.cx, blast.pos[1] - b.cy, blast.pos[2] - b.cz) > blast.radius + b.r) {
@@ -1221,18 +1258,7 @@ function stepExplosions(w: World, damaged: Damaged): void {
 
 // --- structural integrity, chunks, rubble ----------------------------------
 
-function snapshotTypes(g: BlockGrid): Map<string, BlockType> {
-  const m = new Map<string, BlockType>();
-  for (let z = 0; z < g.size.z; z++)
-    for (let y = 0; y < g.size.y; y++)
-      for (let x = 0; x < g.size.x; x++) {
-        const b = getCell(g, x, y, z);
-        if (b) m.set(`${x},${y},${z}`, b.type);
-      }
-  return m;
-}
-
-function spawnChunk(w: World, ctx: GridCtx, cells: V3[], types: Map<string, BlockType>): void {
+function spawnChunk(w: World, ctx: GridCtx, cells: V3[], types: BlockType[]): void {
   if (!cells.length) return;
   const wps = cells.map((c) => cellWorld(ctx, c));
   const cen: V3 = [0, 0, 0];
@@ -1248,7 +1274,7 @@ function spawnChunk(w: World, ctx: GridCtx, cells: V3[], types: Map<string, Bloc
     angle: 0,
     spin: (w.rng.next() - 0.5) * 6,
     settleTick: w.tick + CHUNK_SETTLE_TICKS,
-    cells: cells.map((c, i) => ({ off: sub(wps[i], cen), type: types.get(c.join(',')) ?? 'hull' })),
+    cells: cells.map((_c, i) => ({ off: sub(wps[i], cen), type: types[i] ?? 'hull' })),
   };
   w.chunks.push(chunk);
   w.events.push({ kind: 'chunkDetached', id: chunk.id });
@@ -1262,10 +1288,11 @@ function stepIntegrity(w: World, damaged: Damaged): void {
     if (processed.has(g)) continue;
     processed.add(g);
     const kind = ctx.structure ? 'structure' : ctx.part!;
-    const types = snapshotTypes(g);
+    const types: BlockType[] = [];
     const anchors = anchorCells(g, kind);
     if (anchors.length === 0) {
-      spawnChunk(w, ctx, detachDisconnected(g, []), types);
+      const cells = detachDisconnected(g, [], types, CHUNK_CELL_CAP);
+      spawnChunk(w, ctx, cells, types);
       if (ctx.tank && ctx.part === 'hull') {
         ctx.tank.alive = false;
         const by = w.lastHitBy.get(ctx.tank.id) ?? null;
@@ -1286,11 +1313,13 @@ function stepIntegrity(w: World, damaged: Damaged): void {
         const tctx = ctxs.find((c) => c.tank === ctx.tank && c.part === 'turret');
         if (tctx && !processed.has(tctx.g)) {
           processed.add(tctx.g);
-          spawnChunk(w, tctx, detachDisconnected(tctx.g, []), snapshotTypes(tctx.g));
+          const ttypes: BlockType[] = [];
+          const tcells = detachDisconnected(tctx.g, [], ttypes, CHUNK_CELL_CAP);
+          spawnChunk(w, tctx, tcells, ttypes);
         }
       }
     } else {
-      const det = detachDisconnected(g, anchors);
+      const det = detachDisconnected(g, anchors, types, CHUNK_CELL_CAP);
       if (det.length) spawnChunk(w, ctx, det, types);
     }
   }
@@ -1316,7 +1345,9 @@ function stepSelfDestruct(w: World, damaged: Damaged): void {
     });
     for (const [g, part] of [[t.hull, 'hull'], [t.turret, 'turret']] as const) {
       const ctx: GridCtx = { g, tank: t, part };
-      spawnChunk(w, ctx, detachDisconnected(g, []), snapshotTypes(g));
+      const types: BlockType[] = [];
+      const cells = detachDisconnected(g, [], types, CHUNK_CELL_CAP);
+      spawnChunk(w, ctx, cells, types);
       damaged.set(g, ctx);
     }
     t.alive = false;
@@ -1327,16 +1358,18 @@ function stepSelfDestruct(w: World, damaged: Damaged): void {
 }
 
 function stepChunks(w: World): void {
-  const settled: Chunk[] = [];
-  for (const ch of w.chunks) {
+  let write = 0;
+  let settledAny = false;
+  for (let i = 0; i < w.chunks.length; i++) {
+    const ch = w.chunks[i];
     ch.vel[1] -= 9.8 * TICK_DT;
     ch.pos = add(ch.pos, mul(ch.vel, TICK_DT));
     ch.angle += ch.spin * TICK_DT;
-    if (ch.pos[1] <= 0.2 || w.tick >= ch.settleTick) settled.push(ch);
-  }
-  if (!settled.length) return;
-  w.chunks = w.chunks.filter((c) => !settled.includes(c));
-  for (const ch of settled) {
+    if (ch.pos[1] > 0.2 && w.tick < ch.settleTick) {
+      w.chunks[write++] = ch;
+      continue;
+    }
+    settledAny = true;
     for (const cell of ch.cells) {
       w.rubble.push({
         x: ch.pos[0] + cell.off[0],
@@ -1346,6 +1379,8 @@ function stepChunks(w: World): void {
       });
     }
   }
+  if (!settledAny) return;
+  w.chunks.length = write;
   while (w.rubble.length > RUBBLE_CAP) w.rubble.shift();
   w.rubbleRev++;
   w.events.push({ kind: 'rubbleChanged' });
@@ -1654,11 +1689,13 @@ function stepCaltrops(w: World, damaged: Damaged): void {
       }
     }
   }
-  w.caltrops = w.caltrops.filter((f) => w.tick < f.untilTick);
+  let write = 0;
+  for (const f of w.caltrops) if (w.tick < f.untilTick) w.caltrops[write++] = f;
+  w.caltrops.length = write;
 }
 
 function stepMines(w: World): void {
-  const live: Mine[] = [];
+  let write = 0;
   for (const mine of w.mines) {
     if (w.tick >= mine.untilTick) continue;
     if (!mine.armed && w.tick >= mine.armedTick) mine.armed = true;
@@ -1683,10 +1720,10 @@ function stepMines(w: World): void {
         by: mine.owner < 0 ? null : mine.owner,
       });
     } else {
-      live.push(mine);
+      w.mines[write++] = mine;
     }
   }
-  w.mines = live;
+  w.mines.length = write;
 }
 
 function repairTank(t: Tank): void {
@@ -1783,8 +1820,10 @@ function stepTdmObjectives(w: World): void {
 
 function stepDrones(w: World, damaged: Damaged): void {
   // Drone projectiles.
-  const shots: DroneShot[] = [];
-  for (const shot of w.droneShots) {
+  const shots = w.droneShots;
+  let write = 0;
+  for (let si = 0; si < shots.length; si++) {
+    const shot = shots[si];
     shot.life -= 1;
     shot.pos[0] += shot.dir[0] * shot.speed / 60;
     shot.pos[1] += shot.dir[1] * shot.speed / 60;
@@ -1809,9 +1848,9 @@ function stepDrones(w: World, damaged: Damaged): void {
       hit = true;
       break;
     }
-    if (!hit) shots.push(shot);
+    if (!hit) shots[write++] = shot;
   }
-  w.droneShots = shots;
+  shots.length = write;
 
   // Shells shoot drones down.
   for (const d of w.drones) {
@@ -1906,7 +1945,9 @@ function stepDrones(w: World, damaged: Damaged): void {
       d.cooldown = w.tick + 90 + Math.floor(w.rng.next() * 60);
     }
   }
-  w.drones = w.drones.filter((d) => d.alive);
+  let writeDrone = 0;
+  for (const d of w.drones) if (d.alive) w.drones[writeDrone++] = d;
+  w.drones.length = writeDrone;
 }
 
 function isBaseWall(s: Structure): boolean {
@@ -2037,7 +2078,7 @@ function pushOutOfBaseWalls(w: World, t: Tank): void {
 // --- the tick ---------------------------------------------------------------
 
 export function stepWorld(w: World, commands: TankCommand[] = []): void {
-  w.events = [];
+  w.events.length = 0;
   if (w.phase === 'over') return; // match finished: world freezes for the results screen
   w.tick += 1;
   const damaged: Damaged = new Map();
@@ -2223,7 +2264,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
       }
       if (!touched.length) continue;
       const ctx: GridCtx = { g: s.grid, structure: s };
-      const types = snapshotTypes(s.grid);
+      const types: BlockType[] = [];
       const chunks: V3[] = [];
       for (const c of touched) {
         const b = getCell(s.grid, c[0], c[1], c[2]);
@@ -2237,6 +2278,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
           });
         } else {
           chunks.push(c);
+          types.push(b?.type ?? 'hull');
         }
         setCell(s.grid, c[0], c[1], c[2], null);
       }
@@ -2277,7 +2319,9 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
         }
       }
     }
-    w.lavaPools = w.lavaPools.filter((p) => w.tick < p.untilTick);
+    let write = 0;
+    for (const p of w.lavaPools) if (w.tick < p.untilTick) w.lavaPools[write++] = p;
+    w.lavaPools.length = write;
   }
   stepCaltrops(w, damaged);
   stepDrones(w, damaged);

@@ -48,6 +48,7 @@ import {
   type SimEvent,
   type TankCommand,
   type TankStatus,
+  type World,
 } from '@vectorzone/sim';
 import { AmbientAa } from './aa';
 import { buildEntityGeometry, buildEntityGeometryRange, type CellBounds, type EdgeStyle } from './geometry';
@@ -107,6 +108,7 @@ const scanEdgeMat = makeLineMaterial(0x35e0ff, 1.8);
 // --- sim + tank visuals ----------------------------------------------------
 const settings = loadSettings();
 const params = new URLSearchParams(window.location.search);
+let perfSampling = params.get('perf') === '1';
 const demoMode = params.get('demo') === '1' || params.get('ai') === '1';
 const demoMinutes = Math.max(1, Math.min(10, Number(params.get('minutes') ?? 5) || 5));
 const demoMatchTicks = Math.round(demoMinutes * 60 * TICK_RATE);
@@ -243,6 +245,91 @@ function resetMpPrediction(t: TankSnapshot): void {
 
 function angleDelta(a: number, b: number): number {
   return Math.atan2(Math.sin(a - b), Math.cos(a - b));
+}
+
+// --- local render interpolation -------------------------------------------
+// The simulation runs at 60 Hz while the renderer can run at 120-165 Hz.
+// Snapshotting the previous visual transform before each step lets the render
+// pass blend between ticks instead of showing the same position for 2-3 frames.
+interface MotionPrev {
+  _px?: number;
+  _py?: number;
+  _pz?: number;
+  _ph?: number;
+  _pt?: number;
+  _pg?: number;
+  _pa?: number;
+}
+
+let localInterpAlpha = 1;
+const playerView = { x: 0, z: 0, heading: 0, turretYaw: 0, gunPitch: 0 };
+const scratchView = { x: 0, z: 0, heading: 0, turretYaw: 0, gunPitch: 0 };
+const spectatorView = { x: 0, z: 0, heading: 0, turretYaw: 0, gunPitch: 0 };
+const scratchPos = { x: 0, y: 0, z: 0 };
+
+const motion = (o: object): MotionPrev => o as MotionPrev;
+const localLerp = (a: number, b: number): number => a + (b - a) * localInterpAlpha;
+const localLerpAngle = (a: number, b: number): number =>
+  a + angleDelta(b, a) * localInterpAlpha;
+
+function snapshotLocalMotion(w: World): void {
+  for (const t of w.tanks) {
+    if (!t.alive) continue;
+    const m = motion(t);
+    m._px = t.x; m._pz = t.z; m._ph = t.heading; m._pt = t.turretYaw; m._pg = t.gunPitch;
+  }
+  for (const sh of w.shells) {
+    const m = motion(sh);
+    m._px = sh.pos[0]; m._py = sh.pos[1]; m._pz = sh.pos[2];
+  }
+  for (const sh of w.defenseShots) {
+    const m = motion(sh);
+    m._px = sh.pos[0]; m._py = sh.pos[1]; m._pz = sh.pos[2];
+  }
+  for (const msl of w.missiles) {
+    const m = motion(msl);
+    m._px = msl.pos[0]; m._py = msl.pos[1]; m._pz = msl.pos[2];
+  }
+  if (w.bomber) {
+    const m = motion(w.bomber);
+    m._px = w.bomber.pos[0]; m._py = w.bomber.pos[1]; m._pz = w.bomber.pos[2];
+  }
+  for (const d of w.drones) {
+    const m = motion(d);
+    m._px = d.x; m._py = d.y; m._pz = d.z;
+  }
+  for (const ch of w.chunks) {
+    const m = motion(ch);
+    m._px = ch.pos[0]; m._py = ch.pos[1]; m._pz = ch.pos[2]; m._pa = ch.angle;
+  }
+}
+
+function fillTankView(t: Tank, out: typeof playerView): void {
+  const m = motion(t);
+  if (mp || m._px === undefined || localInterpAlpha >= 1) {
+    out.x = t.x; out.z = t.z; out.heading = t.heading;
+    out.turretYaw = t.turretYaw; out.gunPitch = t.gunPitch;
+    return;
+  }
+  out.x = localLerp(m._px, t.x);
+  out.z = localLerp(m._pz!, t.z);
+  out.heading = localLerpAngle(m._ph!, t.heading);
+  out.turretYaw = localLerpAngle(m._pt!, t.turretYaw);
+  out.gunPitch = localLerp(m._pg!, t.gunPitch);
+}
+
+function fillMotionPos(
+  o: { pos: [number, number, number] },
+  out: { x: number; y: number; z: number },
+): void {
+  const m = motion(o);
+  if (mp || m._px === undefined || localInterpAlpha >= 1) {
+    out.x = o.pos[0]; out.y = o.pos[1]; out.z = o.pos[2];
+    return;
+  }
+  out.x = localLerp(m._px, o.pos[0]);
+  out.y = localLerp(m._py!, o.pos[1]);
+  out.z = localLerp(m._pz!, o.pos[2]);
 }
 
 function reconcileMpPrediction(pred: MpPrediction, auth: TankSnapshot): void {
@@ -451,10 +538,15 @@ interface RebuildRecord {
   t: number;
 }
 const rebuildLog: RebuildRecord[] = [];
+/** Milliseconds of visual-geometry rebuilding allowed in the current frame.
+ * Damage can dirty many bodies at once; spreading the rebuilds prevents a
+ * single detonation from turning into a 10 ms frame. */
+let rebuildBudget = Infinity;
 function refreshBody(body: Body, grid: typeof tank.hull, label = ''): void {
   // Rebuild only on mutation. The grid identity check also protects against
   // an id collision feeding a different structure into the same body.
   if (body.rev === grid.rev && body.grid === grid) return;
+  if (rebuildBudget <= 0) return;
   const start = performance.now();
   const geo = buildEntityGeometry(grid, body.edgeStyle);
   body.mesh.geometry.dispose();
@@ -464,13 +556,16 @@ function refreshBody(body: Body, grid: typeof tank.hull, label = ''): void {
   body.rev = grid.rev;
   body.grid = grid;
   rebuilds++;
-  rebuildLog.push({
-    label,
-    size: [grid.size.x, grid.size.y, grid.size.z],
-    ms: performance.now() - start,
-    t: start,
-  });
-  if (rebuildLog.length > 300) rebuildLog.shift();
+  rebuildBudget -= performance.now() - start;
+  if (perfSampling) {
+    rebuildLog.push({
+      label,
+      size: [grid.size.x, grid.size.y, grid.size.z],
+      ms: performance.now() - start,
+      t: start,
+    });
+    if (rebuildLog.length > 300) rebuildLog.shift();
+  }
 }
 
 // --- chunked structure bodies ----------------------------------------------
@@ -575,6 +670,7 @@ function makeStructureBody(
 
 function logChunkRebuild(label: string, bounds: CellBounds, start: number): void {
   rebuilds++;
+  if (!perfSampling) return;
   rebuildLog.push({
     label,
     size: [
@@ -593,12 +689,14 @@ function rebuildChunk(
   grid: typeof tank.hull,
   label: string,
 ): void {
+  if (rebuildBudget <= 0) return;
   const start = performance.now();
   const geo = buildEntityGeometryRange(grid, c.bounds, c.edgeStyle);
   c.mesh.geometry.dispose();
   c.lines.geometry.dispose();
   c.mesh.geometry = geo.faces;
   updateFatLines(c.lines, geo.edges);
+  rebuildBudget -= performance.now() - start;
   logChunkRebuild(label, c.bounds, start);
 }
 
@@ -609,11 +707,12 @@ function refreshStructureBody(
 ): void {
   if (body.rev === grid.rev && body.grid === grid) return;
   for (const c of body.chunks) {
+    if (rebuildBudget <= 0) return;
     const st = chunkStats(grid, c.bounds);
     c.group.visible = st.hasCells;
     if (st.sig === c.sig) continue;
-    c.sig = st.sig;
     rebuildChunk(c, grid, label);
+    c.sig = st.sig;
   }
   body.rev = grid.rev;
   body.grid = grid;
@@ -666,6 +765,7 @@ rubbleMesh.frustumCulled = false;
 rubbleLines.frustumCulled = false;
 scene.add(rubbleMesh, rubbleLines);
 let rubbleRev = -1;
+let rubbleRebuildAt = 0;
 const chunkGroups = new Map<number, LineSegments2>();
 const mineArmingMat = makeLineMaterial(0x39ff6b, 1.4, { transparent: true, opacity: 0.4 });
 const mineArmedMat = makeLineMaterial(0xffaa33, 2.0);
@@ -1398,6 +1498,7 @@ function applySettings(s: Settings): void {
   if (!s.mouseAim && !(demoMode && s.director && !s.directorFirstPerson) && document.pointerLockElement) document.exitPointerLock();
   stats.style.display = s.showUi && s.devMode ? '' : 'none';
   debugAi = s.devMode;
+  perfSampling = s.devMode || params.get('perf') === '1';
   applyUiVisibility();
 }
 const optionsToggle = document.createElement('button');
@@ -2263,8 +2364,17 @@ function frame(now: number): void {
     }
     accumulator = 0;
   } else if (gameStarted && world.phase !== 'over') {
+    // Render interpolation puts the camera one tick behind the authoritative
+    // turret. Fire along the direction the player actually sees so shots and
+    // the crosshair stay aligned.
+    if (!demoMode && world.tick > 0) {
+      const yaw = playerView.heading + playerView.turretYaw;
+      const cp = Math.cos(playerView.gunPitch);
+      cmd.aimDir = [cp * Math.sin(yaw), Math.sin(playerView.gunPitch), cp * Math.cos(yaw)];
+    }
     while (accumulator >= TICK_DT) {
       const t = performance.now();
+      if (!mp) snapshotLocalMotion(world);
       stepWorld(world, [cmd]);
       consumeOneShots(cmd);
       simMs += performance.now() - t;
@@ -2272,8 +2382,10 @@ function frame(now: number): void {
       accumulator -= TICK_DT;
       stepped++;
     }
+    if (!mp) localInterpAlpha = Math.max(0, Math.min(1, accumulator / TICK_DT));
   } else {
     accumulator = 0;
+    localInterpAlpha = 1;
   }
   // Keep a queued click until a sim tick can consume it: render frames run
   // faster than 60 Hz, and most frames step no ticks at all.
@@ -2282,7 +2394,9 @@ function frame(now: number): void {
     pointer.cancel = false;
   }
   const syncStart = performance.now();
+  rebuildBudget = 4;
   tank = world.tanks.find((t) => t.id === localTankId) ?? world.tanks[0];
+  fillTankView(tank, playerView);
   if (tank.alive) {
     deathCam = null;
     deathLabel = null;
@@ -2383,8 +2497,9 @@ function frame(now: number): void {
     b.group.visible = Math.hypot(s.x - viewX, s.z - viewZ) < structureCull;
     if (b.group.visible) visibleStructs++;
   }
-  if (world.rubbleRev !== rubbleRev) {
+  if (world.rubbleRev !== rubbleRev && now >= rubbleRebuildAt) {
     rubbleRev = world.rubbleRev;
+    rubbleRebuildAt = now + 120;
     const g = buildRubbleGeometry(world.rubble);
     rubbleMesh.geometry.dispose();
     rubbleLines.geometry.dispose();
@@ -2399,8 +2514,17 @@ function frame(now: number): void {
       chunkGroups.set(ch.id, g);
       scene.add(g);
     }
-    g.position.set(ch.pos[0], ch.pos[1], ch.pos[2]);
-    g.rotation.set(ch.angle * 0.7, ch.angle, 0);
+    const cm = motion(ch);
+    if (!mp && cm._px !== undefined && localInterpAlpha < 1) {
+      scratchPos.x = localLerp(cm._px, ch.pos[0]);
+      scratchPos.y = localLerp(cm._py!, ch.pos[1]);
+      scratchPos.z = localLerp(cm._pz!, ch.pos[2]);
+      g.position.set(scratchPos.x, scratchPos.y, scratchPos.z);
+      g.rotation.set(localLerp(cm._pa!, ch.angle) * 0.7, localLerp(cm._pa!, ch.angle), 0);
+    } else {
+      g.position.set(ch.pos[0], ch.pos[1], ch.pos[2]);
+      g.rotation.set(ch.angle * 0.7, ch.angle, 0);
+    }
   }
   for (const [id, g] of chunkGroups) {
     if (!world.chunks.some((c) => c.id === id)) {
@@ -2442,8 +2566,9 @@ function frame(now: number): void {
     const ox = off?.[0] ?? 0;
     const oy = off?.[1] ?? 0;
     const oz = off?.[2] ?? 0;
+    fillMotionPos(sh, scratchPos);
     smoke.spawn(
-      sh.pos[0] + ox, sh.pos[1] + oy, sh.pos[2] + oz,
+      scratchPos.x + ox, scratchPos.y + oy, scratchPos.z + oz,
       sh.dir[0] * 60, sh.dir[1] * 60, sh.dir[2] * 60,
       0.06, tint.tracer[0], tint.tracer[1], tint.tracer[2], 2.5,
     );
@@ -2508,11 +2633,12 @@ function frame(now: number): void {
         eb.turret.lines.material = mat;
       }
     }
-    eb.hull.group.visible = t.alive && Math.hypot(t.x - viewX, t.z - viewZ) < tankCull;
-    eb.hull.group.position.set(t.x, 0, t.z);
-    eb.hull.group.rotation.y = t.heading;
-    eb.turret.group.rotation.y = t.turretYaw;
-    eb.turret.group.rotation.x = -t.gunPitch;
+    fillTankView(t, scratchView);
+    eb.hull.group.visible = t.alive && Math.hypot(scratchView.x - viewX, scratchView.z - viewZ) < tankCull;
+    eb.hull.group.position.set(scratchView.x, 0, scratchView.z);
+    eb.hull.group.rotation.y = scratchView.heading;
+    eb.turret.group.rotation.y = scratchView.turretYaw;
+    eb.turret.group.rotation.x = -scratchView.gunPitch;
   }
   for (const [id, eb] of enemyBodies) {
     if (!world.tanks.some((t) => t.id === id)) {
@@ -2533,7 +2659,8 @@ function frame(now: number): void {
       missileGroups.set(m.id, g);
       scene.add(g);
     }
-    g.position.set(m.pos[0], m.pos[1], m.pos[2]);
+    fillMotionPos(m, scratchPos);
+    g.position.set(scratchPos.x, scratchPos.y, scratchPos.z);
     g.scale.setScalar(m.scale);
     const dir = new THREE.Vector3(m.dir[0], m.dir[1], m.dir[2]).normalize();
     g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
@@ -2542,7 +2669,7 @@ function frame(now: number): void {
     for (let i = 0; i < 2; i++) {
       const back = (2.2 + i * 0.8) * m.scale;
       smoke.spawn(
-        m.pos[0] - dir.x * back, m.pos[1] - dir.y * back, m.pos[2] - dir.z * back,
+        scratchPos.x - dir.x * back, scratchPos.y - dir.y * back, scratchPos.z - dir.z * back,
         -dir.x * 2 + (Math.random() - 0.5), (Math.random() - 0.5), -dir.z * 2 + (Math.random() - 0.5),
         0.45 + i * 0.15, tint.hazard[0], tint.hazard[1], tint.hazard[2], 1.3 * m.scale,
         dir.x, dir.y, dir.z,
@@ -2558,8 +2685,9 @@ function frame(now: number): void {
   }
   for (const shot of world.defenseShots) {
     // Same tracer rendering as tank shells, only thinner. No muzzle particles.
+    fillMotionPos(shot, scratchPos);
     smoke.spawn(
-      shot.pos[0], shot.pos[1], shot.pos[2],
+      scratchPos.x, scratchPos.y, scratchPos.z,
       shot.dir[0] * 60, shot.dir[1] * 60, shot.dir[2] * 60,
       0.06, tint.tracer[0], tint.tracer[1], tint.tracer[2], 1.3,
     );
@@ -2569,7 +2697,8 @@ function frame(now: number): void {
       bomberGroup = makeFatLines(bomberGeometry(), effectEdgeMat);
       scene.add(bomberGroup);
     }
-    bomberGroup.position.set(world.bomber.pos[0], world.bomber.pos[1], world.bomber.pos[2]);
+    fillMotionPos(world.bomber, scratchPos);
+    bomberGroup.position.set(scratchPos.x, scratchPos.y, scratchPos.z);
     bomberGroup.rotation.y = Math.atan2(world.bomber.dir[0], world.bomber.dir[2]);
   } else if (bomberGroup) {
     scene.remove(bomberGroup);
@@ -2601,7 +2730,15 @@ function frame(now: number): void {
       scene.add(g);
       droneGroups.set(d.id, g);
     }
-    g.position.set(d.x, d.y + Math.sin(now / 180 + d.id) * 0.25, d.z);
+    const dm = motion(d);
+    if (!mp && dm._px !== undefined && localInterpAlpha < 1) {
+      scratchPos.x = localLerp(dm._px, d.x);
+      scratchPos.y = localLerp(dm._py!, d.y);
+      scratchPos.z = localLerp(dm._pz!, d.z);
+    } else {
+      scratchPos.x = d.x; scratchPos.y = d.y; scratchPos.z = d.z;
+    }
+    g.position.set(scratchPos.x, scratchPos.y + Math.sin(now / 180 + d.id) * 0.25, scratchPos.z);
     g.rotation.y = Math.atan2(d.dirX, d.dirZ);
   }
   for (const [id, g] of droneGroups) {
@@ -3036,11 +3173,11 @@ function frame(now: number): void {
   }
 
   // sync transforms from sim state
-  hull.group.position.set(tank.x, 0, tank.z);
-  hull.group.rotation.y = tank.heading;
+  hull.group.position.set(playerView.x, 0, playerView.z);
+  hull.group.rotation.y = playerView.heading;
   turret.group.position.set(tank.turretPivot.x, tank.turretPivot.y, tank.turretPivot.z);
-  turret.group.rotation.y = tank.turretYaw;
-  turret.group.rotation.x = -tank.gunPitch; // +pitch = barrel up
+  turret.group.rotation.y = playerView.turretYaw;
+  turret.group.rotation.x = -playerView.gunPitch; // +pitch = barrel up
 
   // The tactical artillery view looks straight down from above the arena, so
   // the normal fog wall would swallow the whole map: push it out while aiming.
@@ -3087,38 +3224,41 @@ function frame(now: number): void {
       // Keep the death-camera position; only swing focus to the killer.
       camera.lookAt(killerBomber.pos[0], killerBomber.pos[1], killerBomber.pos[2]);
     } else if (killerTank) {
-      camera.lookAt(killerTank.x, 1.2, killerTank.z);
+      fillTankView(killerTank, scratchView);
+      camera.lookAt(scratchView.x, 1.2, scratchView.z);
     } else {
       camera.lookAt(deathCam.pos[0], deathCam.pos[1], deathCam.pos[2]);
     }
   } else if (!tank.alive && spectatedTank) {
     // spectator chase cam: watch the selected living tank
+    fillTankView(spectatedTank, spectatorView);
     camera.position.set(
-      spectatedTank.x - Math.sin(spectatedTank.heading) * 12,
+      spectatorView.x - Math.sin(spectatorView.heading) * 12,
       6.5,
-      spectatedTank.z - Math.cos(spectatedTank.heading) * 12,
+      spectatorView.z - Math.cos(spectatorView.heading) * 12,
     );
-    camera.lookAt(spectatedTank.x, 1.2, spectatedTank.z);
+    camera.lookAt(spectatorView.x, 1.2, spectatorView.z);
   } else if (!tank.alive) {
     // no living targets: hold on the wreck
-    camera.position.set(tank.x + 6, 4, tank.z + 6);
-    camera.lookAt(tank.x, 1, tank.z);
+    camera.position.set(playerView.x + 6, 4, playerView.z + 6);
+    camera.lookAt(playerView.x, 1, playerView.z);
   } else if (world.bomber?.playerControlled) {
     const b = world.bomber;
+    fillMotionPos(b, scratchPos);
     if (underBomber && world.bomberAim) {
-      camera.position.set(b.pos[0] - b.dir[0] * 1.5, b.pos[1] - 4, b.pos[2] - b.dir[2] * 1.5);
+      camera.position.set(scratchPos.x - b.dir[0] * 1.5, scratchPos.y - 4, scratchPos.z - b.dir[2] * 1.5);
       camera.lookAt(world.bomberAim.x, 0.3, world.bomberAim.z);
     } else {
-      camera.position.set(b.pos[0] - b.dir[0] * 18, b.pos[1] + 6, b.pos[2] - b.dir[2] * 18);
-      camera.lookAt(b.pos[0] + b.dir[0] * 20, b.pos[1] - 2, b.pos[2] + b.dir[2] * 20);
+      camera.position.set(scratchPos.x - b.dir[0] * 18, scratchPos.y + 6, scratchPos.z - b.dir[2] * 18);
+      camera.lookAt(scratchPos.x + b.dir[0] * 20, scratchPos.y - 2, scratchPos.z + b.dir[2] * 20);
     }
   } else if (chase) {
     camera.position.set(
-      tank.x - Math.sin(tank.heading) * 12,
+      playerView.x - Math.sin(playerView.heading) * 12,
       6.5,
-      tank.z - Math.cos(tank.heading) * 12,
+      playerView.z - Math.cos(playerView.heading) * 12,
     );
-    camera.lookAt(tank.x, 1.2, tank.z);
+    camera.lookAt(playerView.x, 1.2, playerView.z);
   } else {
     GUN_EYE.set(0, tank.turret.size.y * BLOCK_SIZE + 0.25, -0.9);
     turret.group.updateWorldMatrix(true, false);
@@ -3168,8 +3308,9 @@ function frame(now: number): void {
   const tankHeadings = new Map<number, number>();
   const tankTurrets = new Map<number, number>();
   for (const t of world.tanks) {
-    tankHeadings.set(t.id, t.heading);
-    tankTurrets.set(t.id, t.turretYaw);
+    fillTankView(t, scratchView);
+    tankHeadings.set(t.id, scratchView.heading);
+    tankTurrets.set(t.id, scratchView.turretYaw);
     const b = world.brains.get(t.id);
     if (b?.kind === 'super' || t.variant === 'super') superIds.add(t.id);
   }
@@ -3187,14 +3328,17 @@ function frame(now: number): void {
   const allies = world.mode === 'tdm'
     ? world.tanks
         .filter((t) => t.id !== localTankId && t.alive && t.team === tank.team)
-        .map((t) => ({
-          id: t.id,
-          x: t.x,
-          z: t.z,
-          heading: t.heading,
-          turretYaw: t.turretYaw,
-          super: world.brains.get(t.id)?.kind === 'super',
-        }))
+        .map((t) => {
+          fillTankView(t, scratchView);
+          return {
+            id: t.id,
+            x: scratchView.x,
+            z: scratchView.z,
+            heading: scratchView.heading,
+            turretYaw: scratchView.turretYaw,
+            super: world.brains.get(t.id)?.kind === 'super',
+          };
+        })
     : [];
   const spec = runtime ? ABILITIES.find((a) => a.id === runtime.id) : undefined;
   const ability = runtime && spec && PLAYABLE_ABILITY_IDS.includes(runtime.id)
@@ -3208,10 +3352,10 @@ function frame(now: number): void {
     : null;
   hud.draw({
     tick: world.tick,
-    heading: tank.heading,
-    turretYaw: tank.turretYaw,
-    x: tank.x,
-    z: tank.z,
+    heading: playerView.heading,
+    turretYaw: playerView.turretYaw,
+    x: playerView.x,
+    z: playerView.z,
     radarRange,
     known: world.awareness.get(localTankId),
     contactColors: mp
@@ -3263,7 +3407,7 @@ function frame(now: number): void {
     status: mpStatus.get(localTankId) ?? tankSystems(tank),
     killfeed,
     threatBearing: playerThreatBearing(),
-    elevation: tank.gunPitch,
+    elevation: playerView.gunPitch,
     selfDestructSeconds: mp ? null : (tank.selfDestructTick === null ? null : Math.max(0, (tank.selfDestructTick - world.tick) / 60)),
     spectator: !mp && spectatedTank ? {
       label: spectatorLabel(spectatedTank, world.brains.get(spectatedTank.id)?.kind),
@@ -3291,25 +3435,27 @@ function frame(now: number): void {
   });
   const hudMs = performance.now() - hudStart;
 
-  recordSample({
-    t: now,
-    total: performance.now() - frameStart,
-    sim: simMs,
-    sync: syncMs,
-    render: renderMs,
-    trace: traceMs,
-    hud: hudMs,
-    calls: drawCalls,
-    tris: drawTris,
-    structs: world.structures.length,
-    visibleStructs,
-    tanks: world.tanks.length,
-    shells: world.shells.length,
-    drones: world.drones.filter((d) => d.alive && d.active).length,
-    x: tank.x,
-    z: tank.z,
-    tick: world.tick,
-  });
+  if (perfSampling) {
+    recordSample({
+      t: now,
+      total: performance.now() - frameStart,
+      sim: simMs,
+      sync: syncMs,
+      render: renderMs,
+      trace: traceMs,
+      hud: hudMs,
+      calls: drawCalls,
+      tris: drawTris,
+      structs: world.structures.length,
+      visibleStructs,
+      tanks: world.tanks.length,
+      shells: world.shells.length,
+      drones: world.drones.filter((d) => d.alive && d.active).length,
+      x: playerView.x,
+      z: playerView.z,
+      tick: world.tick,
+    });
+  }
 
   frames++;
   fpsWindow += dt;
@@ -3318,10 +3464,12 @@ function frame(now: number): void {
     frames = 0;
     fpsWindow = 0;
   }
-  const net = mpNetInfo
-    ? ` · ${mpNetInfo.relay ? 'RELAY' : 'DIRECT'}${mpNetInfo.rttMs !== null ? ` ${mpNetInfo.rttMs}ms` : ''}`
-    : '';
-  stats.textContent = `FPS ${fps} · calls ${renderer.info.render.calls} · tick ${world.tick} · v ${tank.speed.toFixed(1)} m/s · aa ${aa.activeCount} · ${settings.mode}/${settings.ability} · ${chase ? 'chase' : 'scope'} [C]${net}`;
+  if (settings.devMode) {
+    const net = mpNetInfo
+      ? ` · ${mpNetInfo.relay ? 'RELAY' : 'DIRECT'}${mpNetInfo.rttMs !== null ? ` ${mpNetInfo.rttMs}ms` : ''}`
+      : '';
+    stats.textContent = `FPS ${fps} · calls ${renderer.info.render.calls} · tick ${world.tick} · v ${tank.speed.toFixed(1)} m/s · aa ${aa.activeCount} · ${settings.mode}/${settings.ability} · ${chase ? 'chase' : 'scope'} [C]${net}`;
+  }
 }
 requestAnimationFrame(frame);
 

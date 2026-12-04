@@ -216,13 +216,20 @@ export function buildRubbleGeometry(rubble: RubbleCell[]): {
       [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1],
     ];
     const quads = [
-      [0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4],
-      [2, 3, 7, 6], [1, 2, 6, 5], [0, 3, 7, 4],
+      [4, 5, 6, 7], // top
+      [0, 1, 5, 4],
+      [2, 3, 7, 6],
+      [1, 2, 6, 5],
+      [0, 3, 7, 4],
     ];
     for (const q of quads) {
       for (const i of [0, 1, 2, 0, 2, 3]) fp.push(...c[q[i]]);
-      for (let i = 0; i < 4; i++) ep.push(...c[q[i]], ...c[q[(i + 1) % 4]]);
     }
+    // Top square + four vertical posts: rubble sits on the ground, so the
+    // bottom face and its edges are never visible. This is 8 segments per
+    // cell instead of 24, which matters when a big explosion settles at once.
+    for (let i = 0; i < 4; i++) ep.push(...c[4 + i], ...c[4 + ((i + 1) % 4)]);
+    for (let i = 0; i < 4; i++) ep.push(...c[i], ...c[4 + i]);
   }
   const faces = new THREE.BufferGeometry();
   faces.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3));
