@@ -133,23 +133,23 @@ and the free-flying director camera enabled. `?ai=1` is an alias.
 Choose a mode or map by adding normal URL parameters:
 
 ```
-https://sky-is-green.github.io/vectorzone/?demo=1&mode=ffa&map=classic&minutes=5
+https://sky-is-green.github.io/vectorzone/?demo=1&mode=ffa&map=forest&minutes=5
 https://sky-is-green.github.io/vectorzone/?demo=1&mode=ffa&map=battleground&minutes=5
 https://sky-is-green.github.io/vectorzone/?demo=1&mode=ffa&map=maze&minutes=5
-https://sky-is-green.github.io/vectorzone/?demo=1&mode=tdm&map=classic&minutes=5
+https://sky-is-green.github.io/vectorzone/?demo=1&mode=tdm&map=forest&minutes=5
 https://sky-is-green.github.io/vectorzone/?demo=1&mode=tdm&map=battleground&minutes=5
 https://sky-is-green.github.io/vectorzone/?demo=1&mode=tdm&map=maze&minutes=5
 ```
 
-`mode` is `ffa` or `tdm`, `map` is `classic` (FOREST), `battleground`, or
+`mode` is `ffa` or `tdm`, `map` is `forest` (FOREST), `battleground`, or
 `maze`, and `minutes` is 1–10. Add `seed=1234` for a different match. When
 editing the URL by hand, the first parameter follows `?` and later parameters
-follow `&`.
+follow `&`. The legacy `map=classic` slug still works as an alias for FOREST.
 
 For a local dev server:
 
 ```
-http://localhost:5173/?demo=1&mode=tdm&map=classic&minutes=5
+http://localhost:5173/?demo=1&mode=tdm&map=forest&minutes=5
 ```
 
 The local tank is AI-controlled, so the match plays itself. Stop recording when

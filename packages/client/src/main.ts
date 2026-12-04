@@ -115,7 +115,11 @@ const demoMatchTicks = Math.round(demoMinutes * 60 * TICK_RATE);
 const demoSeed = params.get('seed')
   ? Math.abs(Math.floor(Number(params.get('seed')) || 0)) >>> 0
   : 0xb477e2;
-const demoMap: MapId = params.get('map') === 'maze' ? 'maze' : params.get('map') === 'battleground' ? 'battleground' : 'classic';
+/** `forest` is the public slug for the internally-named `classic` map; the old
+ * `classic` slug remains supported so existing links do not break. */
+const parseMapParam = (value: string | null): MapId =>
+  value === 'maze' ? 'maze' : value === 'battleground' ? 'battleground' : 'classic';
+const demoMap: MapId = parseMapParam(params.get('map'));
 const demoModeName: 'ffa' | 'tdm' = params.get('mode') === 'tdm' ? 'tdm' : 'ffa';
 if (demoMode) {
   settings.map = demoMap;
@@ -130,7 +134,7 @@ const mpEnabled = !demoMode && (webrtcMode === 'host' || webrtcMode === 'join') 
 const mpRoom = webrtcCode || 'LOBBY';
 const mpMode: 'ffa' | 'tdm' = params.get('mode') === 'tdm' ? 'tdm' : 'ffa';
 const mpPlayers = Math.max(2, Math.min(8, Number(params.get('players') ?? 2) || 2));
-const mpMap: MapId = params.get('map') === 'maze' ? 'maze' : params.get('map') === 'battleground' ? 'battleground' : 'classic';
+const mpMap: MapId = parseMapParam(params.get('map'));
 const mpAbilityParam = params.get('ability');
 const mpAbility: AbilityId =
   mpAbilityParam === 'scanner' || mpAbilityParam === 'shield' || mpAbilityParam === 'caltrops'
