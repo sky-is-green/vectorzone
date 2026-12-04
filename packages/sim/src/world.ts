@@ -895,15 +895,59 @@ interface GridCtx {
   tank?: Tank;
   part?: 'hull' | 'turret';
   structure?: Structure;
+  /** Conservative world-space bounding sphere for cheap shell/blast culling. */
+  bounds?: { cx: number; cy: number; cz: number; r: number };
+}
+
+function ctxBounds(g: BlockGrid, tank?: Tank, part?: 'hull' | 'turret', structure?: Structure): GridCtx['bounds'] {
+  const half = Math.hypot(
+    (g.size.x * BLOCK_SIZE) / 2,
+    (g.size.y * BLOCK_SIZE) / 2,
+    (g.size.z * BLOCK_SIZE) / 2,
+  ) + BLOCK_SIZE / 2;
+  if (structure) return { cx: structure.x, cy: (g.size.y * BLOCK_SIZE) / 2, cz: structure.z, r: half };
+  if (part === 'turret' && tank) {
+    const c = turretToWorld(tank, [0, 0, 0]);
+    return { cx: c[0], cy: c[1], cz: c[2], r: half };
+  }
+  return { cx: tank!.x, cy: (g.size.y * BLOCK_SIZE) / 2, cz: tank!.z, r: half };
 }
 
 function gridCtxs(w: World): GridCtx[] {
-  const out: GridCtx[] = w.structures.map((s) => ({ g: s.grid, structure: s }));
+  const out: GridCtx[] = w.structures.map((s) => ({
+    g: s.grid,
+    structure: s,
+    bounds: ctxBounds(s.grid, undefined, undefined, s),
+  }));
   for (const t of w.tanks) {
     if (!t.alive) continue;
-    out.push({ g: t.hull, tank: t, part: 'hull' }, { g: t.turret, tank: t, part: 'turret' });
+    out.push(
+      { g: t.hull, tank: t, part: 'hull', bounds: ctxBounds(t.hull, t, 'hull') },
+      { g: t.turret, tank: t, part: 'turret', bounds: ctxBounds(t.turret, t, 'turret') },
+    );
   }
   return out;
+}
+
+/** Closest-point test for a shell's movement segment against a bounding sphere. */
+function segmentHitsSphere(
+  ax: number, ay: number, az: number,
+  bx: number, by: number, bz: number,
+  s: { cx: number; cy: number; cz: number; r: number },
+): boolean {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const dz = bz - az;
+  const fx = ax - s.cx;
+  const fy = ay - s.cy;
+  const fz = az - s.cz;
+  const dd = dx * dx + dy * dy + dz * dz;
+  let t = dd > 1e-9 ? -(fx * dx + fy * dy + fz * dz) / dd : 0;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const px = fx + dx * t;
+  const py = fy + dy * t;
+  const pz = fz + dz * t;
+  return px * px + py * py + pz * pz <= s.r * s.r;
 }
 
 function cellLocal(g: BlockGrid, c: V3): V3 {
@@ -1065,8 +1109,12 @@ function stepShells(w: World, damaged: Damaged): void {
     if (hazardHit) continue;
 
     const cands: { t: number; ctx: GridCtx; cell: V3 }[] = [];
+    const endY = sh.pos[1] + sh.dir[1] * step;
     for (const ctx of ctxs) {
       if (ctx.tank && ctx.tank.id === sh.owner) continue;
+      if (ctx.bounds && !segmentHitsSphere(
+        sh.pos[0], sh.pos[1], sh.pos[2], endX, endY, endZ, ctx.bounds,
+      )) continue;
       let lo: V3;
       let ld: V3;
       if (ctx.structure) {
@@ -1150,6 +1198,12 @@ function stepExplosions(w: World, damaged: Damaged): void {
       source: blast.source,
     });
     for (const ctx of ctxs) {
+      if (ctx.bounds) {
+        const b = ctx.bounds;
+        if (Math.hypot(blast.pos[0] - b.cx, blast.pos[1] - b.cy, blast.pos[2] - b.cz) > blast.radius + b.r) {
+          continue;
+        }
+      }
       for (let z = 0; z < ctx.g.size.z; z++) {
         for (let y = 0; y < ctx.g.size.y; y++) {
           for (let x = 0; x < ctx.g.size.x; x++) {
