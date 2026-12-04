@@ -229,6 +229,10 @@ Each milestone lists: **Read** (design sections), **Build**, **Accept** (objecti
 
 ### M6 — Sound
 
+**Scope:** [`docs/AUDIO.md`](AUDIO.md) lists the full sound catalog, event
+mapping, signal chain, missing sim hooks, voice budget, and implementation
+phases.
+
 **Read:** PLAN §9; NEW-ERA scorecard (spatial audio).
 **Build:** Web Audio synth engine (oscillators + noise + envelopes, zero files): engine hum pitched to speed, tread squeak, shell crack, block crunch, kill boom, bomber warble, eruption rumble, UI beeps. **HRTF panners** for positional sources. Master/SFX volumes persisted; mute. Audio starts on first user gesture (autoplay policy).
 **Accept:**

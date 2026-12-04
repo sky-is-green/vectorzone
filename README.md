@@ -278,6 +278,7 @@ and the tests execute it headlessly.
 | [`BUILD.md`](BUILD.md) | Build handbook: milestones, acceptance criteria, verification loop |
 | [`PLAN.md`](PLAN.md) | Master blueprint: rendering, blocks, damage, AI, radar, and simulation |
 | [`docs/ENVIRONMENTS.md`](docs/ENVIRONMENTS.md) | The living arena: volcano, destructible structures, and rubble |
+| [`docs/AUDIO.md`](docs/AUDIO.md) | Soundscape scope: loops, event mapping, missing hooks, and mix rules |
 | [`docs/AI.md`](docs/AI.md) | Enemy AI: personalities, fairness rules, bomber and spawn directors |
 | [`docs/RADAR.md`](docs/RADAR.md) | Radar and awareness rules |
 | [`docs/NEW-ERA.md`](docs/NEW-ERA.md) | Match rules, HUD, settings, and tech scorecard |
