@@ -62,9 +62,18 @@ export const LAVA_TICKS = 2400; // 40 s
 export const LAVA_DAMAGE = 3;
 export const LAVA_DAMAGE_BLOCKS = 8;
 export const SELF_DESTRUCT_TICKS = 600; // 10 s
-export const SELF_DESTRUCT_RADIUS = 4.5;
-export const SELF_DESTRUCT_DAMAGE = 6;
+export const SELF_DESTRUCT_RADIUS = 8;
+export const SELF_DESTRUCT_DAMAGE = 8;
 export const RESPAWN_TICKS = 180; // 3 s deathcam / spectator window
+/** Each death adds one second to the next respawn, capped at five deaths. */
+export const RESPAWN_DEATH_PENALTY_TICKS = 60;
+export const RESPAWN_DEATH_PENALTY_CAP = 5;
+
+/** 3 s base + 1 s per death, capped at +5 s (8 s total). */
+export function respawnDelayTicks(deaths: number): number {
+  const penalty = Math.max(0, Math.min(deaths, RESPAWN_DEATH_PENALTY_CAP));
+  return RESPAWN_TICKS + penalty * RESPAWN_DEATH_PENALTY_TICKS;
+}
 
 export type SimEvent =
   | { kind: 'fire'; pos: V3; dir: V3; owner: number }

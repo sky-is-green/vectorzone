@@ -23,7 +23,7 @@ import {
 } from './systems';
 import type { V3 } from './raycast';
 
-export type AiOrder = 'follow' | 'attack' | 'defend';
+export type AiOrder = 'follow' | 'capture' | 'defend';
 
 export interface TankCommand {
   throttle: number; // [-1, 1]
@@ -117,20 +117,22 @@ export interface Tank {
 }
 
 /**
- * Light A2 — Low Wedge (chosen 2026-11-26). 11×3×10 hull with an open
- * under-hull, separate track pods, raised central deck, and sharp glacis.
+ * Light A3 — Low Wedge (rework 2026-12-04). Same compact 11×3×10 silhouette,
+ * but the two core cells are buried in the lower hull on a diagonal and
+ * roofed by deck armour. The old deck-mounted core pair could be destroyed by
+ * a single flat shot through the front.
  */
 export const PLAYER_HULL_LAYERS: string[][] = [
   // y = 0: track pods only — open space under the hull
   Array(10).fill('TT.......TT'),
-  // y = 1: hull + tracks, stepped nose
+  // y = 1: lower hull, rear engine, buried diagonal core pair
   [
-    'TTHHEEEHHTT', 'TTHHHHHHHHT', 'TTHHHHHHHHT', 'TTHHHHHHHHT', 'TTHHHHHHHHT',
+    'TTHHEEEHHTT', 'TTHHHHHHHHT', 'TTHHHHHHHHT', 'TTHHHCHHHHT', 'TTHHHHCHHHT',
     'TTHHHHHHHHT', 'TTHHHHHHHHT', 'TTHHHHHHHHT', 'TT.HHHHH.TT', 'TT..HHH..TT',
   ],
-  // y = 2: raised central deck + core, wedge front
+  // y = 2: raised deck, twin rear exhausts, roof armour over both core cells
   [
-    '...........', '.TTHHHHHTT.', '.TTHHHHHTT.', '.TTHHCHHTT.', '.TTHHCHHTT.',
+    '....E.E....', '.TTEEEEETT.', '.TTHHHHHTT.', '.TTHHHHHTT.', '.TTHHHHHTT.',
     '.TTHHHHHTT.', '.TT.HHH.TT.', '.TT..H..TT.', '...........', '...........',
   ],
 ];
@@ -203,7 +205,7 @@ export function createTank(
   };
 }
 
-/** Light tanks use the chosen Light A2 silhouette with slower tuning. */
+/** Light tanks use the chosen Light A3 silhouette with slower tuning. */
 const SLOW_HULL: string[][] = PLAYER_HULL_LAYERS;
 const SLOW_TURRET: string[][] = PLAYER_TURRET_LAYERS;
 

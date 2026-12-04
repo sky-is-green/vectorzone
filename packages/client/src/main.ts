@@ -50,9 +50,9 @@ import {
   type TankStatus,
 } from '@vectorzone/sim';
 import { AmbientAa } from './aa';
-import { buildEntityGeometry, buildEntityGeometryRange, type CellBounds } from './geometry';
+import { buildEntityGeometry, buildEntityGeometryRange, type CellBounds, type EdgeStyle } from './geometry';
 import { createHud } from './hud';
-import { bindInput, readCommand, requestSelfDestruct, setTouchAxes, setTouchButton } from './input';
+import { bindInput, consumeOneShots, readCommand, requestSelfDestruct, setTouchAxes, setTouchButton } from './input';
 import { PALETTES } from './palette';
 import { ParticlePool } from './particles';
 import { createPost } from './post';
@@ -478,6 +478,7 @@ interface ChunkView {
   lines: LineSegments2;
   bounds: CellBounds;
   sig: number;
+  edgeStyle: EdgeStyle;
 }
 interface StructureBody {
   group: THREE.Group;
@@ -536,21 +537,23 @@ function makeChunkView(
   grid: typeof tank.hull,
   bounds: CellBounds,
   lineMat: LineMaterial,
+  edgeStyle: EdgeStyle,
 ): ChunkView {
-  const geo = buildEntityGeometryRange(grid, bounds);
+  const geo = buildEntityGeometryRange(grid, bounds, edgeStyle);
   const mesh = new THREE.Mesh(geo.faces, faceMat);
   const lines = makeFatLines(geo.edges, lineMat);
   const group = new THREE.Group();
   group.add(mesh, lines);
   const st = chunkStats(grid, bounds);
   group.visible = st.hasCells;
-  return { group, mesh, lines, bounds, sig: st.sig };
+  return { group, mesh, lines, bounds, sig: st.sig, edgeStyle };
 }
 
 function makeStructureBody(
   grid: typeof tank.hull,
   lineMat: LineMaterial,
   singleChunk = false,
+  edgeStyle: EdgeStyle = 'cells',
 ): StructureBody {
   const group = new THREE.Group();
   const full: CellBounds = {
@@ -558,7 +561,7 @@ function makeStructureBody(
     x1: grid.size.x - 1, y1: grid.size.y - 1, z1: grid.size.z - 1,
   };
   const chunks = (singleChunk ? [full] : structureChunks(grid.size)).map((bounds) => {
-    const c = makeChunkView(grid, bounds, lineMat);
+    const c = makeChunkView(grid, bounds, lineMat, edgeStyle);
     group.add(c.group);
     return c;
   });
@@ -586,7 +589,7 @@ function rebuildChunk(
   label: string,
 ): void {
   const start = performance.now();
-  const geo = buildEntityGeometryRange(grid, c.bounds);
+  const geo = buildEntityGeometryRange(grid, c.bounds, c.edgeStyle);
   c.mesh.geometry.dispose();
   c.lines.geometry.dispose();
   c.mesh.geometry = geo.faces;
@@ -637,9 +640,13 @@ const structureMat = (kind: string): LineMaterial =>
   kind === 'depot' ? depotEdgeMat
     : kind === 'scan' || kind === 'beacon' ? scanEdgeMat
       : objectEdgeMat;
+/** Trees and rock clusters keep per-block seams; built walls only need their
+ * silhouette, which cuts their line count by roughly an order of magnitude. */
+const structureEdgeStyle = (kind: string): EdgeStyle =>
+  kind === 'pine' || kind === 'rocks' ? 'cells' : 'silhouette';
 for (const s of world.structures) {
   // Indestructible maze walls never rebuild, so keep each wall in one chunk.
-  const b = makeStructureBody(s.grid, structureMat(s.kind), s.indestructible === true);
+  const b = makeStructureBody(s.grid, structureMat(s.kind), s.indestructible === true, structureEdgeStyle(s.kind));
   b.group.position.set(s.x, 0, s.z);
   scene.add(b.group);
   structureBodies.set(s.id, b);
@@ -1275,7 +1282,7 @@ if (touchEnabled) {
   orders.hidden = world.mode !== 'tdm';
   orders.append(
     makeKeyButton('FOLLOW', 'KeyF', 'touch-order'),
-    makeKeyButton('ATTACK', 'KeyG', 'touch-order'),
+    makeKeyButton('CAPTURE', 'KeyG', 'touch-order'),
     makeKeyButton('DEFEND', 'KeyH', 'touch-order'),
   );
 
@@ -1313,6 +1320,7 @@ let activeMap = settings.map;
 let activeMode = settings.mode;
 let activeAbility = settings.ability;
 let gameStarted = false;
+let playerSquadOrder: 'follow' | 'capture' | 'defend' | null = null;
 
 function applySettings(s: Settings): void {
   if (s.map !== activeMap) {
@@ -1765,12 +1773,14 @@ let fps = 0;
 
 const startMenu = createStartMenu(settings, applySettings, () => {
   gameStarted = true;
+  consumeOneShots();
   accumulator = 0;
   last = performance.now();
   startMenu.remove();
 });
 if (demoMode) {
   gameStarted = true;
+  consumeOneShots();
   accumulator = 0;
   last = performance.now();
   startMenu.remove();
@@ -2021,6 +2031,7 @@ if (demoMode) {
       mpLobby = null;
       mpLobbyStatus = null;
       gameStarted = true;
+      consumeOneShots();
       accumulator = 0;
       last = performance.now();
       overlay.remove();
@@ -2232,6 +2243,7 @@ function frame(now: number): void {
       // direction so the shot leaves along the local crosshair.
       cmd.aimDir = turretForward(tank);
       mp.sendCommand(cmd);
+      consumeOneShots(cmd);
     }
     if (gameStarted && performance.now() - mpNetAt > 2000) {
       mpNetAt = performance.now();
@@ -2242,6 +2254,7 @@ function frame(now: number): void {
     while (accumulator >= TICK_DT) {
       const t = performance.now();
       stepWorld(world, [cmd]);
+      consumeOneShots(cmd);
       simMs += performance.now() - t;
       evQueue.push(...world.events);
       accumulator -= TICK_DT;
@@ -2349,7 +2362,7 @@ function frame(now: number): void {
     let b = structureBodies.get(s.id);
     if (!b) {
       // eruption rock clusters arrive mid-match: create their body on first sight
-      b = makeStructureBody(s.grid, structureMat(s.kind), s.indestructible === true);
+      b = makeStructureBody(s.grid, structureMat(s.kind), s.indestructible === true, structureEdgeStyle(s.kind));
       b.group.position.set(s.x, 0, s.z);
       scene.add(b.group);
       structureBodies.set(s.id, b);
@@ -2874,6 +2887,11 @@ function frame(now: number): void {
     else if (ev.kind === 'droneLaunched') {
       hud.alert(ev.team === 1 ? 'ENEMY BASE DRONES DEPLOYED' : 'DEFENSE DRONES DEPLOYED');
     }
+    else if (ev.kind === 'aiOrder' && ev.team === tank.team) {
+      playerSquadOrder = ev.order;
+      hud.alert(ev.order === 'follow' ? 'SQUAD: FOLLOW ME'
+        : ev.order === 'capture' ? 'SQUAD: CAPTURE THE POINT' : 'SQUAD: DEFEND THE BASE');
+    }
     else if (ev.kind === 'ionStorm') hud.alert('ION STORM — RADAR DOWN');
     else if (ev.kind === 'meteorInbound') hud.alert('METEOR INBOUND');
     else if (ev.kind === 'missileLock') { /* persistent HUD lock is state-driven */ }
@@ -3224,6 +3242,7 @@ function frame(now: number): void {
       b.stages.map((s) => ({ team: b.team, x: s.x, z: s.z, radius: s.radius })),
     ),
     captures: world.captures,
+    squadOrder: playerSquadOrder,
     repairing,
     cooldownFrac: 1 - Math.min(1, tank.cooldown / (SHELL_COOLDOWN * tank.stats.fireRateMul)),
     secondsLeft: Math.max(0, (world.matchTicks - world.tick) / 60),

@@ -425,6 +425,7 @@ export abstract class MpSession {
       artilleryFire: command.artilleryFire || pending?.artilleryFire === true,
       artilleryCancel: command.artilleryCancel || pending?.artilleryCancel === true,
       powerup: command.powerup ?? pending?.powerup,
+      aiOrder: command.aiOrder ?? pending?.aiOrder,
     };
     this.pendingCommand = merged;
     const now = performance.now();

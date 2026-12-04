@@ -418,7 +418,7 @@ describe('turret loss self-destruct', () => {
     w.nextSuperTick = 1e9;
     w.nextMissileTick = 1e9;
     w.nextBomberTick = 1e9;
-    const enemy = createEnemyTank(1, 'slow', 3, 0, 0);
+    const enemy = createEnemyTank(1, 'slow', 7, 0, 0);
     enemy.spawnTick = -1000;
     w.tanks.push(enemy); // no brain: stationary target
     const before = enemy.hull.cells.filter((c) => c).length;

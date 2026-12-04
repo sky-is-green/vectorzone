@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createWorld, stepWorld, TDM_BASES } from './world';
 import { createTank, createEnemyTank, neutralCommand } from './tank';
-import { MATCH_TICKS, RESPAWN_TICKS, SELF_DESTRUCT_TICKS } from './combat';
+import { MATCH_TICKS, RESPAWN_TICKS, SELF_DESTRUCT_TICKS, respawnDelayTicks } from './combat';
 import { getCell } from './grid';
 import { fenceAlive } from './fence';
 import { createBrain, thinkBrain } from './ai';
@@ -123,8 +123,9 @@ describe('TDM teams and bases', () => {
     expect(w.tanks[0].alive).toBe(false);
     expect(w.lives).toBe(3);
     expect(w.respawnTick).toBeGreaterThan(0);
+    expect(w.respawnTick - w.tick).toBeGreaterThanOrEqual(respawnDelayTicks(1));
     expect(w.teamScores[1]).toBeGreaterThanOrEqual(1);
-    for (let i = 0; i < RESPAWN_TICKS + 2; i++) stepWorld(w, [neutralCommand()]);
+    for (let i = 0; i < respawnDelayTicks(1) + 2; i++) stepWorld(w, [neutralCommand()]);
     const player = w.tanks[0];
     expect(player.alive).toBe(true);
     expect(player.team).toBe(0);
@@ -135,6 +136,7 @@ describe('TDM teams and bases', () => {
     const w = tdmWorld();
     stepWorld(w, [neutralCommand()]);
     const red = w.tanks.find((t) => t.alive && !t.stationary && t.team === 1)!;
+    const beforeIds = new Set(w.tanks.map((t) => t.id));
     w.pendingExplosions.push({
       pos: [red.x, 1, red.z],
       radius: 1,
@@ -144,10 +146,15 @@ describe('TDM teams and bases', () => {
     });
     stepWorld(w, [neutralCommand()]);
     expect(w.tanks.filter((t) => t.alive && !t.stationary && t.team === 1)).toHaveLength(3);
-    for (let i = 0; i < 100; i++) stepWorld(w, [neutralCommand()]);
+    // The first death adds a second on top of the 3 s base delay.
+    for (let i = 0; i < RESPAWN_TICKS; i++) stepWorld(w, [neutralCommand()]);
+    expect(w.tanks.filter((t) => t.alive && !t.stationary && t.team === 1)).toHaveLength(3);
+    for (let i = 0; i < respawnDelayTicks(1) - RESPAWN_TICKS + 10; i++) stepWorld(w, [neutralCommand()]);
     const reds = w.tanks.filter((t) => t.alive && !t.stationary && t.team === 1);
     expect(reds).toHaveLength(4);
-    expect(Math.hypot(reds[0].x - TDM_BASES[1].spawnX, reds[0].z - TDM_BASES[1].spawnZ)).toBeLessThan(8);
+    const replacement = reds.find((t) => !beforeIds.has(t.id));
+    expect(replacement).toBeDefined();
+    expect(Math.hypot(replacement!.x - TDM_BASES[1].spawnX, replacement!.z - TDM_BASES[1].spawnZ)).toBeLessThan(8);
   });
 
   it('does not let caltrops damage teammates', () => {
@@ -570,6 +577,24 @@ describe('TDM teams and bases', () => {
     expect(fired).toBe(true);
   });
 
+  it('launches final-stage drones once attackers push off the second point', () => {
+    const w = cleanTdmWorld();
+    const base = TDM_BASES[0];
+    const state = w.captures.find((c) => c.baseTeam === 0)!;
+    state.stage = 2;
+    // Enemy is inside the base area but no longer standing on the drone's
+    // own stage circle: the old proximity rule would leave it dormant.
+    const a = createEnemyTank(102, 'slow', base.x - 24, base.z, 0, 1);
+    a.spawnTick = w.tick - 300;
+    w.tanks.push(a);
+    let launched = false;
+    for (let i = 0; i < 120 && !launched; i++) {
+      stepWorld(w, [neutralCommand()]);
+      launched = w.drones.some((d) => d.team === 0 && d.stage === 2 && d.active);
+    }
+    expect(launched).toBe(true);
+  });
+
   it('launches drones from their low ground position', () => {
     const w = cleanTdmWorld();
     const base = TDM_BASES[0];
@@ -732,5 +757,51 @@ describe('AI squad orders', () => {
     thinkBrain(w, w.brains.get(ai.id)!, ai);
     expect(w.brains.get(ai.id)!.objective).not.toBeNull();
     expect(Math.hypot(w.brains.get(ai.id)!.objective!.x - leader.x, w.brains.get(ai.id)!.objective!.z - leader.z)).toBeLessThan(15);
+  });
+
+  it('keeps following its commander while an enemy is visible', () => {
+    const w = cleanTdmWorld();
+    const leader = w.tanks[0];
+    leader.x = 0;
+    leader.z = 0;
+    const ai = createEnemyTank(90, 'slow', 80, -20, 0, 0);
+    ai.spawnTick = w.tick - 300;
+    const enemy = createEnemyTank(91, 'slow', 85, -20, 0, 1);
+    enemy.spawnTick = w.tick - 300;
+    w.tanks.push(ai, enemy);
+    w.brains.clear();
+    w.brains.set(ai.id, createBrain('slow'));
+    w.awareness.clear();
+    w.teamOrders.set(0, { order: 'follow', sourceId: leader.id, tick: w.tick });
+    const before = Math.hypot(ai.x - leader.x, ai.z - leader.z);
+    let leashed = false;
+    for (let i = 0; i < 180; i++) {
+      stepWorld(w, [neutralCommand()]);
+      leashed ||= w.brains.get(ai.id)!.debug.leash;
+    }
+    expect(leashed).toBe(true);
+    expect(Math.hypot(ai.x - leader.x, ai.z - leader.z)).toBeLessThan(before - 4);
+  });
+
+  it('sends a defending AI home even while it can see an enemy', () => {
+    const w = cleanTdmWorld();
+    const base = w.bases.find((b) => b.team === 0)!;
+    const ai = createEnemyTank(90, 'slow', 80, 0, 0, 0);
+    ai.spawnTick = w.tick - 300;
+    const enemy = createEnemyTank(91, 'slow', 86, 0, 0, 1);
+    enemy.spawnTick = w.tick - 300;
+    w.tanks.push(ai, enemy);
+    w.brains.clear();
+    w.brains.set(ai.id, createBrain('slow'));
+    w.awareness.clear();
+    w.teamOrders.set(0, { order: 'defend', sourceId: 0, tick: w.tick });
+    const before = Math.hypot(ai.x - base.x, ai.z - base.z);
+    let leashed = false;
+    for (let i = 0; i < 180; i++) {
+      stepWorld(w, [neutralCommand()]);
+      leashed ||= w.brains.get(ai.id)!.debug.leash;
+    }
+    expect(leashed).toBe(true);
+    expect(Math.hypot(ai.x - base.x, ai.z - base.z)).toBeLessThan(before - 4);
   });
 });

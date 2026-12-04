@@ -25,6 +25,10 @@ export function accelerateAxis(current: number, target: number, dt: number, acce
 const HELD = new Set<string>();
 let fireWasDown = false;
 let deployWasDown = false;
+let padFireWasDown = false;
+let padDeployWasDown = false;
+let firePressedQueued = false;
+let deployPressedQueued = false;
 let pendingPowerup: TankCommand['powerup'] | null = null;
 let pendingAiOrder: TankCommand['aiOrder'] | null = null;
 let selfDestructQueued = false;
@@ -46,13 +50,15 @@ function onDown(e: KeyboardEvent): void {
     e.preventDefault();
     HELD.add(e.code);
     if (!e.repeat) {
-      if (e.code === 'Digit1') pendingPowerup = 'missile';
+      if (e.code === 'Space') firePressedQueued = true;
+      else if (e.code === 'KeyE') deployPressedQueued = true;
+      else if (e.code === 'Digit1') pendingPowerup = 'missile';
       else if (e.code === 'Digit2') pendingPowerup = 'supertank';
       else if (e.code === 'Digit3') pendingPowerup = 'bomber';
       else if (e.code === 'Digit4') pendingPowerup = 'artillery';
       else if (e.code === 'KeyB') selfDestructQueued = true;
       else if (e.code === 'KeyF') pendingAiOrder = 'follow';
-      else if (e.code === 'KeyG') pendingAiOrder = 'attack';
+      else if (e.code === 'KeyG') pendingAiOrder = 'capture';
       else if (e.code === 'KeyH') pendingAiOrder = 'defend';
     }
   }
@@ -79,8 +85,13 @@ export function setTouchAxes(axes: Partial<typeof touchAxes>): void {
 }
 
 export function setTouchButton(button: 'fire' | 'deploy', down: boolean): void {
-  if (button === 'fire') touchFire = down;
-  else touchDeploy = down;
+  if (button === 'fire') {
+    if (down && !touchFire) firePressedQueued = true;
+    touchFire = down;
+  } else {
+    if (down && !touchDeploy) deployPressedQueued = true;
+    touchDeploy = down;
+  }
 }
 
 export function bindInput(): void {
@@ -112,25 +123,13 @@ export function readCommand(dt = 1 / 60): TankCommand {
     smoothPitch = c.gunPitch;
   }
   const fireDown = HELD.has('Space') || touchFire;
-  c.fire = fireDown;
-  c.firePressed = fireDown && !fireWasDown;
+  if (fireDown && !fireWasDown) firePressedQueued = true;
   fireWasDown = fireDown;
+  c.fire = fireDown;
   const deployDown = HELD.has('KeyE') || touchDeploy;
-  c.deploy = deployDown;
-  c.deployPressed = deployDown && !deployWasDown;
+  if (deployDown && !deployWasDown) deployPressedQueued = true;
   deployWasDown = deployDown;
-  if (pendingPowerup) {
-    c.powerup = pendingPowerup;
-    pendingPowerup = null;
-  }
-  if (selfDestructQueued) {
-    c.selfDestruct = true;
-    selfDestructQueued = false;
-  }
-  if (pendingAiOrder) {
-    c.aiOrder = pendingAiOrder;
-    pendingAiOrder = null;
-  }
+  c.deploy = deployDown;
   // gamepad: left stick drive, right stick aim, A/RT fire (M8)
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   for (const p of pads) {
@@ -142,6 +141,10 @@ export function readCommand(dt = 1 / 60): TankCommand {
     const ry = dz(p.axes[3] ?? 0);
     const fire = !!p.buttons[0]?.pressed || !!p.buttons[7]?.pressed;
     const deploy = !!p.buttons[2]?.pressed; // X / Square
+    if (fire && !padFireWasDown) firePressedQueued = true;
+    if (deploy && !padDeployWasDown) deployPressedQueued = true;
+    padFireWasDown = fire;
+    padDeployWasDown = deploy;
     if (lx || ly || rx || ry || fire || deploy) {
       c.throttle = -ly;
       c.turn = -lx;
@@ -152,10 +155,31 @@ export function readCommand(dt = 1 / 60): TankCommand {
       smoothPitch = c.gunPitch;
       c.fire = fire;
       c.deploy = deploy;
-      c.deployPressed = deploy && !deployWasDown;
-      deployWasDown = deploy;
       break;
     }
   }
+  // Latch one-shot edges until a sim tick (or network packet) consumes them.
+  // Render frames can outnumber sim ticks, so clearing the edge here would
+  // silently drop spawn/order/powerup presses.
+  c.firePressed = firePressedQueued;
+  c.deployPressed = deployPressedQueued;
+  if (pendingPowerup) c.powerup = pendingPowerup;
+  if (selfDestructQueued) c.selfDestruct = true;
+  if (pendingAiOrder) c.aiOrder = pendingAiOrder;
   return c;
+}
+
+/** Clear latched one-shot inputs after the world/network has consumed them. */
+export function consumeOneShots(cmd?: TankCommand): void {
+  firePressedQueued = false;
+  deployPressedQueued = false;
+  pendingPowerup = null;
+  pendingAiOrder = null;
+  selfDestructQueued = false;
+  if (!cmd) return;
+  cmd.firePressed = false;
+  cmd.deployPressed = false;
+  cmd.powerup = undefined;
+  cmd.selfDestruct = false;
+  cmd.aiOrder = undefined;
 }

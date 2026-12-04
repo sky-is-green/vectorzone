@@ -76,7 +76,7 @@ export interface AiBrain {
   shotsAtContact: number;
   lastX: number;
   lastZ: number;
-  debug: { intent: V3 | null; los: boolean; err: number; evading: boolean; outnumbered: boolean };
+  debug: { intent: V3 | null; los: boolean; err: number; evading: boolean; outnumbered: boolean; leash: boolean };
 }
 
 export interface AiObjective {
@@ -123,7 +123,7 @@ export function createBrain(kind: AiKind, playerTracker = false): AiBrain {
     shotsAtContact: 0,
     lastX: 0,
     lastZ: 0,
-    debug: { intent: null, los: false, err: 0, evading: false, outnumbered: false },
+    debug: { intent: null, los: false, err: 0, evading: false, outnumbered: false, leash: false },
   };
 }
 
@@ -143,12 +143,44 @@ const dist2 = (a: { x: number; z: number }, b: { x: number; z: number }): number
 const aiLane = (t: Tank): number => ((t.id * 37) % 9) - 4; // -4..4
 
 const NAV_RADIUS = 2.4;
+const NAV_BUCKET = 24;
+const NAV_BUCKETS = Math.ceil((190 * 2) / NAV_BUCKET);
 
 type NavStructure = World['structures'][number];
 
-/** Drop empty structures once per route test instead of rechecking every sample. */
+/** Live structures are needed by several per-tick movement probes. Filtering
+ * every structure's whole cell grid on each call was the dominant AI cost, so
+ * cache the result for the duration of one tick. */
+const liveCache = new WeakMap<World, { tick: number; list: NavStructure[] }>();
+
+/** Drop empty structures once per tick instead of rechecking every sample. */
 function liveStructures(w: World): NavStructure[] {
-  return w.structures.filter((s) => s.grid.cells.some((c) => c));
+  const cached = liveCache.get(w);
+  if (cached && cached.tick === w.tick) return cached.list;
+  const list = w.structures.filter((s) => s.grid.cells.some((c) => c));
+  liveCache.set(w, { tick: w.tick, list });
+  return list;
+}
+
+/** Coarse spatial buckets for point-vs-structure tests. Cached per tick. */
+const bucketCache = new WeakMap<World, { tick: number; buckets: NavStructure[][] }>();
+
+function structureBuckets(w: World): NavStructure[][] {
+  const cached = bucketCache.get(w);
+  if (cached && cached.tick === w.tick) return cached.buckets;
+  const buckets: NavStructure[][] = Array.from({ length: NAV_BUCKETS * NAV_BUCKETS }, () => []);
+  for (const s of liveStructures(w)) {
+    const hx = (s.grid.size.x * BLOCK_SIZE) / 2 + NAV_RADIUS;
+    const hz = (s.grid.size.z * BLOCK_SIZE) / 2 + NAV_RADIUS;
+    const x0 = clamp(Math.floor((s.x - hx + 190) / NAV_BUCKET), 0, NAV_BUCKETS - 1);
+    const x1 = clamp(Math.floor((s.x + hx + 190) / NAV_BUCKET), 0, NAV_BUCKETS - 1);
+    const z0 = clamp(Math.floor((s.z - hz + 190) / NAV_BUCKET), 0, NAV_BUCKETS - 1);
+    const z1 = clamp(Math.floor((s.z + hz + 190) / NAV_BUCKET), 0, NAV_BUCKETS - 1);
+    for (let z = z0; z <= z1; z++)
+      for (let x = x0; x <= x1; x++) buckets[z * NAV_BUCKETS + x].push(s);
+  }
+  bucketCache.set(w, { tick: w.tick, buckets });
+  return buckets;
 }
 
 /** Is a tank-sized point inside a live structure or outside the arena? */
@@ -160,7 +192,14 @@ function blockedBy(
   radius: number,
 ): boolean {
   if (Math.abs(x) > w.arenaHalf - radius || Math.abs(z) > w.arenaHalf - radius) return true;
-  for (const s of structures) {
+  // The spatial index is built for the one radius all movement probes use.
+  const candidates = radius === NAV_RADIUS
+    ? structureBuckets(w)[
+      clamp(Math.floor((z + 190) / NAV_BUCKET), 0, NAV_BUCKETS - 1) * NAV_BUCKETS +
+      clamp(Math.floor((x + 190) / NAV_BUCKET), 0, NAV_BUCKETS - 1)
+    ]
+    : structures;
+  for (const s of candidates) {
     const hx = (s.grid.size.x * BLOCK_SIZE) / 2 + radius;
     const hz = (s.grid.size.z * BLOCK_SIZE) / 2 + radius;
     if (Math.abs(x - s.x) < hx && Math.abs(z - s.z) < hz) return true;
@@ -330,10 +369,31 @@ function navGrid(w: World): Uint8Array {
   if (cached && w.tick - cached.tick < 60) return cached.blocked;
   const blocked = new Uint8Array(NAV_SIZE * NAV_SIZE);
   const structures = liveStructures(w);
+  // Rasterise each structure's expanded AABB instead of testing every nav cell
+  // against every structure. The arena has hundreds of wall modules; the old
+  // cross-product was millions of checks several times per second.
+  const lim = w.arenaHalf - NAV_RADIUS;
   for (let z = 0; z < NAV_SIZE; z++) {
+    const cz = NAV_MIN + (z + 0.5) * NAV_CELL;
+    const outZ = Math.abs(cz) > lim;
     for (let x = 0; x < NAV_SIZE; x++) {
-      if (blockedBy(w, structures, NAV_MIN + (x + 0.5) * NAV_CELL, NAV_MIN + (z + 0.5) * NAV_CELL, NAV_RADIUS)) {
-        blocked[z * NAV_SIZE + x] = 1;
+      const cx = NAV_MIN + (x + 0.5) * NAV_CELL;
+      if (outZ || Math.abs(cx) > lim) blocked[z * NAV_SIZE + x] = 1;
+    }
+  }
+  for (const s of structures) {
+    const hx = (s.grid.size.x * BLOCK_SIZE) / 2 + NAV_RADIUS;
+    const hz = (s.grid.size.z * BLOCK_SIZE) / 2 + NAV_RADIUS;
+    const x0 = clamp(Math.floor((s.x - hx - NAV_MIN) / NAV_CELL), 0, NAV_SIZE - 1);
+    const x1 = clamp(Math.floor((s.x + hx - NAV_MIN) / NAV_CELL), 0, NAV_SIZE - 1);
+    const z0 = clamp(Math.floor((s.z - hz - NAV_MIN) / NAV_CELL), 0, NAV_SIZE - 1);
+    const z1 = clamp(Math.floor((s.z + hz - NAV_MIN) / NAV_CELL), 0, NAV_SIZE - 1);
+    for (let z = z0; z <= z1; z++) {
+      const cz = NAV_MIN + (z + 0.5) * NAV_CELL;
+      if (Math.abs(cz - s.z) >= hz) continue;
+      for (let x = x0; x <= x1; x++) {
+        const cx = NAV_MIN + (x + 0.5) * NAV_CELL;
+        if (Math.abs(cx - s.x) < hx) blocked[z * NAV_SIZE + x] = 1;
       }
     }
   }
@@ -367,6 +427,14 @@ function nearestFree(blocked: Uint8Array, index: number): number | null {
 }
 
 /** Basic 8-way A* over a 4 m navigation grid. */
+// Scratch buffers: pathing runs many times per second, and reallocating five
+// ~9k-element arrays per query produced noticeable GC churn.
+const pathG = new Float32Array(NAV_SIZE * NAV_SIZE);
+const pathF = new Float32Array(NAV_SIZE * NAV_SIZE);
+const pathParent = new Int32Array(NAV_SIZE * NAV_SIZE);
+const pathClosed = new Uint8Array(NAV_SIZE * NAV_SIZE);
+let pathOpen: number[] = [];
+
 function findPath(w: World, from: Point, to: Point): Point[] {
   const blocked = navGrid(w);
   const start = nearestFree(blocked, cellIndex(from.x, from.z));
@@ -374,11 +442,12 @@ function findPath(w: World, from: Point, to: Point): Point[] {
   if (start === null || goal === null) return [];
   if (start === goal) return [to];
 
-  const g = new Float32Array(NAV_SIZE * NAV_SIZE).fill(Infinity);
-  const f = new Float32Array(NAV_SIZE * NAV_SIZE).fill(Infinity);
-  const parent = new Int32Array(NAV_SIZE * NAV_SIZE).fill(-1);
-  const closed = new Uint8Array(NAV_SIZE * NAV_SIZE);
-  const open: number[] = [];
+  const g = pathG.fill(Infinity);
+  const f = pathF.fill(Infinity);
+  const parent = pathParent.fill(-1);
+  const closed = pathClosed.fill(0);
+  const open = pathOpen;
+  open.length = 0;
   const gx = goal % NAV_SIZE;
   const gz = Math.floor(goal / NAV_SIZE);
   const heuristic = (i: number): number => {
@@ -885,6 +954,7 @@ function execute(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): TankComma
 
 function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): TankCommand {
   const K = AI_KNOBS[brain.kind];
+  brain.debug.leash = false;
   const target = w.tanks.find((x) => x.id === brain.targetId);
   if (brain.mode === 'engage' && (!target || !target.alive)) {
     brain.mode = 'patrol';
@@ -905,6 +975,16 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
   let goal: Point | null = null;
   let throttle = 0;
 
+  // Squad orders persist through contact. "Follow me" and "defend" leash the
+  // hull back toward its commander/base even while the turret keeps firing;
+  // the capture order still uses normal tactical combat until the fight ends.
+  const order = w.mode === 'tdm' ? w.teamOrders.get(t.team)?.order : undefined;
+  const leash = (order === 'follow' || order === 'defend') && brain.mode === 'engage'
+    ? brain.objective
+    : null;
+  const leashActive = !!leash && dist2(t, leash) > (order === 'follow' ? 20 : 18);
+  brain.debug.leash = leashActive;
+
   if (turretDead) {
     // doomed tank charges its last known target/contact instead of wandering
     goal = brain.aim ?? brain.investigateGoal ?? brain.patrolGoal;
@@ -913,6 +993,12 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
     goal = brain.avoidGoal;
     throttle = 0.8;
     if (dist2(t, goal) < 3) brain.avoidGoal = null;
+  } else if (leashActive && leash) {
+    brain.fleeGoal = null;
+    brain.coverGoal = null;
+    brain.coverStructureId = null;
+    goal = leash;
+    throttle = 0.95;
   } else if (outnumbered) {
     // Reverse out of pressure instead of turning the weak rear toward the
     // attackers. The turret keeps working while the hull backs away.

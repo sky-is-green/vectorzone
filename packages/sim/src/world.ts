@@ -37,7 +37,7 @@ import {
   SELF_DESTRUCT_TICKS,
   SELF_DESTRUCT_RADIUS,
   SELF_DESTRUCT_DAMAGE,
-  RESPAWN_TICKS,
+  respawnDelayTicks,
   type Shell,
   type SimEvent,
   type Blast,
@@ -262,6 +262,10 @@ export interface World {
   score: number;
   lives: number;
   teamScores: [number, number];
+  /** AI losses per team; drives the incremental respawn delay (capped at 5). */
+  aiDeaths: [number, number];
+  /** Earliest tick each team may receive its next AI replacement. */
+  aiRespawnTick: [number, number];
   playerStreak: number;
   powerups: PowerupTokens;
   captures: CaptureState[];
@@ -364,7 +368,9 @@ function setupTdmBases(w: World): void {
       turret.defenseBaseTeam = base.team;
       turret.dormant = stageIndex > 0;
       w.tanks.push(turret);
-      w.brains.set(id, createBrain('turret'));
+      const brain = createBrain('turret');
+      brain.nextThink = (id * 7) % AI_KNOBS.turret.thinkTicks;
+      w.brains.set(id, brain);
     };
 
     // Fixed mirrored guard patterns: two on the front stage, then a square
@@ -728,6 +734,8 @@ export function createWorld(
     score: 0,
     lives: 3,
     teamScores: [0, 0],
+    aiDeaths: [0, 0],
+    aiRespawnTick: [0, 0],
     playerStreak: 0,
     powerups: emptyPowerups(),
     captures: bases.map((b) => ({ baseTeam: b.team, stage: 0, progress: 0, attackers: 0, defenders: 0 })),
@@ -1220,6 +1228,7 @@ function stepIntegrity(w: World, damaged: Damaged): void {
           }
         }
         if (ctx.tank.human) markPlayerDeath(w, ctx.tank);
+        else noteAiDeath(w, ctx.tank);
         const tctx = ctxs.find((c) => c.tank === ctx.tank && c.part === 'turret');
         if (tctx && !processed.has(tctx.g)) {
           processed.add(tctx.g);
@@ -1259,6 +1268,7 @@ function stepSelfDestruct(w: World, damaged: Damaged): void {
     t.alive = false;
     w.events.push({ kind: 'tankKilled', id: t.id, pos: [t.x, 1, t.z], by: null, cause: 'selfDestruct', source: 'selfDestruct' });
     if (t.human) markPlayerDeath(w, t);
+    else noteAiDeath(w, t);
   }
 }
 
@@ -1447,6 +1457,19 @@ function awardHumanKill(w: World, tankId: number): void {
   grantPowerup(w, tankId, 'artillery');
 }
 
+/** Track an AI loss and schedule that team's next replacement with the same
+ * death-based delay humans get. Static defences and supertank events keep
+ * their own schedules. */
+function noteAiDeath(w: World, t: Tank): void {
+  if (t.team < 0 || t.team > 1 || t.stationary) return;
+  if (w.brains.get(t.id)?.kind !== 'slow') return;
+  w.aiDeaths[t.team]++;
+  w.aiRespawnTick[t.team] = Math.max(
+    w.aiRespawnTick[t.team],
+    w.tick + respawnDelayTicks(w.aiDeaths[t.team]),
+  );
+}
+
 /** Clear a dead human's streak/aim and schedule respawn (or end solo FFA). */
 function markPlayerDeath(w: World, t: Tank): void {
   const p = w.players.get(t.id);
@@ -1456,13 +1479,13 @@ function markPlayerDeath(w: World, t: Tank): void {
   setPlayerArtilleryAim(w, t.id, null);
   setPlayerArtilleryWatch(w, t.id, 0);
   if (w.mode === 'tdm' || w.multiplayer) {
-    setPlayerRespawnTick(w, t.id, w.tick + RESPAWN_TICKS);
+    setPlayerRespawnTick(w, t.id, w.tick + respawnDelayTicks(p.deaths));
     return;
   }
   const lives = playerLives(w, t.id) - 1;
   setPlayerLives(w, t.id, lives);
   if (lives <= 0) w.phase = 'over';
-  else setPlayerRespawnTick(w, t.id, w.tick + RESPAWN_TICKS);
+  else setPlayerRespawnTick(w, t.id, w.tick + respawnDelayTicks(p.deaths));
 }
 
 /** Consume an earned reward. Returns false when nothing was available. */
@@ -1767,12 +1790,15 @@ function stepDrones(w: World, damaged: Damaged): void {
       if (cap.stage < d.stage) continue;
       const stage = base.stages[d.stage];
       if (!stage) continue;
-      const enemyAtPoint = w.tanks.some(
+      // Once a stage has fallen, its drones launch against any attacker still
+      // inside the base area. Requiring an enemy to stand exactly on the stage
+      // circle meant drones never woke after the player pushed on.
+      const enemyInBase = w.tanks.some(
         (t) => t.alive && t.team !== d.baseTeam &&
           !isPilotingBomber(w, t) &&
-          Math.hypot(t.x - stage.x, t.z - stage.z) <= stage.radius + 6,
+          Math.hypot(t.x - base.x, t.z - base.z) <= 62,
       );
-      if (!enemyAtPoint) continue;
+      if (!enemyInBase) continue;
       d.active = true;
       d.cooldown = w.tick + 30;
       w.events.push({ kind: 'droneLaunched', id: d.id, team: d.team, pos: [d.x, d.y, d.z] });
@@ -2236,7 +2262,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
 
 /** Stable hash of world state — the determinism gate compares these. */
 export function hashWorld(w: World): string {
-  const parts: string[] = [`${w.seed}|${w.mode}|${w.multiplayer ? 1 : 0}|${w.tick}|${w.rng.state()}|${w.score}|${w.lives}|${w.teamScores[0]}:${w.teamScores[1]}|${w.playerStreak}|${w.powerups.missile ? 1 : 0}${w.powerups.supertank ? 1 : 0}${w.powerups.bomber ? 1 : 0}${w.powerups.artillery ? 1 : 0}|${w.artilleryUsed ? 1 : 0}|${w.artilleryAim ? `${w.artilleryAim.x.toFixed(3)},${w.artilleryAim.z.toFixed(3)}` : '-'}|${w.artilleryWatchUntil}|${w.matchWinner ?? -1}|${w.captures.map((c) => `${c.baseTeam}:${c.stage}:${c.progress.toFixed(4)}`).join(',')}|${w.drones.filter((d) => d.active && d.alive).length}|${w.droneShots.length}|${w.phase}`];
+  const parts: string[] = [`${w.seed}|${w.mode}|${w.multiplayer ? 1 : 0}|${w.tick}|${w.rng.state()}|${w.score}|${w.lives}|${w.teamScores[0]}:${w.teamScores[1]}|${w.aiDeaths[0]}:${w.aiDeaths[1]}|${w.aiRespawnTick[0]}:${w.aiRespawnTick[1]}|${w.playerStreak}|${w.powerups.missile ? 1 : 0}${w.powerups.supertank ? 1 : 0}${w.powerups.bomber ? 1 : 0}${w.powerups.artillery ? 1 : 0}|${w.artilleryUsed ? 1 : 0}|${w.artilleryAim ? `${w.artilleryAim.x.toFixed(3)},${w.artilleryAim.z.toFixed(3)}` : '-'}|${w.artilleryWatchUntil}|${w.matchWinner ?? -1}|${w.captures.map((c) => `${c.baseTeam}:${c.stage}:${c.progress.toFixed(4)}`).join(',')}|${w.drones.filter((d) => d.active && d.alive).length}|${w.droneShots.length}|${w.phase}`];
   for (const t of w.tanks) {
     parts.push(
       [t.id, t.team, t.human ? 1 : 0, t.x, t.z, t.heading, t.speed, t.turretYaw, t.gunPitch, t.hull.rev, t.turret.rev, t.alive ? 1 : 0, t.selfDestructTick ?? -1]

@@ -70,12 +70,33 @@ describe('structural integrity', () => {
     expect(getCell(s.grid, 0, 0, 0)).not.toBeNull(); // base still stands
   });
 
-  it('a tank whose core dies shatters and is marked dead', () => {
+  it('a tank survives one core hit and dies only when both cores are gone', () => {
     const w = createWorld(1);
     const t = w.tanks[0];
-    // core sits at hull cells (3..4, 2, 4..5): ray down through the deck at z=-0.3
-    const above = hullToWorld(t, [0, 4, -0.3]);
-    w.shells.push(shell(above, [0, -1, 0], 40));
+    const coreCell = (): V3 | null => {
+      for (let z = 0; z < t.hull.size.z; z++)
+        for (let y = 0; y < t.hull.size.y; y++)
+          for (let x = 0; x < t.hull.size.x; x++)
+            if (getCell(t.hull, x, y, z)?.type === 'core') {
+              return [
+                (x - t.hull.size.x / 2 + 0.5) * 0.3,
+                (y + 0.5) * 0.3,
+                (z - t.hull.size.z / 2 + 0.5) * 0.3,
+              ];
+            }
+      return null;
+    };
+    const first = coreCell();
+    expect(first).not.toBeNull();
+    const above1 = hullToWorld(t, [first![0], 4, first![2]]);
+    w.shells.push(shell(above1, [0, -1, 0], 40));
+    for (let i = 0; i < 4; i++) stepWorld(w);
+    expect(t.alive).toBe(true);
+
+    const second = coreCell();
+    expect(second).not.toBeNull();
+    const above2 = hullToWorld(t, [second![0], 4, second![2]]);
+    w.shells.push(shell(above2, [0, -1, 0], 40));
     const evs: string[] = [];
     for (let i = 0; i < 4; i++) {
       stepWorld(w);

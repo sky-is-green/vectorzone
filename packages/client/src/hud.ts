@@ -46,6 +46,8 @@ export interface HudState {
   allies: { id: number; x: number; z: number; heading: number; turretYaw: number; super: boolean }[];
   bases: { team: number; x: number; z: number; radius: number }[];
   captures: { baseTeam: number; stage: number; progress: number; attackers: number; defenders: number }[];
+  /** Last squad order issued by this player's team (TDM). */
+  squadOrder: 'follow' | 'capture' | 'defend' | null;
   repairing: boolean;
   cooldownFrac: number;
   secondsLeft: number;
@@ -170,6 +172,14 @@ export function createHud(): {
 
     const cx = w / 2;
     const cy = RADAR_TOP + RADAR_R;
+    // Opaque radar backing: contacts and range text must stay readable over
+    // bright scenery, explosions and the post-processing bloom.
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, RADAR_R + 1, 0, Math.PI * 2);
+    ctx.fillStyle = '#000';
+    ctx.fill();
+    ctx.restore();
     ctx.strokeStyle = hud + 'aa';
     ctx.beginPath();
     ctx.arc(cx, cy, RADAR_R, 0, Math.PI * 2);
@@ -368,6 +378,15 @@ export function createHud(): {
     ctx.font = '10px monospace';
     ctx.fillStyle = hud + '99';
     ctx.fillText(`RADAR ${Math.round(s.radarRange)}M`, cx - RADAR_R - 14, 48);
+    if (s.mode === 'tdm' && s.squadOrder) {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = teamColor;
+      ctx.fillText(
+        `SQUAD · ${s.squadOrder === 'follow' ? 'FOLLOW ME' : s.squadOrder === 'capture' ? 'CAPTURE POINT' : 'DEFEND BASE'}`,
+        12,
+        72,
+      );
+    }
     ctx.textAlign = 'left';
 
     // TDM capture progress, under the radar

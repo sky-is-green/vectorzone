@@ -4,7 +4,7 @@
  * between the rest, an occasional supertank, and missiles that fly above
  * the arena with limited-turn guidance. Bomber every 2 min in every mode.
  */
-import { createBrain } from './ai';
+import { AI_KNOBS, createBrain } from './ai';
 import { createAbilityRuntime } from './abilities';
 import { createEnemyTank, neutralCommand, turretToWorld, type Tank } from './tank';
 import { baseSpawnPoint, ffaSpawnPoint } from './spawn';
@@ -167,7 +167,10 @@ function spawnTank(
   const t = createEnemyTank(w.nextId++, kind, p.x, p.z, heading, team);
   t.spawnTick = w.tick;
   w.tanks.push(t);
-  w.brains.set(t.id, createBrain(kind));
+  const brain = createBrain(kind);
+  // Stagger think phases so seven AI do not all run A* on the same tick.
+  brain.nextThink = (t.id * 13) % AI_KNOBS[kind].thinkTicks;
+  w.brains.set(t.id, brain);
   if (kind === 'slow') {
     const lightAbility = (['scanner', 'mines', 'shield'] as const)[(t.id - 1) % 3];
     w.abilities.set(t.id, createAbilityRuntime(lightAbility));
@@ -329,12 +332,14 @@ function stepTdmDirector(w: World): void {
   }
   if (w.tick < w.nextSpawnTick) return;
   let spawned = false;
-  if (livingAi(w, 0) < TDM_ALLIES) {
+  if (livingAi(w, 0) < TDM_ALLIES && w.tick >= w.aiRespawnTick[0]) {
     spawnTank(w, 'slow', 0);
+    w.aiRespawnTick[0] = w.tick + 90;
     spawned = true;
   }
-  if (livingAi(w, 1) < TDM_ENEMIES) {
+  if (livingAi(w, 1) < TDM_ENEMIES && w.tick >= w.aiRespawnTick[1]) {
     spawnTank(w, 'slow', 1);
+    w.aiRespawnTick[1] = w.tick + 90;
     spawned = true;
   }
   if (spawned) w.nextSpawnTick = w.tick + 90;
@@ -352,7 +357,7 @@ export function stepDirector(w: World): void {
   if (w.phase === 'play') {
     // maintain four light tanks; stagger replacements so the arena stays busy
     let lights = w.tanks.filter((t) => t.alive && w.brains.get(t.id)?.kind === 'slow').length;
-    while (lights < LIGHT_TANK_COUNT && w.tick >= w.nextSpawnTick) {
+    while (lights < LIGHT_TANK_COUNT && w.tick >= w.nextSpawnTick && w.tick >= w.aiRespawnTick[1]) {
       spawnTank(w, 'slow');
       lights++;
       w.nextSpawnTick = w.tick + 90;

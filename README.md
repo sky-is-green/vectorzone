@@ -173,9 +173,9 @@ All three controls are also available in **OPTIONS** as `director cam`, `directo
 | `3` | Player bomber (7-kill streak) |
 | `4` | Artillery bombard (9-kill streak, once per match) |
 | `C` | Periscope / chase camera; bomber chase / under-belly camera |
-| `F` / `G` / `H` (TDM) | Command AI teammates: follow / attack / defend |
+| `F` / `G` / `H` (TDM) | Command AI teammates: follow / capture point / defend base |
 | OPTIONS → mouse aim | Optional mouse turret control; click the view to capture. Mouse slew is capped slower than keyboard aim. |
-| Touch FOLLOW / ATTACK / DEFEND (TDM) | Same squad orders on mobile |
+| Touch FOLLOW / CAPTURE / DEFEND (TDM) | Same squad orders on mobile |
 | `Tab` (multiplayer) | Hold for the FFA scoreboard |
 | Mouse wheel / `[` `]` | Zoom the minimap |
 | `R` | Restart after the results screen |

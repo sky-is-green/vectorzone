@@ -27,7 +27,7 @@ describe('tank layout & stats', () => {
     expect(t.stats.turnRate).toBeGreaterThan(0);
   });
 
-  it('uses the chosen Light A2 and Super C2 silhouettes', () => {
+  it('uses the chosen Light A3 and Super C2 silhouettes', () => {
     const light = createTank(0, 0, 0, 0);
     const superTank = createEnemyTank(1, 'super', 0, 0, 0);
     expect(light.hull.size).toEqual({ x: 11, y: 3, z: 10 });

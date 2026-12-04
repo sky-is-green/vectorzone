@@ -9,7 +9,7 @@ import {
 } from './world';
 import { createEnemyTank, neutralCommand, type TankCommand } from './tank';
 import { missileTargets } from './director';
-import { RESPAWN_TICKS } from './combat';
+import { respawnDelayTicks } from './combat';
 
 const N: TankCommand = { ...neutralCommand() };
 
@@ -108,7 +108,7 @@ describe('multiplayer FFA foundation', () => {
     expect(playerState(w, 1)!.respawnTick).toBeGreaterThan(w.tick);
     expect(playerState(w, 1)!.lives).toBe(3);
 
-    for (let i = 0; i < RESPAWN_TICKS + 10; i++) stepWorld(w, [N, N]);
+    for (let i = 0; i < respawnDelayTicks(1) + 10; i++) stepWorld(w, [N, N]);
     expect(w.tanks.find((t) => t.id === 1)!.alive).toBe(false);
 
     stepWorld(w, [N, { ...N, firePressed: true }]);

@@ -28,8 +28,16 @@ export interface CellBounds {
   x1: number; y1: number; z1: number; // inclusive
 }
 
+/** `cells` draws every block seam (tanks). `silhouette` drops coplanar seams,
+ * leaving only outer contour edges — much cheaper for large wall modules. */
+export type EdgeStyle = 'cells' | 'silhouette';
+
 /** Build geometry for one axis-aligned chunk of a larger grid. */
-export function buildEntityGeometryRange(g: BlockGrid, b: CellBounds): EntityGeometry {
+export function buildEntityGeometryRange(
+  g: BlockGrid,
+  b: CellBounds,
+  edgeStyle: EdgeStyle = 'cells',
+): EntityGeometry {
   const facePos: number[] = [];
   const edgeMap = new Map<number, number[]>();
   const bs = BLOCK_SIZE;
@@ -64,6 +72,20 @@ export function buildEntityGeometryRange(g: BlockGrid, b: CellBounds): EntityGeo
           for (let i = 0; i < 4; i++) {
             const ca = corners[i];
             const cb = corners[(i + 1) % 4];
+            if (edgeStyle === 'silhouette') {
+              // The edge runs along one axis. Across the other in-plane axis,
+              // a neighbouring exposed face with the same normal makes this a
+              // flat seam: skip it and keep only the true silhouette.
+              const axis = ca[0] !== cb[0] ? 0 : ca[1] !== cb[1] ? 1 : 2;
+              const normalAxis = d[0] !== 0 ? 0 : d[1] !== 0 ? 1 : 2;
+              const planeAxis = 3 - axis - normalAxis;
+              const off: [number, number, number] = [0, 0, 0];
+              off[planeAxis] = ca[planeAxis] === 1 ? 1 : -1;
+              const nb = getCell(g, x + off[0], y + off[1], z + off[2]);
+              if (nb && !getCell(g, x + off[0] + d[0], y + off[1] + d[1], z + off[2] + d[2])) {
+                continue;
+              }
+            }
             const ax = x + ca[0];
             const ay = y + ca[1];
             const az = z + ca[2];
