@@ -54,6 +54,32 @@ describe('penetration & blow-through', () => {
   });
 });
 
+describe('audio surface tags', () => {
+  it('tags tank blocks as metal and structural blocks as stone', () => {
+    const w = createWorld(1);
+    w.shells.push(shell([-3, 0.45, 0], [1, 0, 0], 40));
+    const tankBlocks: { material?: string }[] = [];
+    for (let i = 0; i < 6; i++) {
+      stepWorld(w);
+      for (const e of w.events) if (e.kind === 'blockDestroyed') tankBlocks.push(e);
+    }
+    expect(tankBlocks.length).toBeGreaterThan(0);
+    expect(tankBlocks.every((e) => e.material === 'metal')).toBe(true);
+
+    const wallWorld = createWorld(1);
+    const wall = makeStructure(600, 'wall', 0, 40);
+    wallWorld.structures.push(wall);
+    wallWorld.shells.push(shell([-4, 0.45, 40], [1, 0, 0], 24));
+    const wallBlocks: { material?: string }[] = [];
+    for (let i = 0; i < 4; i++) {
+      stepWorld(wallWorld);
+      for (const e of wallWorld.events) if (e.kind === 'blockDestroyed') wallBlocks.push(e);
+    }
+    expect(wallBlocks.length).toBeGreaterThan(0);
+    expect(wallBlocks.every((e) => e.material === 'stone')).toBe(true);
+  });
+});
+
 describe('structural integrity', () => {
   it('shooting out a whole course drops the unsupported floor above', () => {
     const w = createWorld(1);

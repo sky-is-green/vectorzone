@@ -6,7 +6,7 @@
  * and maintains a small set of continuous loops for the local tank, nearby
  * engines, the bomber, and the arena ambience.
  */
-import type { SimEvent, Tank, TankCommand, World } from '@vectorzone/sim';
+import { fenceAlive, type SimEvent, type Tank, type TankCommand, type World } from '@vectorzone/sim';
 
 type Vec3 = [number, number, number];
 
@@ -26,7 +26,7 @@ export interface AudioFrame {
 
 export type UiSound =
   | 'click' | 'hover' | 'select' | 'error' | 'ready'
-  | 'countdown' | 'start' | 'win' | 'lose';
+  | 'countdown' | 'start' | 'win' | 'lose' | 'join' | 'leave';
 
 interface EngineLoop {
   a: OscillatorNode;
@@ -34,6 +34,25 @@ interface EngineLoop {
   filter: BiquadFilterNode;
   gain: GainNode;
   panner?: PannerNode;
+}
+
+interface RotorLoop {
+  osc: OscillatorNode;
+  lfo: OscillatorNode;
+  lfoGain: GainNode;
+  filter: BiquadFilterNode;
+  gain: GainNode;
+  panner: PannerNode;
+}
+
+interface MissileLoop {
+  noise: AudioBufferSourceNode;
+  osc: OscillatorNode;
+  noiseFilter: BiquadFilterNode;
+  oscFilter: BiquadFilterNode;
+  gain: GainNode;
+  panner: PannerNode;
+  prevDist: number;
 }
 
 interface NoiseLoop {
@@ -49,6 +68,16 @@ interface ServoLoop {
   gain: GainNode;
 }
 
+interface RouteOpts {
+  pos?: Vec3;
+  ref?: number;
+  max?: number;
+  model?: PanningModelType;
+  air?: boolean;
+  coneDir?: Vec3;
+  reverb?: number;
+}
+
 const clamp = (v: number, lo: number, hi: number): number =>
   v < lo ? lo : v > hi ? hi : v;
 
@@ -60,9 +89,11 @@ export class AudioEngine {
   private master: GainNode | null = null;
   private sfx: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private reverbSend: GainNode | null = null;
   private masterValue: number;
   private sfxValue: number;
   private hidden = false;
+  private listener: AudioListener | null = null;
 
   private localEngine: EngineLoop | null = null;
   private localTread: NoiseLoop | null = null;
@@ -71,10 +102,21 @@ export class AudioEngine {
   private volcano: NoiseLoop | null = null;
   private storm: NoiseLoop | null = null;
   private bomber: EngineLoop | null = null;
+  private gateHum: NoiseLoop | null = null;
 
   private enemyEngines = new Map<number, EngineLoop>();
+  private droneLoops = new Map<number, RotorLoop>();
+  private missileLoops = new Map<number, MissileLoop>();
   private lastAt = new Map<string, number>();
-  private blockBurst = 0;
+  private blockPending = { n: 0, x: 0, y: 0, z: 0, wood: 0, metal: 0, stone: 0 };
+  private chunkPending = { n: 0, x: 0, y: 0, z: 0, wood: 0, metal: 0, stone: 0 };
+  private shellPrev = new Map<number, Vec3>();
+  private flybyDone = new Set<number>();
+  private liveFences = new Map<number, boolean>();
+  private fencesSeeded = false;
+  private selfDestructBeep = 0;
+  private hoverAt = 0;
+  private duckUntil = 0;
 
   constructor(master: number, sfx: number) {
     this.masterValue = clamp(master, 0, 1);
@@ -123,6 +165,7 @@ export class AudioEngine {
     }
     this.noiseBuffer = noise;
     this.applyVolumes();
+    this.buildReverb(ctx);
     this.buildContinuousLoops();
     if (ctx.state === 'suspended') void ctx.resume();
   }
@@ -162,6 +205,41 @@ export class AudioEngine {
     return true;
   }
 
+  private buildReverb(ctx: AudioContext): void {
+    if (!this.master) return;
+    const seconds = 1.5;
+    const length = Math.floor(ctx.sampleRate * seconds);
+    const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = impulse.getChannelData(ch);
+      let tail = 0;
+      for (let i = 0; i < length; i++) {
+        const t = i / length;
+        // Slightly correlated noise plus a long exponential decay reads as a
+        // broad outdoor slap rather than a small room.
+        const white = Math.random() * 2 - 1;
+        tail = tail * 0.55 + white * 0.45;
+        data[i] = tail * Math.pow(1 - t, 2.6) * (ch === 0 ? 0.92 : 1);
+      }
+    }
+    const convolver = ctx.createConvolver();
+    convolver.buffer = impulse;
+    const wet = ctx.createGain();
+    wet.gain.value = 0.5;
+    const send = ctx.createGain();
+    send.gain.value = 1;
+    send.connect(convolver);
+    convolver.connect(wet);
+    wet.connect(this.master);
+    this.reverbSend = send;
+  }
+
+  private distanceTo(pos: Vec3): number {
+    const l = this.listener;
+    if (!l) return 0;
+    return Math.hypot(pos[0] - l.x, pos[1] - l.y, pos[2] - l.z);
+  }
+
   private panner(pos: Vec3, ref = 12, max = 260, model: PanningModelType = 'HRTF'): PannerNode {
     const ctx = this.ctx!;
     const p = ctx.createPanner();
@@ -180,22 +258,62 @@ export class AudioEngine {
     return p;
   }
 
-  private connectOut(
-    node: AudioNode,
-    pos?: Vec3,
-    ref = 12,
-    max = 260,
-    model: PanningModelType = 'HRTF',
-  ): PannerNode | null {
-    if (!this.ctx || !this.sfx) return null;
-    if (!pos) {
-      node.connect(this.sfx);
-      return null;
+  /**
+   * Route a finished synth voice to the SFX bus. Positional voices gain air
+   * absorption (distance darkens them), an HRTF panner, an optional directional
+   * cone, and a synthesized arena reverb send.
+   */
+  private route(node: AudioNode, opts: RouteOpts = {}): AudioNode[] {
+    const ctx = this.ctx;
+    const sfx = this.sfx;
+    if (!ctx || !sfx) return [];
+    const extras: AudioNode[] = [];
+    let tail: AudioNode = node;
+    let spatialTail: AudioNode = node;
+
+    if (opts.pos) {
+      if (opts.air !== false) {
+        const d = this.distanceTo(opts.pos);
+        if (d > 14) {
+          const air = ctx.createBiquadFilter();
+          air.type = 'lowpass';
+          air.frequency.value = clamp(17000 * Math.exp(-d / 85), 600, 17000);
+          air.Q.value = 0.4;
+          tail.connect(air);
+          tail = air;
+          extras.push(air);
+        }
+      }
+      const p = this.panner(opts.pos, opts.ref ?? 12, opts.max ?? 260, opts.model ?? 'HRTF');
+      if (opts.coneDir) {
+        const d = opts.coneDir;
+        if (typeof p.orientationX !== 'undefined') {
+          p.orientationX.value = d[0];
+          p.orientationY.value = d[1];
+          p.orientationZ.value = d[2];
+        } else {
+          p.setOrientation(d[0], d[1], d[2]);
+        }
+        p.coneInnerAngle = 70;
+        p.coneOuterAngle = 165;
+        p.coneOuterGain = 0.3;
+      }
+      tail.connect(p);
+      p.connect(sfx);
+      spatialTail = p;
+      extras.push(p);
+    } else {
+      tail.connect(sfx);
     }
-    const p = this.panner(pos, ref, max, model);
-    node.connect(p);
-    p.connect(this.sfx);
-    return p;
+
+    if (opts.reverb && this.reverbSend) {
+      const send = ctx.createGain();
+      send.gain.value = opts.reverb;
+      spatialTail.connect(send);
+      send.connect(this.reverbSend);
+      extras.push(send);
+    }
+    return extras;
   }
 
   private tone(
@@ -209,11 +327,15 @@ export class AudioEngine {
       pos?: Vec3;
       ref?: number;
       max?: number;
+      air?: boolean;
+      cone?: Vec3;
+      reverb?: number;
       filter?: { type: BiquadFilterType; freq: number; q?: number };
     } = {},
   ): void {
     const ctx = this.ctx;
     if (!ctx || peak <= 0 || this.hidden) return;
+    if (opts.pos && this.distanceTo(opts.pos) > (opts.max ?? 260) * 1.1) return;
     const t = ctx.currentTime;
     const attack = Math.max(0.004, opts.attack ?? 0.008);
     const o = ctx.createOscillator();
@@ -236,7 +358,14 @@ export class AudioEngine {
       g.connect(f);
       out = f;
     }
-    const panner = this.connectOut(out, opts.pos, opts.ref ?? 12, opts.max ?? 260);
+    const extras = this.route(out, {
+      pos: opts.pos,
+      ref: opts.ref ?? 12,
+      max: opts.max ?? 260,
+      air: opts.air,
+      coneDir: opts.cone,
+      reverb: opts.reverb,
+    });
     o.start(t);
     o.stop(t + dur + 0.03);
     o.onended = () => {
@@ -244,7 +373,7 @@ export class AudioEngine {
         o.disconnect();
         g.disconnect();
         out.disconnect();
-        panner?.disconnect();
+        for (const extra of extras) extra.disconnect();
       } catch { /* already gone */ }
     };
   }
@@ -261,11 +390,15 @@ export class AudioEngine {
       ref?: number;
       max?: number;
       model?: PanningModelType;
+      air?: boolean;
+      cone?: Vec3;
+      reverb?: number;
     },
   ): void {
     const ctx = this.ctx;
     const buffer = this.noiseBuffer;
     if (!ctx || !buffer || peak <= 0 || this.hidden) return;
+    if (opts.pos && this.distanceTo(opts.pos) > (opts.max ?? 260) * 1.1) return;
     const t = ctx.currentTime;
     const src = ctx.createBufferSource();
     src.buffer = buffer;
@@ -282,7 +415,15 @@ export class AudioEngine {
     g.gain.linearRampToValueAtTime(peak, t + 0.006);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(f).connect(g);
-    const panner = this.connectOut(g, opts.pos, opts.ref ?? 12, opts.max ?? 260, opts.model ?? 'HRTF');
+    const extras = this.route(g, {
+      pos: opts.pos,
+      ref: opts.ref ?? 12,
+      max: opts.max ?? 260,
+      model: opts.model ?? 'HRTF',
+      air: opts.air,
+      coneDir: opts.cone,
+      reverb: opts.reverb,
+    });
     src.start(t);
     src.stop(t + dur + 0.03);
     src.onended = () => {
@@ -290,25 +431,28 @@ export class AudioEngine {
         src.disconnect();
         f.disconnect();
         g.disconnect();
-        panner?.disconnect();
+        for (const extra of extras) extra.disconnect();
       } catch { /* already gone */ }
     };
   }
 
   private buildContinuousLoops(): void {
     const ctx = this.ctx;
-    if (!ctx || !this.sfx || !this.noiseBuffer) return;    this.localEngine = this.createEngineLoop();
+    if (!ctx || !this.sfx || !this.noiseBuffer) return;
+    this.localEngine = this.createEngineLoop();
     this.localTread = this.createNoiseLoop('bandpass', 700, 0.8, 0);
     this.localServo = this.createServoLoop();
     this.localRepair = this.createServoLoop(160);
     this.volcano = this.createNoiseLoop('lowpass', 95, 0.7, 0);
     this.storm = this.createNoiseLoop('highpass', 1300, 0.9, 0);
+    this.gateHum = this.createNoiseLoop('bandpass', 105, 12, 0, [0, 1.2, 0]);
     this.setLoopGain(this.localEngine, 0);
     this.setLoopGain(this.localTread, 0);
     this.setLoopGain(this.localServo, 0);
     this.setLoopGain(this.localRepair, 0);
     this.setLoopGain(this.volcano, 0);
     this.setLoopGain(this.storm, 0);
+    this.setLoopGain(this.gateHum, 0);
   }
 
   private createEngineLoop(pos?: Vec3): EngineLoop {
@@ -342,7 +486,13 @@ export class AudioEngine {
     return { a, b, filter, gain, panner };
   }
 
-  private createNoiseLoop(type: BiquadFilterType, freq: number, q: number, initial: number): NoiseLoop {
+  private createNoiseLoop(
+    type: BiquadFilterType,
+    freq: number,
+    q: number,
+    initial: number,
+    pos?: Vec3,
+  ): NoiseLoop {
     const ctx = this.ctx!;
     const source = ctx.createBufferSource();
     source.buffer = this.noiseBuffer;
@@ -354,9 +504,16 @@ export class AudioEngine {
     const gain = ctx.createGain();
     gain.gain.value = initial;
     source.connect(filter).connect(gain);
-    gain.connect(this.sfx!);
+    let panner: PannerNode | undefined;
+    if (pos) {
+      panner = this.panner(pos, 10, 100);
+      gain.connect(panner);
+      panner.connect(this.sfx!);
+    } else {
+      gain.connect(this.sfx!);
+    }
     source.start();
-    return { source, filter, gain };
+    return { source, filter, gain, panner };
   }
 
   private createServoLoop(base = 420): ServoLoop {
@@ -380,6 +537,102 @@ export class AudioEngine {
     loop.gain.gain.setTargetAtTime(value, this.ctx.currentTime, 0.06);
   }
 
+  private createRotorLoop(pos: Vec3): RotorLoop {
+    const ctx = this.ctx!;
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = 185;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 760;
+    filter.Q.value = 1.7;
+    const mod = ctx.createGain();
+    mod.gain.value = 0.5;
+    const lfo = ctx.createOscillator();
+    lfo.type = 'square';
+    lfo.frequency.value = 21;
+    const lfoGain = ctx.createGain();
+    lfoGain.gain.value = 0.46;
+    lfo.connect(lfoGain);
+    lfoGain.connect(mod.gain);
+    osc.connect(filter);
+    filter.connect(mod);
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    mod.connect(gain);
+    const panner = this.panner(pos, 7, 150);
+    gain.connect(panner);
+    panner.connect(this.sfx!);
+    osc.start();
+    lfo.start();
+    return { osc, lfo, lfoGain, filter, gain, panner };
+  }
+
+  private killRotor(loop: RotorLoop): void {
+    try {
+      loop.osc.stop();
+      loop.lfo.stop();
+      loop.osc.disconnect();
+      loop.lfo.disconnect();
+      loop.lfoGain.disconnect();
+      loop.filter.disconnect();
+      loop.gain.disconnect();
+      loop.panner.disconnect();
+    } catch { /* already gone */ }
+  }
+
+  private createMissileLoop(pos: Vec3): MissileLoop {
+    const ctx = this.ctx!;
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+    noise.loop = true;
+    const noiseFilter = ctx.createBiquadFilter();
+    noiseFilter.type = 'bandpass';
+    noiseFilter.frequency.value = 1100;
+    noiseFilter.Q.value = 0.9;
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = 120;
+    const oscFilter = ctx.createBiquadFilter();
+    oscFilter.type = 'lowpass';
+    oscFilter.frequency.value = 520;
+    oscFilter.Q.value = 1.1;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    noise.connect(noiseFilter).connect(gain);
+    osc.connect(oscFilter).connect(gain);
+    const panner = this.panner(pos, 14, 220);
+    gain.connect(panner);
+    panner.connect(this.sfx!);
+    noise.start();
+    osc.start();
+    return { noise, osc, noiseFilter, oscFilter, gain, panner, prevDist: 0 };
+  }
+
+  private killMissile(loop: MissileLoop): void {
+    try {
+      loop.noise.stop();
+      loop.osc.stop();
+      loop.noise.disconnect();
+      loop.osc.disconnect();
+      loop.noiseFilter.disconnect();
+      loop.oscFilter.disconnect();
+      loop.gain.disconnect();
+      loop.panner.disconnect();
+    } catch { /* already gone */ }
+  }
+
+  private setPannerPos(p: PannerNode, pos: Vec3, smooth = 0.03): void {
+    const t = this.now();
+    if (typeof p.positionX !== 'undefined') {
+      p.positionX.setTargetAtTime(pos[0], t, smooth);
+      p.positionY.setTargetAtTime(pos[1], t, smooth);
+      p.positionZ.setTargetAtTime(pos[2], t, smooth);
+    } else {
+      p.setPosition(pos[0], pos[1], pos[2]);
+    }
+  }
+
   private killEngine(loop: EngineLoop): void {
     try {
       loop.a.stop();
@@ -393,6 +646,7 @@ export class AudioEngine {
   }
 
   private updateListener(l: AudioListener): void {
+    this.listener = l;
     const ctx = this.ctx;
     if (!ctx) return;
     const listener = ctx.listener;
@@ -413,13 +667,28 @@ export class AudioEngine {
     }
   }
 
-  update(_dt: number, frame: AudioFrame): void {
+  update(dt: number, frame: AudioFrame): void {
     if (!this.ctx) return;
     this.updateListener(frame.listener);
     const { active, local, command, world } = frame;
     const now = this.ctx.currentTime;
     const speedRatio = clamp(Math.abs(local.speed) / Math.max(8, local.stats.topSpeed), 0, 1);
     const alive = active && local.alive && world.bomber?.playerControlled !== true;
+
+    this.flushBlocks();
+    this.flushChunks();
+    this.updateFences(world);
+    this.updateShellFlybys(dt, world, active);
+
+    if (active && local.selfDestructTick !== null && local.selfDestructTick !== undefined) {
+      const seconds = Math.max(0, Math.ceil((local.selfDestructTick - world.tick) / 60));
+      if (seconds > 0 && seconds !== this.selfDestructBeep) {
+        this.selfDestructBeep = seconds;
+        this.tone(520 + (10 - Math.min(10, seconds)) * 38, 0.09, 0.03, { type: 'square' });
+      }
+    } else {
+      this.selfDestructBeep = 0;
+    }
 
     if (this.localEngine) {
       const load = clamp(Math.abs(command.throttle), 0, 1);
@@ -447,7 +716,16 @@ export class AudioEngine {
       const repairing = world.mode === 'tdm' && alive && !!base &&
         Math.hypot(local.x - base.repairX, local.z - base.repairZ) <= base.repairRadius;
       this.setLoopGain(this.localRepair, repairing ? 0.012 : 0);
-      if (repairing) this.localRepair.osc.frequency.setTargetAtTime(155, now, 0.2);
+      if (repairing) {
+        this.localRepair.osc.frequency.setTargetAtTime(155, now, 0.2);
+        if (this.can('repair', 240)) {
+          const pos: Vec3 = [base.repairX, 0.3, base.repairZ];
+          this.noiseBurst(0.06, 0.022, {
+            type: 'highpass', freq: 2600, endFreq: 1200, pos, ref: 4, max: 30, air: false,
+          });
+          this.tone(980, 0.05, 0.012, { type: 'sine', endFreq: 1320, pos, ref: 4, max: 30, air: false });
+        }
+      }
     }
 
     // Nearby engines. Keep the nearest four mobile tanks to preserve spatial
@@ -495,6 +773,10 @@ export class AudioEngine {
       this.setLoopGain(loop, 0.022 + ratio * 0.02);
     }
 
+    this.updateDrones(active, world);
+    this.updateMissiles(active, dt, world);
+    this.updateGateHum(active, world);
+
     if (world.bomber?.alive && active) {
       if (!this.bomber) this.bomber = this.createEngineLoop([world.bomber.pos[0], world.bomber.pos[1], world.bomber.pos[2]]);
       if (this.bomber.panner) {
@@ -516,19 +798,278 @@ export class AudioEngine {
 
     if (this.volcano) {
       const state = world.volcano.state;
+      const duck = now < this.duckUntil ? 0.45 : 1;
       const gain = state === 'erupt' ? 0.055 : state === 'rumble' ? 0.03 : state === 'cooldown' ? 0.012 : 0.006;
-      this.setLoopGain(this.volcano, active ? gain : 0);
+      this.setLoopGain(this.volcano, active ? gain * duck : 0);
     }
     if (this.storm) {
-      this.setLoopGain(this.storm, active && world.stormUntil > world.tick ? 0.022 : 0);
+      const duck = now < this.duckUntil ? 0.45 : 1;
+      this.setLoopGain(this.storm, active && world.stormUntil > world.tick ? 0.022 * duck : 0);
     }
+  }
+
+  private updateDrones(active: boolean, world: World): void {
+    const l = this.listener;
+    if (!l) return;
+    const now = this.now();
+    const chosen: { id: number; x: number; y: number; z: number; dist: number }[] = [];
+    if (active) {
+      for (const d of world.drones) {
+        if (!d.alive || !d.active) continue;
+        const dist = Math.hypot(d.x - l.x, d.y - l.y, d.z - l.z);
+        if (dist > 130) continue;
+        if (chosen.length < 3) {
+          chosen.push({ id: d.id, x: d.x, y: d.y, z: d.z, dist });
+        } else {
+          let worst = 0;
+          for (let i = 1; i < chosen.length; i++) if (chosen[i].dist > chosen[worst].dist) worst = i;
+          if (dist < chosen[worst].dist) chosen[worst] = { id: d.id, x: d.x, y: d.y, z: d.z, dist };
+        }
+      }
+    }
+    for (const [id, loop] of this.droneLoops) {
+      if (!chosen.some((c) => c.id === id)) {
+        this.killRotor(loop);
+        this.droneLoops.delete(id);
+      }
+    }
+    for (const c of chosen) {
+      let loop = this.droneLoops.get(c.id);
+      if (!loop) {
+        loop = this.createRotorLoop([c.x, c.y, c.z]);
+        this.droneLoops.set(c.id, loop);
+      }
+      this.setPannerPos(loop.panner, [c.x, c.y, c.z]);
+      loop.osc.frequency.setTargetAtTime(168 + (c.id % 6) * 7, now, 0.1);
+      loop.filter.frequency.setTargetAtTime(700 + 80 / (1 + c.dist * 0.02), now, 0.1);
+      this.setLoopGain(loop, 0.013);
+    }
+  }
+
+  private updateMissiles(active: boolean, dt: number, world: World): void {
+    const l = this.listener;
+    if (!l) return;
+    const now = this.now();
+    const chosen: { id: number; x: number; y: number; z: number; speed: number; dist: number }[] = [];
+    if (active) {
+      for (const m of world.missiles) {
+        if (!m.alive) continue;
+        const dist = Math.hypot(m.pos[0] - l.x, m.pos[1] - l.y, m.pos[2] - l.z);
+        if (dist > 170) continue;
+        if (chosen.length < 3) {
+          chosen.push({ id: m.id, x: m.pos[0], y: m.pos[1], z: m.pos[2], speed: m.speed, dist });
+        } else {
+          let worst = 0;
+          for (let i = 1; i < chosen.length; i++) if (chosen[i].dist > chosen[worst].dist) worst = i;
+          if (dist < chosen[worst].dist) {
+            chosen[worst] = { id: m.id, x: m.pos[0], y: m.pos[1], z: m.pos[2], speed: m.speed, dist };
+          }
+        }
+      }
+    }
+    for (const [id, loop] of this.missileLoops) {
+      if (!chosen.some((c) => c.id === id)) {
+        this.killMissile(loop);
+        this.missileLoops.delete(id);
+      }
+    }
+    for (const c of chosen) {
+      let loop = this.missileLoops.get(c.id);
+      if (!loop) {
+        loop = this.createMissileLoop([c.x, c.y, c.z]);
+        loop.prevDist = c.dist;
+        this.missileLoops.set(c.id, loop);
+      }
+      this.setPannerPos(loop.panner, [c.x, c.y, c.z]);
+      // Radial velocity gives a cheap Doppler cue: closing missiles rise in
+      // pitch, outbound ones fall away.
+      const radial = (c.dist - loop.prevDist) / Math.max(dt, 1 / 240);
+      loop.prevDist = c.dist;
+      const detune = clamp(-radial * 4.5, -480, 620);
+      loop.osc.detune.setTargetAtTime(detune, now, 0.05);
+      loop.osc.frequency.setTargetAtTime(92 + c.speed * 1.1, now, 0.08);
+      loop.noise.playbackRate.setTargetAtTime(clamp(0.65 + c.speed / 80, 0.65, 1.7), now, 0.08);
+      loop.noiseFilter.frequency.setTargetAtTime(900 + c.speed * 7, now, 0.08);
+      this.setLoopGain(loop, 0.03);
+    }
+  }
+
+  private updateGateHum(active: boolean, world: World): void {
+    const hum = this.gateHum;
+    if (!hum?.panner) return;
+    const l = this.listener;
+    if (!l || !active) {
+      this.setLoopGain(hum, 0);
+      return;
+    }
+    let best: { x: number; z: number; dist: number } | null = null;
+    for (const f of world.fences) {
+      if (f.kind === 'shield' || !fenceAlive(world, f)) continue;
+      const x = (f.ax + f.bx) / 2;
+      const z = (f.az + f.bz) / 2;
+      const dist = Math.hypot(x - l.x, z - l.z);
+      if (!best || dist < best.dist) best = { x, z, dist };
+    }
+    if (!best || best.dist > 90) {
+      this.setLoopGain(hum, 0);
+      return;
+    }
+    this.setPannerPos(hum.panner, [best.x, 1.2, best.z]);
+    hum.filter.frequency.setTargetAtTime(96 + (1 - best.dist / 90) * 26, this.now(), 0.12);
+    this.setLoopGain(hum, this.now() < this.duckUntil ? 0.009 : 0.02);
+  }
+
+  private updateFences(world: World): void {
+    const seen = new Set<number>();
+    for (const f of world.fences) {
+      seen.add(f.id);
+      const alive = fenceAlive(world, f);
+      const prev = this.liveFences.get(f.id);
+      this.liveFences.set(f.id, alive);
+      if (!this.fencesSeeded) continue;
+      const pos: Vec3 = [(f.ax + f.bx) / 2, 1.2, (f.az + f.bz) / 2];
+      if (prev === true && !alive) this.fenceBreak(pos, f.kind === 'shield');
+      else if (prev === undefined && alive && f.kind === 'shield') this.shieldDeploy(pos);
+    }
+    for (const id of this.liveFences.keys()) if (!seen.has(id)) this.liveFences.delete(id);
+    this.fencesSeeded = true;
+  }
+
+  private updateShellFlybys(dt: number, world: World, active: boolean): void {
+    void dt;
+    const l = this.listener;
+    const seen = new Set<number>();
+    for (const sh of world.shells) {
+      seen.add(sh.id);
+      const prev = this.shellPrev.get(sh.id);
+      this.shellPrev.set(sh.id, [sh.pos[0], sh.pos[1], sh.pos[2]]);
+      if (!l || !active || !prev || this.flybyDone.has(sh.id)) continue;
+      const abx = sh.pos[0] - prev[0];
+      const aby = sh.pos[1] - prev[1];
+      const abz = sh.pos[2] - prev[2];
+      const length2 = abx * abx + aby * aby + abz * abz;
+      if (length2 < 0.01) continue;
+      const t = clamp(
+        ((l.x - prev[0]) * abx + (l.y - prev[1]) * aby + (l.z - prev[2]) * abz) / length2,
+        0,
+        1,
+      );
+      const px = prev[0] + abx * t;
+      const py = prev[1] + aby * t;
+      const pz = prev[2] + abz * t;
+      const d = Math.hypot(px - l.x, py - l.y, pz - l.z);
+      if (d > 3 && d < 16) {
+        this.flybyDone.add(sh.id);
+        this.shellWhizz([px, py, pz], d);
+      }
+    }
+    for (const id of this.shellPrev.keys()) if (!seen.has(id)) this.shellPrev.delete(id);
+    for (const id of this.flybyDone) if (!seen.has(id)) this.flybyDone.delete(id);
+  }
+
+  private flushBlocks(): void {
+    const p = this.blockPending;
+    if (p.n === 0 || !this.can('crunch', 40)) return;
+    const total = p.n;
+    const pos: Vec3 = [p.x / total, p.y / total, p.z / total];
+    const intensity = Math.min(0.15, 0.022 + total * 0.006);
+    const wood = p.wood / total;
+    const stone = p.stone / total;
+    const metal = p.metal / total;
+    if (wood > 0.2) {
+      this.noiseBurst(0.11, intensity * (0.65 + wood * 0.35), {
+        type: 'bandpass', freq: 1050, endFreq: 260, q: 1.1, pos,
+      });
+      this.tone(128, 0.1, intensity * 0.35, { type: 'triangle', endFreq: 82, pos });
+    }
+    if (stone > 0.2) {
+      this.noiseBurst(0.1, intensity * (0.75 + stone * 0.25), {
+        type: 'lowpass', freq: 680, endFreq: 150, pos,
+      });
+    }
+    if (metal > 0.2) {
+      this.noiseBurst(0.08, intensity * (0.55 + metal * 0.3), {
+        type: 'highpass', freq: 2200, endFreq: 650, pos,
+      });
+      this.tone(760 + metal * 260, 0.13, intensity * 0.42, {
+        type: 'sine', endFreq: 430, pos, reverb: 0.12,
+      });
+    }
+    p.n = 0;
+    p.x = 0;
+    p.y = 0;
+    p.z = 0;
+    p.wood = 0;
+    p.metal = 0;
+    p.stone = 0;
+  }
+
+  private flushChunks(): void {
+    const p = this.chunkPending;
+    if (p.n === 0 || !this.can('chunk', 110)) return;
+    const total = p.n;
+    const pos: Vec3 = [p.x / total, p.y / total, p.z / total];
+    const intensity = Math.min(0.13, 0.02 + total * 0.009);
+    const wood = p.wood / total;
+    const stone = p.stone / total;
+    const metal = p.metal / total;
+    if (wood > 0.2) {
+      this.noiseBurst(0.35, intensity, {
+        type: 'bandpass', freq: 620, endFreq: 150, q: 0.8, pos, reverb: 0.2,
+      });
+      this.tone(112, 0.28, intensity * 0.4, { type: 'triangle', endFreq: 64, pos });
+    }
+    if (stone > 0.2) {
+      this.noiseBurst(0.3, intensity * 0.9, {
+        type: 'lowpass', freq: 420, endFreq: 90, pos, reverb: 0.28,
+      });
+    }
+    if (metal > 0.2) {
+      this.noiseBurst(0.24, intensity * 0.8, {
+        type: 'bandpass', freq: 1700, endFreq: 480, q: 1, pos, reverb: 0.2,
+      });
+      this.tone(640, 0.3, intensity * 0.35, { type: 'sine', endFreq: 260, pos });
+    }
+    p.n = 0;
+    p.x = 0;
+    p.y = 0;
+    p.z = 0;
+    p.wood = 0;
+    p.metal = 0;
+    p.stone = 0;
+  }
+
+  private shellWhizz(pos: Vec3, dist: number): void {    const near = clamp(1 - dist / 16, 0, 1);
+    this.noiseBurst(0.12, 0.025 + near * 0.07, {
+      type: 'highpass', freq: 2800, endFreq: 650, pos, ref: 2.5, max: 50, air: false,
+    });
+    this.tone(1750, 0.11, 0.012 + near * 0.02, {
+      type: 'sine', endFreq: 880, pos, ref: 2.5, max: 50, air: false,
+    });
+  }
+
+  private fenceBreak(pos: Vec3, shield: boolean): void {
+    this.noiseBurst(0.32, shield ? 0.07 : 0.09, {
+      type: 'bandpass', freq: 1700, endFreq: 220, q: 0.9, pos, reverb: 0.28,
+    });
+    this.tone(shield ? 280 : 150, 0.42, shield ? 0.055 : 0.07, {
+      type: 'sawtooth', endFreq: 42, pos, filter: { type: 'lowpass', freq: 700 },
+    });
+    if (!shield) {
+      this.noiseBurst(0.8, 0.06, { type: 'lowpass', freq: 320, endFreq: 60, pos, reverb: 0.35 });
+    }
+  }
+
+  private shieldDeploy(pos: Vec3): void {
+    this.tone(130, 0.38, 0.045, { type: 'sawtooth', endFreq: 560, pos });
+    this.noiseBurst(0.35, 0.035, { type: 'bandpass', freq: 500, endFreq: 2400, q: 0.7, pos });
   }
 
   event(ev: SimEvent, localTankId: number, localTeam: number, winner: number | null): void {
     if (!this.ctx) return;
     switch (ev.kind) {
       case 'fire':
-        this.cannon(ev.pos, ev.owner === localTankId);
+        this.cannon(ev.pos, ev.owner === localTankId, ev.dir);
         break;
       case 'defenseFire':
         this.tone(1150, 0.045, 0.035, { type: 'square', endFreq: 720, pos: ev.pos });
@@ -537,12 +1078,19 @@ export class AudioEngine {
         this.beepSequence([880, 1040, 1280], 0.035, 0.025);
         break;
       case 'shellImpact':
-        this.impact(ev.pos);
+        this.impact(ev.pos, ev.surface);
         break;
-      case 'blockDestroyed':
-        this.blockBurst++;
-        this.crunch(ev.pos);
+      case 'blockDestroyed': {
+        const p = this.blockPending;
+        p.n++;
+        p.x += ev.pos[0];
+        p.y += ev.pos[1];
+        p.z += ev.pos[2];
+        if (ev.material === 'wood') p.wood++;
+        else if (ev.material === 'stone') p.stone++;
+        else p.metal++;
         break;
+      }
       case 'explosion':
         this.explosion(ev.pos, ev.source, ev.radius);
         break;
@@ -555,7 +1103,13 @@ export class AudioEngine {
         else this.tone(620, 0.12, 0.03, { type: 'square', pos: ev.pos });
         break;
       case 'kill':
-        this.noiseBurst(0.12, 0.08, { freq: 1800, endFreq: 500, type: 'bandpass' });
+        if (ev.what === 'missile') {
+          this.noiseBurst(0.16, 0.07, { type: 'highpass', freq: 2600, endFreq: 700, reverb: 0.2 });
+          this.tone(150, 0.2, 0.05, { type: 'sine', endFreq: 48 });
+        } else {
+          this.noiseBurst(0.5, 0.08, { type: 'lowpass', freq: 900, endFreq: 120, reverb: 0.4 });
+          this.tone(70, 0.55, 0.05, { type: 'sine', endFreq: 30 });
+        }
         break;
       case 'scanPing':
         this.ping(ev.pos, ev.owner === undefined || ev.owner === localTankId);
@@ -567,18 +1121,18 @@ export class AudioEngine {
         this.superHorn(ev.pos);
         break;
       case 'volcanoRumble':
-        this.noiseBurst(2.2, 0.05, { freq: 70, type: 'lowpass', max: 800 });
-        this.tone(33, 2.4, 0.035, { endFreq: 24, type: 'sine' });
+        this.noiseBurst(2.2, 0.05, { freq: 70, type: 'lowpass', max: 800, reverb: 0.5 });
+        this.tone(33, 2.4, 0.035, { endFreq: 24, type: 'sine', reverb: 0.4 });
         break;
       case 'volcanoErupt':
         this.explosion([0, 3, 0], 'volcano', 30);
-        this.noiseBurst(3.5, 0.08, { freq: 55, type: 'lowpass', max: 1000 });
+        this.noiseBurst(3.5, 0.08, { freq: 55, type: 'lowpass', max: 1000, reverb: 0.7 });
         break;
       case 'ionStorm':
         this.stormBurst();
         break;
       case 'meteorInbound':
-        this.tone(1400, 0.7, 0.045, { endFreq: 280, type: 'sine', pos: ev.pos, max: 400 });
+        this.tone(1400, 0.7, 0.045, { endFreq: 280, type: 'sine', pos: ev.pos, max: 400, reverb: 0.25 });
         break;
       case 'missileLock':
         if (ev.targetId === localTankId) this.warningBeeps(2);
@@ -590,7 +1144,7 @@ export class AudioEngine {
         else this.cadence([330, 277, 220], 0.18, 0.07);
         break;
       case 'bombTelegraph':
-        this.tone(900, 0.6, 0.03, { endFreq: 220, type: 'sine', pos: ev.pos, max: 350 });
+        this.tone(900, 0.6, 0.03, { endFreq: 220, type: 'sine', pos: ev.pos, max: 350, reverb: 0.15 });
         break;
       case 'powerupEarned': {
         const notes = ev.powerup === 'artillery' ? [440, 554, 659, 880]
@@ -616,14 +1170,27 @@ export class AudioEngine {
         break;
       case 'droneLaunched':
         this.tone(260, 0.18, 0.035, { type: 'sawtooth', endFreq: 520, pos: ev.pos });
+        this.noiseBurst(0.25, 0.025, { type: 'bandpass', freq: 900, endFreq: 1800, pos: ev.pos });
         break;
       case 'droneKilled':
         this.noiseBurst(0.12, 0.07, { type: 'bandpass', freq: 1400, endFreq: 500, pos: ev.pos });
+        this.tone(180, 0.22, 0.025, { type: 'sawtooth', endFreq: 60, pos: ev.pos });
         break;
       case 'aiOrder':
         if (ev.team === localTeam) this.beepSequence(ev.order === 'defend' ? [330, 330] : [520, 660], 0.06, 0.03);
         break;
-      case 'chunkDetached':
+      case 'chunkDetached': {
+        if (!ev.pos) break;
+        const p = this.chunkPending;
+        p.n++;
+        p.x += ev.pos[0];
+        p.y += ev.pos[1];
+        p.z += ev.pos[2];
+        if (ev.material === 'wood') p.wood++;
+        else if (ev.material === 'stone') p.stone++;
+        else p.metal++;
+        break;
+      }
       case 'rubbleChanged':
         break;
     }
@@ -635,9 +1202,13 @@ export class AudioEngine {
       case 'click':
         this.tone(760, 0.045, 0.025, { type: 'square' });
         break;
-      case 'hover':
+      case 'hover': {
+        const t = this.now() * 1000;
+        if (t - this.hoverAt < 55) return;
+        this.hoverAt = t;
         this.tone(1040, 0.025, 0.012, { type: 'sine' });
         break;
+      }
       case 'select':
         this.beepSequence([620, 880], 0.04, 0.025);
         break;
@@ -659,63 +1230,115 @@ export class AudioEngine {
       case 'lose':
         this.cadence([330, 277, 220], 0.18, 0.07);
         break;
+      case 'join':
+        this.beepSequence([440, 528, 660], 0.045, 0.024);
+        break;
+      case 'leave':
+        this.beepSequence([440, 370, 294], 0.055, 0.02);
+        break;
     }
   }
 
-  private cannon(pos: Vec3, local: boolean): void {
+  private cannon(pos: Vec3, local: boolean, dir?: Vec3): void {
+    const at = local ? undefined : pos;
+    const cone = local ? undefined : dir;
     this.noiseBurst(0.13, local ? 0.22 : 0.09, {
-      type: 'lowpass', freq: 2400, endFreq: 500, pos: local ? undefined : pos, ref: 18,
+      type: 'lowpass', freq: 2400, endFreq: 500, pos: at, ref: 18,
+      cone, reverb: local ? 0.12 : 0.22,
     });
     this.tone(local ? 92 : 80, 0.18, local ? 0.18 : 0.07, {
-      type: 'sine', endFreq: 42, pos: local ? undefined : pos, ref: 18,
+      type: 'sine', endFreq: 42, pos: at, ref: 18, cone,
     });
     this.noiseBurst(0.035, local ? 0.06 : 0.025, {
-      type: 'highpass', freq: 1800, pos: local ? undefined : pos, ref: 18,
+      type: 'highpass', freq: 1800, pos: at, ref: 18, cone,
     });
   }
 
-  private impact(pos: Vec3): void {
+  private impact(pos: Vec3, surface?: 'tank' | 'structure' | 'fence' | 'ground'): void {
     if (!this.can('impact', 22)) return;
-    this.noiseBurst(0.07, 0.06, { type: 'bandpass', freq: 1100, endFreq: 380, pos });
-    this.tone(170, 0.06, 0.025, { endFreq: 90, pos });
-  }
-
-  private crunch(pos: Vec3): void {
-    if (!this.can('crunch', 38)) return;
-    const intensity = Math.min(0.12, 0.025 + this.blockBurst * 0.004);
-    this.blockBurst = 0;
-    this.noiseBurst(0.09, intensity, { type: 'lowpass', freq: 900, endFreq: 240, pos, model: 'equalpower' });
+    if (surface === 'fence') {
+      this.noiseBurst(0.1, 0.06, { type: 'highpass', freq: 3200, endFreq: 900, pos, reverb: 0.15 });
+      this.tone(1450, 0.12, 0.03, { type: 'sawtooth', endFreq: 420, pos });
+      return;
+    }
+    if (surface === 'tank') {
+      this.noiseBurst(0.08, 0.075, { type: 'bandpass', freq: 1900, endFreq: 600, pos });
+      this.tone(860, 0.13, 0.035, { type: 'sine', endFreq: 380, pos, reverb: 0.1 });
+      return;
+    }
+    if (surface === 'structure') {
+      this.noiseBurst(0.09, 0.07, { type: 'lowpass', freq: 900, endFreq: 220, pos });
+      this.tone(220, 0.08, 0.03, { endFreq: 90, pos });
+      return;
+    }
+    this.noiseBurst(0.08, 0.05, { type: 'lowpass', freq: 1100, endFreq: 260, pos });
+    this.tone(150, 0.07, 0.02, { endFreq: 70, pos });
   }
 
   private explosion(pos: Vec3, source: string, radius: number): void {
-    const heavy = source === 'volcano' || source === 'meteor' || source === 'artillery' || source === 'bomb';
+    const heavy = source === 'volcano' || source === 'meteor' || source === 'artillery'
+      || source === 'bomb' || source === 'selfDestruct';
     const close = source === 'airburst' || source === 'drone' || source === 'caltrops';
+    const buried = source === 'mine';
+    const metal = source === 'caltrops' || source === 'drone';
+    if (heavy) this.duckUntil = Math.max(this.duckUntil, this.now() + 1.2);
     const dur = heavy ? 1.1 : close ? 0.22 : 0.55;
     const peak = clamp((heavy ? 0.16 : close ? 0.07 : 0.11) + radius * 0.004, 0.05, 0.22);
     this.noiseBurst(dur, peak, {
-      type: 'lowpass', freq: heavy ? 480 : 1500, endFreq: heavy ? 60 : 180,
+      type: heavy ? 'lowpass' : metal ? 'highpass' : 'lowpass',
+      freq: heavy ? 480 : buried ? 600 : metal ? 2600 : 1500,
+      endFreq: heavy ? 60 : buried ? 90 : metal ? 700 : 180,
       pos, ref: heavy ? 22 : 14, max: heavy ? 500 : 280,
+      reverb: heavy ? 0.5 : buried ? 0.12 : 0.2,
     });
-    this.tone(heavy ? 46 : 72, dur * 0.9, peak * 0.7, {
+    this.tone(heavy ? 46 : buried ? 55 : 72, dur * 0.9, peak * 0.7, {
       type: 'sine', endFreq: 22, pos, ref: heavy ? 22 : 14, max: heavy ? 500 : 280,
+      reverb: heavy ? 0.4 : 0,
     });
     if (source === 'ammo' || source === 'volcano') {
-      this.noiseBurst(dur * 1.2, peak * 0.45, { type: 'lowpass', freq: 300, endFreq: 80, pos });
+      this.noiseBurst(dur * 1.2, peak * 0.45, { type: 'lowpass', freq: 300, endFreq: 80, pos, reverb: 0.35 });
+    }
+    if (metal) {
+      this.noiseBurst(0.18, peak * 0.25, { type: 'bandpass', freq: 2200, endFreq: 700, pos });
     }
   }
 
   private missileLaunch(pos: Vec3): void {
-    this.noiseBurst(0.45, 0.055, { type: 'bandpass', freq: 900, endFreq: 240, pos, max: 400 });
+    this.noiseBurst(0.45, 0.055, { type: 'bandpass', freq: 900, endFreq: 240, pos, max: 400, reverb: 0.2 });
     this.tone(160, 0.5, 0.035, { type: 'sawtooth', endFreq: 70, pos, max: 400 });
   }
 
   private siren(pos?: Vec3): void {
-    void pos;
-    this.cadence([440, 660, 440, 660], 0.18, 0.05);
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const start = ctx.currentTime;
+    for (let i = 0; i < 4; i++) {
+      const t = start + i * 0.18;
+      const o = ctx.createOscillator();
+      o.type = 'square';
+      o.frequency.value = i % 2 ? 660 : 440;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.045, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      o.connect(g);
+      const extras = this.route(g, { pos, ref: 10, max: 300 });
+      o.start(t);
+      o.stop(t + 0.17);
+      o.onended = () => {
+        try {
+          o.disconnect();
+          g.disconnect();
+          for (const extra of extras) extra.disconnect();
+        } catch { /* already gone */ }
+      };
+    }
   }
 
   private superHorn(pos?: Vec3): void {
-    this.tone(70, 0.7, 0.07, { type: 'sawtooth', endFreq: 52, pos, filter: { type: 'lowpass', freq: 300 } });
+    this.tone(70, 0.7, 0.07, {
+      type: 'sawtooth', endFreq: 52, pos, filter: { type: 'lowpass', freq: 300 }, reverb: 0.25,
+    });
     this.tone(105, 0.7, 0.045, { type: 'triangle', endFreq: 78, pos });
   }
 

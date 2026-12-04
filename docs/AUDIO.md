@@ -3,11 +3,15 @@
 *M6 sound design and implementation inventory. Everything is synthesized at
 runtime with the Web Audio API; the repo must remain free of audio files.*
 
-> **Implementation status:** first procedural pass live in
+> **Implementation status:** complete first-pass soundscape in
 > `packages/client/src/audio.ts` — local engine/tread/servo, nearby enemy
-> engines, bomber/volcano/storm ambience, all current `SimEvent` mappings,
-> abilities/rewards/TDM cues, and UI clicks. Remaining polish is noted at the
-> end of this document.
+> engines, drone rotors, missile motors with Doppler, bomber/volcano/storm
+> ambience, gate hum, all current `SimEvent` mappings, abilities/rewards/TDM
+> cues, shell flybys, material-aware impacts, and UI/lobby feedback.
+>
+> Spatial work includes HRTF panners, an 8–12 m near field, distance-based air
+> absorption, directional cannon cones, a synthesized arena reverb send, and
+> distance culling. See **Spatial experiments** below.
 
 ## Goals
 
@@ -187,20 +191,43 @@ These are driven from current client/sim state rather than one-shot events.
 Most one-shots can come from existing `SimEvent`s, but these need small
 additions or client-side state detection:
 
-1. **Block material:** add `type: BlockType` (and optionally `structureKind`)
-   to `blockDestroyed` so wood, metal and stone crunches differ.
-2. **Shell impact surface:** add `surface: 'tank' | 'structure' | 'ground'` to
-   `shellImpact`.
+1. **Block material (done):** `blockDestroyed` now carries `material` —
+   `metal` for tanks, `wood` for pines, `stone` for structures.
+2. **Shell impact surface (done):** `shellImpact` now carries `surface` —
+   `tank`, `structure`, `fence`, or `ground`.
 3. **Tank damage:** add a `tankHit` event with target id, attacker id, amount
    and subsystem; a client can otherwise only infer damage by diffing status.
 4. **Tank/structure contact:** add a ram/contact event for speed-scaled impacts.
-5. **Ability/fence events:** `shieldDeployed`, `shieldHit`, `shieldBroken`,
-   `gateHit`, and a repair tick event.
+5. **Ability/fence events:** shield/gate hit and break are now derived from
+   `fence` state plus `surface: 'fence'`; a repair tick event would still help.
 6. **Capture state transitions:** currently derivable from `captures`, but
    explicit `captureStarted`/`captureContested` events would reduce polling.
 
 These should be added to the sim event union; they are cheap and keep audio
 logic out of render-state archaeology.
+
+## Spatial experiments
+
+The first spatial pass goes beyond simple left/right panning:
+
+- **HRTF + near field.** World one-shots and loops use `PannerNode` with
+  HRTF panning. Cannons use a 70°/165° cone so fire aimed away from the
+  listener is duller; explosions stay omnidirectional.
+- **Air absorption.** Sounds farther than ~14 m get a progressive lowpass
+  (16 kHz down to ~600 Hz at the far edge). Distant fights are muffled while
+  nearby threats stay sharp.
+- **Synthesized arena reverb.** A 1.5 s stereo impulse is generated from
+  decorrelated decaying noise and fed by sends from large blasts, gate breaks,
+  and heavy impacts. It adds a shared outdoor tail without files.
+- **Doppler.** Missile motor loops track radial velocity and shift pitch as
+  they close or pass; shell motion is sampled per frame for flyby whooshes.
+- **Shell flybys.** Each shell segment is tested against the listener; a
+  high-passed sweep fires only when the closest approach is 3–16 m away.
+- **Moving loops.** Up to four nearby enemy engines, three drones, and three
+  missiles are spatialized at once; distant or dead sources are stopped and
+  disconnected rather than merely muted.
+- **Directional ambience.** Gate hum follows the nearest living gate, and the
+  bomber engine tracks its flight path.
 
 ## Mix and performance rules
 
@@ -221,13 +248,14 @@ logic out of render-state archaeology.
 
 1. **Core:** `audio.ts`, unlock gesture, master/SFX buses, noise buffer,
    compressor, positional helper, local engine/tread/servo, cannon fire,
-   shell impacts, explosions, UI click.
+   shell impacts, explosions, UI click. **Done.**
 2. **Combat feedback:** tank hits, block materials, death/kill, self-destruct,
-   missile lock/launch, powerup rewards.
+   missile lock/launch, powerup rewards. **Done; material tags now come from
+   the sim.**
 3. **Objectives and hazards:** TDM gates/turrets/drones/captures, abilities,
-   volcano/storm/lava/meteors.
+   volcano/storm/lava/meteors. **Done, including gate hum and fence break.**
 4. **Polish:** enemy engine/drone/missile loops, shell flybys, ducking, voice
-   budget, final mix and volume defaults.
+   budget, final mix and volume defaults. **Done except final by-ear mix.**
 
 ## Acceptance
 

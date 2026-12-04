@@ -1008,6 +1008,16 @@ const dist = (a: V3, b: V3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2]
 
 type Damaged = Map<BlockGrid, GridCtx>;
 
+function cellMaterial(ctx: GridCtx): 'metal' | 'wood' | 'stone' {
+  if (ctx.tank) return 'metal';
+  return ctx.structure?.kind === 'pine' ? 'wood' : 'stone';
+}
+
+function cellSurface(ctx: GridCtx): 'tank' | 'structure' | 'ground' {
+  if (ctx.tank) return 'tank';
+  return ctx.structure ? 'structure' : 'ground';
+}
+
 function destroyCell(w: World, ctx: GridCtx, c: V3, damaged: Damaged, by: number | null, source: 'shell' | Blast['source'] = 'shell'): void {
   const b = getCell(ctx.g, c[0], c[1], c[2]);
   if (!b) return;
@@ -1024,7 +1034,7 @@ function destroyCell(w: World, ctx: GridCtx, c: V3, damaged: Damaged, by: number
       w.lastHitBy.set(ctx.tank.id, null);
     }
   }
-  w.events.push({ kind: 'blockDestroyed', pos: wp, by });
+  w.events.push({ kind: 'blockDestroyed', pos: wp, by, material: cellMaterial(ctx) });
   if (b.type === 'ammo') {
     w.pendingExplosions.push({ pos: wp, radius: EXPLOSION_RADIUS, damage: EXPLOSION_DAMAGE, source: 'ammo', by });
   }
@@ -1117,7 +1127,7 @@ function stepShells(w: World, damaged: Damaged): void {
           by: mine.owner < 0 ? null : mine.owner,
         });
         sh.alive = false;
-        w.events.push({ kind: 'shellImpact', pos: [mine.x, 0.4, mine.z] });
+        w.events.push({ kind: 'shellImpact', pos: [mine.x, 0.4, mine.z], surface: 'ground' });
         hazardHit = true;
         break;
       }
@@ -1135,7 +1145,7 @@ function stepShells(w: World, damaged: Damaged): void {
           by: field.owner < 0 ? null : field.owner,
         });
         sh.alive = false;
-        w.events.push({ kind: 'shellImpact', pos: [field.x, 0.4, field.z] });
+        w.events.push({ kind: 'shellImpact', pos: [field.x, 0.4, field.z], surface: 'ground' });
         hazardHit = true;
         break;
       }
@@ -1170,7 +1180,7 @@ function stepShells(w: World, damaged: Damaged): void {
       sh.pos = add(sh.pos, mul(sh.dir, tF));
       sh.alive = false;
       if (hitFence.charges !== undefined) hitFence.charges--;
-      w.events.push({ kind: 'shellImpact', pos: [...sh.pos] });
+      w.events.push({ kind: 'shellImpact', pos: [...sh.pos], surface: 'fence' });
       continue;
     }
     for (const cand of cands) {
@@ -1187,14 +1197,14 @@ function stepShells(w: World, damaged: Damaged): void {
         // Maze walls stop fire cold instead of leaking blocks through the
         // normal penetration path.
         sh.alive = false;
-        w.events.push({ kind: 'shellImpact', pos: wp });
+        w.events.push({ kind: 'shellImpact', pos: wp, surface: 'structure' });
         break;
       }
       const cost = PEN_COST[b.type];
       if (sh.budget < cost) {
         damageCell(w, cand.ctx, cand.cell, 1, damaged, sh.owner);
         sh.alive = false;
-        w.events.push({ kind: 'shellImpact', pos: wp });
+        w.events.push({ kind: 'shellImpact', pos: wp, surface: cellSurface(cand.ctx) });
         break;
       }
       sh.budget -= cost;
@@ -1206,13 +1216,13 @@ function stepShells(w: World, damaged: Damaged): void {
       sh.pos = add(sh.pos, mul(sh.dir, tF));
       sh.alive = false;
       if (hitFence.charges !== undefined) hitFence.charges--;
-      w.events.push({ kind: 'shellImpact', pos: [...sh.pos] });
+      w.events.push({ kind: 'shellImpact', pos: [...sh.pos], surface: 'fence' });
       continue;
     }
     sh.pos = add(sh.pos, mul(sh.dir, step));
     if (sh.pos[1] < 0) {
       sh.alive = false;
-      w.events.push({ kind: 'shellImpact', pos: [sh.pos[0], 0, sh.pos[2]] });
+      w.events.push({ kind: 'shellImpact', pos: [sh.pos[0], 0, sh.pos[2]], surface: 'ground' });
     } else if (Math.abs(sh.pos[0]) > w.arenaHalf || Math.abs(sh.pos[2]) > w.arenaHalf) {
       sh.alive = false;
     }
@@ -1277,7 +1287,7 @@ function spawnChunk(w: World, ctx: GridCtx, cells: V3[], types: BlockType[]): vo
     cells: cells.map((_c, i) => ({ off: sub(wps[i], cen), type: types[i] ?? 'hull' })),
   };
   w.chunks.push(chunk);
-  w.events.push({ kind: 'chunkDetached', id: chunk.id });
+  w.events.push({ kind: 'chunkDetached', id: chunk.id, pos: [...cen], material: cellMaterial(ctx) });
 }
 
 function stepIntegrity(w: World, damaged: Damaged): void {

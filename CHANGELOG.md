@@ -6,6 +6,16 @@ All notable changes to VECTORZONE are recorded here.
 
 ### Added
 
+- Procedural Web Audio soundscape: local engine/tread/servo loops, nearby
+  enemy engines, drone rotors, missile motors, bomber/volcano/storm ambience,
+  gate hum, weapons, explosions, abilities, rewards, TDM cues, and UI/lobby
+  feedback. No audio files.
+- Spatial audio pass: HRTF panning, distance air absorption, directional
+  cannon cones, shell flybys, Doppler missile pitch, and a synthesized arena
+  reverb tail.
+- Material-aware `blockDestroyed` events (`metal`/`wood`/`stone`) and
+  `shellImpact` surfaces (`tank`/`structure`/`fence`/`ground`) for differentiated
+  impact and destruction sounds.
 - Protocol v5 snapshots for tanks, shells, missiles, mines, caltrops, fences,
   drones, telegraphs, lava pools, storm state, volcano state, and the bomber.
 - Browser multiplayer client with per-player camera/HUD, command upload, and

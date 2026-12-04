@@ -34,9 +34,11 @@ asset downloads.
   lines. Distance culling uses hysteresis and hides at the fog wall.
 - **Synthesized soundscape.** Engine, treads, servos, weapons, explosions,
   abilities, rewards, TDM objectives, and arena ambience are generated at
-  runtime with Web Audio. No audio files.
+  runtime with Web Audio. HRTF panning, air absorption, directional gunfire,
+  shell flybys, Doppler missiles, and a synthesized arena reverb place the
+  fight in space. No audio files.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
-  and covered by 346 tests.
+  and covered by 347 tests.
 
 ## Play
 
@@ -261,7 +263,8 @@ and the tests execute it headlessly.
   fat lines; post-processing adds bloom and CRT scanlines, with 8× MSAA and
   FXAA for edge stability.
 - **Procedural audio.** Web Audio oscillators and filtered noise drive the
-  engine, weapons, UI, and ambience; positional sounds use HRTF panning.
+  engine, weapons, UI, and ambience; positional sounds use HRTF panning with
+  distance air absorption, directional cones, and a synthesized reverb tail.
 - **No runtime assets.** The shipped client is fully procedural; `npm run check`
   rejects binary runtime assets.
 - **Stable culling.** Structures and tanks cull at the fog wall with hysteresis;
@@ -271,8 +274,8 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **346** |
-| Client size | **258.7 KB gzipped total** (game 203.7 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
+| Tests | **347** |
+| Client size | **262.4 KB gzipped total** (game 207.3 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

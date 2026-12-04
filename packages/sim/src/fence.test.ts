@@ -19,11 +19,17 @@ describe('energy fences & scan tower (5f)', () => {
     const sh: Shell = { id: 900, owner: -1, pos: [0, 1, 60], dir: [0, 0, 1], budget: 40, alive: true };
     w.shells.push(sh);
     let impact = false;
+    let surface: string | undefined;
     for (let i = 0; i < 20; i++) {
       stepWorld(w, [N]);
-      impact ||= w.events.some((e) => e.kind === 'shellImpact');
+      for (const e of w.events) {
+        if (e.kind !== 'shellImpact') continue;
+        impact = true;
+        surface = e.surface;
+      }
     }
     expect(impact).toBe(true);
+    expect(surface).toBe('fence');
     expect(w.shells.length).toBe(0);
   });
 

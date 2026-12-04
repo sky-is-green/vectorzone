@@ -8,6 +8,31 @@
 > `docs/learn/playtest-2026-12-01.md`. M7 networking checks are **N/A** for
 > this single-player build.
 
+> **M6 audio play-test: pending.** The procedural/spatial soundscape is
+> implemented and automated checks pass, but nobody has listened to the final
+> mix. Use the short checklist in **Audio (M6)** below and record findings in
+> `docs/learn/playtest-2026-12-04-audio.md`.
+
+## Audio (M6) — needs human ears
+
+- [ ] First click on the menu produces a quiet blip, not silence or a loud pop.
+- [ ] Engine pitch rises and falls with speed; treads go quiet when stopped.
+- [ ] Turret/gun servos track input without clicks or zipper noise.
+- [ ] Local cannon is punchy; remote cannon clearly tells left/right and range.
+- [ ] A shell passing within ~10 m gives a readable flyby whoosh.
+- [ ] Distant explosions are muffled and reverberant; nearby hits are sharp.
+- [ ] Wood, stone, and metal destruction sound distinct.
+- [ ] Tree canopy collapse has a weighty wood crack, not a tiny tick.
+- [ ] Missile approach rises in pitch and pans as it passes.
+- [ ] Drone rotors are locatable by ear before the drone is visible.
+- [ ] Gate hum is audible near a base gate and stops when it drops.
+- [ ] Shield raise, shield/gate hits, and shield break are distinguishable.
+- [ ] Lobby join/leave/ready and the 3-2-1 countdown are present but quiet.
+- [ ] `vol` and `sfx` sliders work; zero is silent; settings survive reload.
+- [ ] Tab away suspends audio; returning resumes without a restart.
+- [ ] A 4v4 TDM fight with drones/missiles never clips or turns to mush.
+- [ ] Overall mix: weapons/warnings above engine, ambience below both.
+
 ## Why this exists
 
 After M1 (2026-11-25), automated browser probes confirmed every control mechanic

@@ -83,10 +83,10 @@ export type SimEvent =
   | { kind: 'fire'; pos: V3; dir: V3; owner: number }
   | { kind: 'defenseFire'; pos: V3; dir: V3; owner: number; missileId: number; shotNumber: number; canHit: boolean }
   | { kind: 'defenseVolley'; defenderId: number; count: number; pos: V3 }
-  | { kind: 'shellImpact'; pos: V3 }
-  | { kind: 'blockDestroyed'; pos: V3; by: number | null }
+  | { kind: 'shellImpact'; pos: V3; surface?: 'tank' | 'structure' | 'fence' | 'ground' }
+  | { kind: 'blockDestroyed'; pos: V3; by: number | null; material?: 'metal' | 'wood' | 'stone' }
   | { kind: 'explosion'; pos: V3; radius: number; damage: number; source: Blast['source'] | 'airburst' }
-  | { kind: 'chunkDetached'; id: number }
+  | { kind: 'chunkDetached'; id: number; pos?: V3; material?: 'metal' | 'wood' | 'stone' }
   | { kind: 'tankKilled'; id: number; pos: V3; by: number | null; cause?: 'core' | 'selfDestruct'; source?: 'shell' | Blast['source'] }
   | { kind: 'selfDestructArmed'; id: number; pos: V3; seconds: number }
   | { kind: 'kill'; id: number; what: 'missile' | 'bomber'; by: number | null }

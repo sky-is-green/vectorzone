@@ -194,6 +194,9 @@ let mp: MpSession | null = null;
 let mpLocalPlayer: PlayerSnapshot | null = null;
 let mpLobby: LobbyState | null = null;
 let mpLobbyStatus: HTMLElement | null = null;
+let mpKnownPlayers: Set<number> | null = null;
+let mpKnownReady = new Set<number>();
+let mpCountdownSecond = -1;
 let mpScoreboard: HTMLElement | null = null;
 let mpScoreboardVisible = false;
 let mpPlayerMap = new Map<number, PlayerSnapshot>();
@@ -371,19 +374,27 @@ function updateLobbyStatus(): void {
   if (!mpLobbyStatus) return;
   if (mpReconnecting) {
     mpLobbyStatus.textContent = 'RECONNECTING…';
+    mpCountdownSecond = -1;
     return;
   }
   if (!mpLobby) {
     mpLobbyStatus.textContent = 'CONNECTING…';
+    mpCountdownSecond = -1;
     return;
   }
   if (mpLobby.countdownEndsAt) {
     const left = Math.max(0, mpLobby.countdownEndsAt - Date.now());
+    const second = Math.ceil(left / 1000);
+    if (second > 0 && second <= 3 && second !== mpCountdownSecond) {
+      mpCountdownSecond = second;
+      audio.ui('countdown');
+    }
     mpLobbyStatus.textContent = left > 0
       ? `STARTING IN ${(left / 1000).toFixed(1)}S`
       : 'STARTING…';
     return;
   }
+  mpCountdownSecond = -1;
   const connected = mpLobby.players.length;
   if (connected < 2) {
     mpLobbyStatus.textContent = 'WAITING FOR PLAYERS';
@@ -1244,6 +1255,13 @@ document.addEventListener('click', (e) => {
   const el = e.target instanceof Element ? e.target.closest('button') : null;
   if (el) audio.ui('click');
 });
+document.addEventListener('pointerover', (e) => {
+  const el = e.target instanceof Element ? e.target.closest('button') : null;
+  if (el && !(el as HTMLButtonElement).disabled) audio.ui('hover');
+}, { passive: true });
+document.addEventListener('change', (e) => {
+  if (e.target instanceof HTMLSelectElement) audio.ui('select');
+});
 document.addEventListener('visibilitychange', () => audio.setHidden(document.hidden));
 
 // --- touch controls (phones/tablets) -------------------------------------
@@ -1910,6 +1928,8 @@ let fpsWindow = 0;
 let fps = 0;
 
 const startMenu = createStartMenu(settings, applySettings, () => {
+  audio.unlock();
+  audio.ui('start');
   gameStarted = true;
   consumeOneShots();
   accumulator = 0;
@@ -2163,11 +2183,22 @@ if (demoMode) {
         setTimeout(() => window.location.assign(url.toString()), 120);
         return;
       }
+      const ids = new Set(lobby.players.map((p) => p.id));
+      if (mpKnownPlayers) {
+        for (const id of ids) if (!mpKnownPlayers.has(id)) audio.ui('join');
+        for (const id of mpKnownPlayers) if (!ids.has(id)) audio.ui('leave');
+      }
+      mpKnownPlayers = ids;
+      const ready = new Set(lobby.ready);
+      for (const id of ready) if (!mpKnownReady.has(id)) audio.ui('ready');
+      mpKnownReady = ready;
       renderLobby(lobby);
     };
     session.onStarted = () => {
       mpLobby = null;
       mpLobbyStatus = null;
+      audio.unlock();
+      audio.ui('start');
       gameStarted = true;
       consumeOneShots();
       accumulator = 0;
