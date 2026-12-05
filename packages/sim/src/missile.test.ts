@@ -437,27 +437,29 @@ describe('missile point defense', () => {
     expect(w.missiles).toHaveLength(0);
   });
 
-  it('hard mode AI intercepts a close targeted missile', () => {
+  it('hard mode AI shoots down a close targeted missile with its cannon', () => {
     const w = quietWorld();
     w.tanks[0].alive = false;
-    const ai = createEnemyTank(1, 'slow', 0, 0, 0);
+    const ai = createEnemyTank(90, 'slow', 0, 0, 0);
     ai.spawnTick = -1000;
     w.tanks.push(ai);
-    w.brains.set(1, createBrain('slow'));
+    w.brains.set(90, createBrain('slow'));
     w.hardMode = true;
     w.missiles.push(missile({
       id: 901,
       pos: [0, 2, 16],
       dir: [0, -0.05, -1],
-      targetId: 1,
+      targetId: 90,
     }));
-    stepWorld(w, [N]);
-    expect(w.events.some((e) => e.kind === 'defenseFire' && e.owner === 1)).toBe(true);
+    let fired = false;
     let intercepted = false;
-    for (let i = 0; i < 40 && w.missiles.length; i++) {
+    for (let i = 0; i < 120 && w.missiles.length; i++) {
       stepWorld(w, [N]);
-      intercepted ||= w.events.some((e) => e.kind === 'kill' && e.what === 'missile' && e.by === 1);
+      fired ||= w.events.some((e) => e.kind === 'fire' && e.owner === 90);
+      intercepted ||= w.events.some((e) => e.kind === 'kill' && e.what === 'missile' && e.by === 90);
     }
+    expect(w.tanks.find((t) => t.id === 90)!.pointDefense).toBe(false);
+    expect(fired).toBe(true);
     expect(intercepted).toBe(true);
     expect(w.missiles).toHaveLength(0);
   });

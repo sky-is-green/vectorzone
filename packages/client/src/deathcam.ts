@@ -21,7 +21,12 @@ export interface DeathLabelInput {
 }
 
 export function killedByLabel(input: DeathLabelInput): string {
-  if (input.cause === 'selfDestruct' || input.source === 'selfDestruct') return 'SELF-DESTRUCT';
+  if (input.cause === 'selfDestruct' || input.source === 'selfDestruct') {
+    if (input.by !== null) {
+      return input.killerKind === 'super' ? `SUPERTANK AI-${input.by}` : `AI-${input.by}`;
+    }
+    return 'SELF-DESTRUCT';
+  }
   if (input.source === 'missile') return 'MISSILE';
   if (input.source === 'bomb') return 'BOMBER';
   if (input.source === 'volcano') return 'VOLCANO';

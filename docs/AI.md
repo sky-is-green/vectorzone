@@ -169,9 +169,11 @@ Every knob is per-map/per-mode tunable data — the "tone it down" dial is a con
 **Hard mode:** `OPTIONS → hard mode` sets `World.hardMode`; director mode
 forces it on. Hard AI spends attention on the closest visible target (with a
 small grace band), plans around mines, caltrops, lava, and incoming-fire
-telegraphs, intercepts missiles targeting it, and uses full intercept lead with
-no aim cone. Turret slew, perception ticks, LOS checks, cooldowns, and all other
-fairness rules still apply.
+telegraphs, and shoots down incoming missiles with its own cannon. It earns and
+uses the normal kill-streak rewards at the usual thresholds. Hard-mode gunnery
+uses tighter long-range alignment, full intercept lead, and no aim cone.
+Turret slew, perception ticks, LOS checks, cooldowns, and all other fairness
+rules still apply. Point defense tracers remain exclusive to supertanks.
 
 ---
 

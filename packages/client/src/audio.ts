@@ -1167,9 +1167,11 @@ export class AudioEngine {
         break;
       }
       case 'powerupUsed':
-        if (ev.powerup === 'missile') this.missileLaunch([0, 1, 0]);
-        else if (ev.powerup === 'supertank') this.superHorn([0, 1, 0]);
-        else if (ev.powerup === 'bomber') this.siren([0, 10, 0]);
+        if (ev.owner === undefined || (localAttached && ev.owner === localTankId)) {
+          if (ev.powerup === 'missile') this.missileLaunch([0, 1, 0]);
+          else if (ev.powerup === 'supertank') this.superHorn([0, 1, 0]);
+          else if (ev.powerup === 'bomber') this.siren([0, 10, 0]);
+        }
         break;
       case 'artilleryCalled':
         this.siren(ev.pos);

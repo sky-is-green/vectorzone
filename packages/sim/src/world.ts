@@ -222,6 +222,8 @@ export interface World {
   tanks: Tank[];
   /** Human player records, keyed by stable human tank id (0..N-1). */
   players: Map<number, PlayerState>;
+  /** Hard-mode AI kill-streak state, keyed by mobile AI tank id. */
+  aiRewards: Map<number, { streak: number; powerups: PowerupTokens }>;
   /** True when the world hosts more than one human (multiplayer FFA rules). */
   multiplayer: boolean;
   /** Hard mode: closest-target attention, hazard avoidance, missile defense,
@@ -698,6 +700,7 @@ export function createWorld(
       return createTank(i, spawn.x, spawn.z, spawn.heading, 0, true);
     }),
     players: new Map<number, PlayerState>(),
+    aiRewards: new Map(),
     multiplayer,
     hardMode: false,
     bases,
@@ -816,18 +819,29 @@ export function isPilotingBomber(w: World, t: Tank): boolean {
 
 function playerPowerups(w: World, tankId: number): PowerupTokens | undefined {
   if (tankId === 0) return w.powerups;
-  return w.players.get(tankId)?.powerups;
+  return w.players.get(tankId)?.powerups ?? w.aiRewards.get(tankId)?.powerups;
 }
 
 function playerStreak(w: World, tankId: number): number {
   if (tankId === 0) return w.playerStreak;
-  return w.players.get(tankId)?.streak ?? 0;
+  return w.players.get(tankId)?.streak ?? w.aiRewards.get(tankId)?.streak ?? 0;
 }
 
 function setPlayerStreak(w: World, tankId: number, value: number): void {
   const p = w.players.get(tankId);
   if (p) p.streak = value;
+  const r = w.aiRewards.get(tankId);
+  if (r) r.streak = value;
   if (tankId === 0) w.playerStreak = value;
+}
+
+function aiRewards(w: World, tankId: number): { streak: number; powerups: PowerupTokens } {
+  let r = w.aiRewards.get(tankId);
+  if (!r) {
+    r = { streak: 0, powerups: emptyPowerups() };
+    w.aiRewards.set(tankId, r);
+  }
+  return r;
 }
 
 function playerScore(w: World, tankId: number): number {
@@ -1318,20 +1332,13 @@ function stepIntegrity(w: World, damaged: Damaged): void {
       if (ctx.tank && ctx.part === 'hull') {
         ctx.tank.alive = false;
         const by = w.lastHitBy.get(ctx.tank.id) ?? null;
-        const killer = by === null ? undefined : w.tanks.find((x) => x.id === by);
         w.events.push({ kind: 'tankKilled', id: ctx.tank.id, pos: [ctx.tank.x, 1, ctx.tank.z], by, cause: 'core', source: w.lastHitSource.get(ctx.tank.id) ?? 'shell' });
-        if (w.mode === 'tdm' && killer && killer.team !== ctx.tank.team) {
-          w.teamScores[killer.team] += 1;
-        }
-        if (by !== null && isHumanId(w, by) && killer && isHostile(w, killer, ctx.tank)) {
-          awardHumanKill(w, by);
-          if (!ctx.tank.human) {
-            const brain = w.brains.get(ctx.tank.id);
-            addPlayerScore(w, by, brain?.kind === 'super' ? SCORE_VALUES.super : SCORE_VALUES.slow);
-          }
-        }
+        creditKill(w, ctx.tank, by);
         if (ctx.tank.human) markPlayerDeath(w, ctx.tank);
-        else noteAiDeath(w, ctx.tank);
+        else {
+          resetAiRewards(w, ctx.tank.id);
+          noteAiDeath(w, ctx.tank);
+        }
         const tctx = ctxs.find((c) => c.tank === ctx.tank && c.part === 'turret');
         if (tctx && !processed.has(tctx.g)) {
           processed.add(tctx.g);
@@ -1354,6 +1361,7 @@ function stepSelfDestruct(w: World, damaged: Damaged): void {
       // Gun loss auto-arms; a drive-zero manual arming is already counted
       // below even if the gun survived.
       if (countType(t.turret, 'gun') > 0) continue;
+      t.selfDestructBy = w.lastHitBy.get(t.id) ?? null;
       t.selfDestructTick = w.tick + SELF_DESTRUCT_TICKS;
       w.events.push({ kind: 'selfDestructArmed', id: t.id, pos: [t.x, 1, t.z], seconds: 10 });
       continue;
@@ -1373,9 +1381,14 @@ function stepSelfDestruct(w: World, damaged: Damaged): void {
       damaged.set(g, ctx);
     }
     t.alive = false;
-    w.events.push({ kind: 'tankKilled', id: t.id, pos: [t.x, 1, t.z], by: null, cause: 'selfDestruct', source: 'selfDestruct' });
+    const by = t.selfDestructBy ?? null;
+    w.events.push({ kind: 'tankKilled', id: t.id, pos: [t.x, 1, t.z], by, cause: 'selfDestruct', source: 'selfDestruct' });
+    creditKill(w, t, by);
     if (t.human) markPlayerDeath(w, t);
-    else noteAiDeath(w, t);
+    else {
+      resetAiRewards(w, t.id);
+      noteAiDeath(w, t);
+    }
   }
 }
 
@@ -1473,6 +1486,32 @@ function stepAiAbilities(w: World): void {
   }
 }
 
+function stepAiRewards(w: World): void {
+  if (!w.hardMode || w.tick % 30 !== 0) return;
+  const ids = w.tanks
+    .filter((t) => t.alive && t.human !== true && !t.stationary && w.aiRewards.has(t.id))
+    .map((t) => t.id);
+  for (const id of ids) {
+    const t = w.tanks.find((x) => x.id === id);
+    if (!t?.alive) continue;
+    const rewards = w.aiRewards.get(id);
+    if (!rewards) continue;
+    if (rewards.powerups.supertank) {
+      usePowerup(w, t, 'supertank');
+      continue;
+    }
+    if (rewards.powerups.bomber) {
+      usePowerup(w, t, 'bomber');
+      continue;
+    }
+    if (rewards.powerups.missile) {
+      usePowerup(w, t, 'missile');
+      continue;
+    }
+    if (rewards.powerups.artillery) usePowerup(w, t, 'artillery');
+  }
+}
+
 function deployCaltrops(w: World, t: Tank): void {
   const ability = w.abilities.get(t.id);
   if (!ability || ability.id !== 'caltrops') return;
@@ -1566,9 +1605,37 @@ function awardHumanKill(w: World, tankId: number): void {
   grantPowerup(w, tankId, 'artillery');
 }
 
-/** Track an AI loss and schedule that team's next replacement with the same
- * death-based delay humans get. Static defences and supertank events keep
- * their own schedules. */
+/** Credit a hard-mode AI kill: streak, rewards, but no human score/lives. */
+function awardAiKill(w: World, tankId: number): void {
+  if (!w.hardMode) return;
+  aiRewards(w, tankId);
+  setPlayerStreak(w, tankId, playerStreak(w, tankId) + 1);
+  grantPowerup(w, tankId, 'missile');
+  grantPowerup(w, tankId, 'supertank');
+  grantPowerup(w, tankId, 'bomber');
+  grantPowerup(w, tankId, 'artillery');
+}
+
+function resetAiRewards(w: World, tankId: number): void {
+  w.aiRewards.delete(tankId);
+}
+
+/** Shared kill attribution for direct and forced (turret-loss) kills. */
+function creditKill(w: World, victim: Tank, by: number | null): void {
+  const killer = by === null ? undefined : w.tanks.find((x) => x.id === by);
+  if (!killer || !isHostile(w, killer, victim)) return;
+  if (w.mode === 'tdm') w.teamScores[killer.team] += 1;
+  if (by !== null && isHumanId(w, by)) {
+    awardHumanKill(w, by);
+    if (!victim.human) {
+      const brain = w.brains.get(victim.id);
+      addPlayerScore(w, by, brain?.kind === 'super' ? SCORE_VALUES.super : SCORE_VALUES.slow);
+    }
+  } else if (w.hardMode && killer.human !== true && !killer.stationary) {
+    awardAiKill(w, killer.id);
+  }
+}
+
 function noteAiDeath(w: World, t: Tank): void {
   if (t.team < 0 || t.team > 1 || t.stationary) return;
   if (w.brains.get(t.id)?.kind !== 'slow') return;
@@ -1601,14 +1668,6 @@ function markPlayerDeath(w: World, t: Tank): void {
 function usePowerup(w: World, t: Tank, id: PowerupId): boolean {
   const powerups = playerPowerups(w, t.id);
   if (!powerups || !powerups[id] || !t.alive) return false;
-  if (id === 'artillery') {
-    if (w.artilleryUsed || playerArtilleryAim(w, t.id)) return false;
-    w.artilleryUsed = true;
-    powerups.artillery = false;
-    setPlayerArtilleryAim(w, t.id, { x: t.x, z: t.z });
-    w.events.push({ kind: 'powerupUsed', powerup: 'artillery', owner: t.id });
-    return true;
-  }
   const enemies = w.tanks.filter(
     (x) => x.alive && x.id !== t.id && (w.mode === 'ffa' || x.team !== t.team),
   );
@@ -1617,6 +1676,24 @@ function usePowerup(w: World, t: Tank, id: PowerupId): boolean {
     return Math.hypot(x.x - t.x, x.z - t.z) < Math.hypot(best.x - t.x, best.z - t.z) ? x : best;
   }, null);
 
+  if (id === 'artillery') {
+    if (w.artilleryUsed) return false;
+    if (t.human === true) {
+      if (playerArtilleryAim(w, t.id)) return false;
+      w.artilleryUsed = true;
+      powerups.artillery = false;
+      setPlayerArtilleryAim(w, t.id, { x: t.x, z: t.z });
+      w.events.push({ kind: 'powerupUsed', powerup: 'artillery', owner: t.id });
+      return true;
+    }
+    if (!nearest) return false;
+    w.artilleryUsed = true;
+    powerups.artillery = false;
+    callArtillery(w, t.id, nearest.x, nearest.z);
+    w.events.push({ kind: 'powerupUsed', powerup: 'artillery', owner: t.id });
+    return true;
+  }
+
   if (id === 'missile') {
     if (!nearest) return false;
     spawnMissile(w, {
@@ -1624,21 +1701,28 @@ function usePowerup(w: World, t: Tank, id: PowerupId): boolean {
       owner: t.id,
     });
   } else if (id === 'supertank') {
-    const superTank = createEnemyTank(t.id, 'super', t.x, t.z, t.heading, t.team, true);
+    const isHuman = t.human === true;
+    const superTank = createEnemyTank(t.id, 'super', t.x, t.z, t.heading, t.team, isHuman);
     superTank.turretYaw = t.turretYaw;
     superTank.gunPitch = t.gunPitch;
     superTank.speed = t.speed;
     superTank.cooldown = t.cooldown;
     superTank.spawnTick = t.spawnTick;
     superTank.selfDestructTick = t.selfDestructTick;
+    superTank.selfDestructBy = t.selfDestructBy ?? null;
     const at = w.tanks.findIndex((x) => x.id === t.id);
     if (at >= 0) w.tanks[at] = superTank;
+    if (!isHuman) {
+      const brain = w.brains.get(t.id);
+      if (brain) brain.kind = 'super';
+    }
     w.abilities.set(t.id, createAbilityRuntime(w.abilities.get(t.id)?.id ?? 'mines'));
   } else {
     if (w.bomber) return false;
     const heading = nearest ? Math.atan2(nearest.x - t.x, nearest.z - t.z) : t.heading;
     const sx = Math.max(-190, Math.min(190, t.x - Math.sin(heading) * 165));
     const sz = Math.max(-190, Math.min(190, t.z - Math.cos(heading) * 165));
+    const playerControlled = t.human === true;
     w.bomber = {
       id: w.nextId++,
       pos: [sx, 22, sz],
@@ -1649,8 +1733,8 @@ function usePowerup(w: World, t: Tank, id: PowerupId): boolean {
       nextBomb: w.tick + 30,
       targetId: nearest?.id ?? t.id,
       owner: t.id,
-      playerControlled: true,
-      runUntilTick: w.tick + 1500,
+      playerControlled,
+      runUntilTick: playerControlled ? w.tick + 1500 : undefined,
     };
   }
   powerups[id] = false;
@@ -1884,8 +1968,9 @@ function stepDrones(w: World, damaged: Damaged): void {
         d.alive = false;
         const killer = w.tanks.find((t) => t.id === sh.owner);
         if (killer && killer.team !== d.team) w.teamScores[killer.team] += 1;
-        if (sh.owner !== undefined && isHumanId(w, sh.owner) && killer && killer.team !== d.team) {
-          awardHumanKill(w, sh.owner);
+        if (sh.owner !== undefined && killer && killer.team !== d.team) {
+          if (isHumanId(w, sh.owner)) awardHumanKill(w, sh.owner);
+          else if (w.hardMode && killer.human !== true && !killer.stationary) awardAiKill(w, sh.owner);
         }
         w.events.push({ kind: 'droneKilled', id: d.id, team: d.team, by: sh.owner, pos: [d.x, d.y, d.z] });
         w.events.push({ kind: 'explosion', pos: [d.x, d.y, d.z], radius: 2, damage: 0, source: 'airburst' });
@@ -2230,6 +2315,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
   stepVolcano(w);
   stepSky(w);
   stepAiAbilities(w);
+  stepAiRewards(w);
   stepMines(w);
   // scan towers ping everyone onto every radar while they stand
   if (w.tick % 600 === 0) {
@@ -2383,7 +2469,7 @@ export function hashWorld(w: World): string {
   const parts: string[] = [`${w.seed}|${w.mode}|${w.multiplayer ? 1 : 0}|${w.hardMode ? 1 : 0}|${w.tick}|${w.rng.state()}|${w.score}|${w.lives}|${w.teamScores[0]}:${w.teamScores[1]}|${w.aiDeaths[0]}:${w.aiDeaths[1]}|${w.aiRespawnTick[0]}:${w.aiRespawnTick[1]}|${w.playerStreak}|${w.powerups.missile ? 1 : 0}${w.powerups.supertank ? 1 : 0}${w.powerups.bomber ? 1 : 0}${w.powerups.artillery ? 1 : 0}|${w.artilleryUsed ? 1 : 0}|${w.artilleryAim ? `${w.artilleryAim.x.toFixed(3)},${w.artilleryAim.z.toFixed(3)}` : '-'}|${w.artilleryWatchUntil}|${w.matchWinner ?? -1}|${w.captures.map((c) => `${c.baseTeam}:${c.stage}:${c.progress.toFixed(4)}`).join(',')}|${w.drones.filter((d) => d.active && d.alive).length}|${w.droneShots.length}|${w.phase}`];
   for (const t of w.tanks) {
     parts.push(
-      [t.id, t.team, t.human ? 1 : 0, t.x, t.z, t.heading, t.speed, t.turretYaw, t.gunPitch, t.hull.rev, t.turret.rev, t.alive ? 1 : 0, t.selfDestructTick ?? -1]
+      [t.id, t.team, t.human ? 1 : 0, t.x, t.z, t.heading, t.speed, t.turretYaw, t.gunPitch, t.hull.rev, t.turret.rev, t.alive ? 1 : 0, t.selfDestructTick ?? -1, t.selfDestructBy ?? -1]
         .map((n) => n.toFixed(6))
         .join(','),
     );
@@ -2392,6 +2478,10 @@ export function hashWorld(w: World): string {
     const pu = `${p.powerups.missile ? 1 : 0}${p.powerups.supertank ? 1 : 0}${p.powerups.bomber ? 1 : 0}${p.powerups.artillery ? 1 : 0}`;
     const aim = p.artilleryAim ? `${p.artilleryAim.x.toFixed(3)},${p.artilleryAim.z.toFixed(3)}` : '-';
     parts.push(`p${id}:${p.score}:${p.lives}:${p.streak}:${p.kills}:${p.deaths}:${p.respawnTick}:${p.nextLifeAt}:${pu}:${aim}:${p.artilleryWatchUntil}`);
+  }
+  for (const [id, r] of [...w.aiRewards.entries()].sort((a, b) => a[0] - b[0])) {
+    const pu = `${r.powerups.missile ? 1 : 0}${r.powerups.supertank ? 1 : 0}${r.powerups.bomber ? 1 : 0}${r.powerups.artillery ? 1 : 0}`;
+    parts.push(`ai${id}:${r.streak}:${pu}`);
   }
   for (const s of w.structures) parts.push(`${s.id}:${s.grid.rev}`);
   for (const [oid, m] of [...w.awareness.entries()].sort((a, b) => a[0] - b[0])) {

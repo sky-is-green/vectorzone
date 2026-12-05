@@ -159,6 +159,18 @@ describe('AI aim & hysteresis', () => {
     expect(hard.maxZ).toBeGreaterThan(36);
   });
 
+  it('lands long-range shots on a stationary target in hard mode', () => {
+    const w = duel(120, 'slow');
+    w.structures = [];
+    w.hardMode = true;
+    let hits = 0;
+    for (let i = 0; i < 900; i++) {
+      stepWorld(w, [N]);
+      hits += w.events.filter((e) => e.kind === 'tankHit' && e.by === 1).length;
+    }
+    expect(hits).toBeGreaterThan(0);
+  });
+
   it('computes pitch down toward the hull, not flat at turret height', () => {
     const w = duel(70, 'super');
     const brain = w.brains.get(1)!;

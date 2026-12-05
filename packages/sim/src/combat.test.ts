@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { getCell, countType } from './grid';
 import { createWorld, stepWorld, hashWorld } from './world';
-import { hullToWorld, type TankCommand } from './tank';
+import { createEnemyTank, hullToWorld, type TankCommand } from './tank';
 import { makeStructure } from './structure';
-import { RUBBLE_CAP, SHELL_BUDGET } from './combat';
+import { RUBBLE_CAP, SELF_DESTRUCT_TICKS, SHELL_BUDGET } from './combat';
 import type { Shell } from './combat';
 import type { V3 } from './raycast';
 
@@ -51,6 +51,36 @@ describe('penetration & blow-through', () => {
     for (let i = 0; i < 6; i++) stepWorld(w);
     const after = getCell(t.hull, 0, 0, 5);
     expect(after === null || after.hp < before).toBe(true);
+  });
+});
+
+describe('kill attribution', () => {
+  it('credits the turret destroyer when gun loss forces self-destruct', () => {
+    const w = createWorld(1);
+    const player = w.tanks[0];
+    const victim = createEnemyTank(2, 'slow', 150, 150, 0, 1);
+    victim.spawnTick = -1000;
+    w.tanks = [player, victim];
+    player.x = 0;
+    player.z = 0;
+    victim.x = 150;
+    victim.z = 150;
+    victim.turret.cells.fill(null);
+    victim.turret.rev++;
+    w.lastHitBy.set(victim.id, player.id);
+    w.lastHitSource.set(victim.id, 'shell');
+    const startScore = w.score;
+    let killedBy: number | null | undefined;
+    for (let i = 0; i < SELF_DESTRUCT_TICKS + 2; i++) {
+      stepWorld(w);
+      for (const e of w.events) {
+        if (e.kind === 'tankKilled' && e.id === victim.id) killedBy = e.by;
+      }
+    }
+    expect(victim.alive).toBe(false);
+    expect(killedBy).toBe(player.id);
+    expect(w.playerStreak).toBe(1);
+    expect(w.score).toBeGreaterThan(startScore);
   });
 });
 

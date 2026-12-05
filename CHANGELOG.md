@@ -117,9 +117,13 @@ All notable changes to VECTORZONE are recorded here.
   tank's reticle/range, status HUD, and centered engine/weapon audio are
   detached. `V` first-person reattaches them.
 - New `OPTIONS → hard mode` (formerly accurate AI) uses closest-target
-  attention, routes around mines/caltrops/lava/incoming-fire zones, intercepts
-  targeted missiles, and removes the deliberate aim spread and under-lead.
-  Director mode enables it automatically for clean showcase footage.
+  attention, routes around mines/caltrops/lava/incoming-fire zones, and lets AI
+  shoot down incoming missiles with its own cannon instead of free point
+  defense. Hard AI earns and uses kill-streak rewards, and fires with tighter
+  long-range lead, full intercept lead, and no aim spread. Point defense
+  tracers remain supertank-only. Director mode enables hard mode automatically.
+- Turret-loss self-destruct now credits the tank that destroyed the turret with
+  the kill, killfeed entry, score, streak, and TDM team score.
 - In-game options moved out of the always-visible top-right panel into a
   proper pause/options menu. `Esc` pauses single-player and opens the same
   menu in multiplayer without pausing. The start menu has an `OPTIONS` button,

@@ -3277,13 +3277,13 @@ function frame(now: number): void {
         scanPulses.push({ x: ev.pos[0], z: ev.pos[2], born: now });
       }
     }
-    else if (ev.kind === 'powerupEarned') {
+    else if (ev.kind === 'powerupEarned' && ev.owner === localTankId) {
       const label = ev.powerup === 'missile' ? 'MISSILE STRIKE [1]'
         : ev.powerup === 'supertank' ? 'SUPERTANK [2]'
           : ev.powerup === 'bomber' ? 'BOMBER RUN [3]' : 'ARTILLERY BOMBARD [4]';
       hud.alert(`${label} READY`);
     }
-    else if (ev.kind === 'powerupUsed' && ev.powerup !== 'artillery') {
+    else if (ev.kind === 'powerupUsed' && ev.powerup !== 'artillery' && ev.owner === localTankId) {
       // Artillery already shows its aiming banner on the HUD.
       const label = ev.powerup === 'missile' ? 'MISSILE AWAY'
         : ev.powerup === 'supertank' ? 'SUPERTANK ONLINE' : 'BOMBER RUN STARTED';
@@ -3329,11 +3329,11 @@ function frame(now: number): void {
         spectatedId = null;
         const killerName = ev.by !== null ? mpPlayerMap.get(ev.by)?.name : null;
         killfeed.push({ text: ev.cause === 'selfDestruct' ? 'YOU SELF-DESTRUCTED' : ev.by === null ? 'THE ZONE KILLED YOU' : killerName ? `${killerName} KILLED YOU` : 'ENEMY KILLED YOU', born: now });
-      } else if (ev.cause === 'selfDestruct') {
-        killfeed.push({ text: 'ENEMY SELF-DESTRUCTED', born: now });
       } else if (ev.by === localTankId) {
         const victimName = mpPlayerMap.get(ev.id)?.name;
         killfeed.push({ text: victimName ? `YOU KILLED ${victimName}` : `YOU KILLED ${world.brains.get(ev.id)?.kind === 'super' ? 'SUPERTANK' : 'TANK'}`, born: now });
+      } else if (ev.cause === 'selfDestruct') {
+        killfeed.push({ text: 'ENEMY SELF-DESTRUCTED', born: now });
       } else if (mp) {
         const killerName = ev.by !== null ? mpPlayerMap.get(ev.by)?.name : null;
         const victimName = mpPlayerMap.get(ev.id)?.name;

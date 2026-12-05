@@ -108,6 +108,8 @@ export interface Tank {
   cooldown: number; // s until next shot
   spawnTick: number; // for spawn grace
   selfDestructTick: number | null; // armed when all gun blocks are gone
+  /** Attacker who destroyed the turret and forced the self-destruct. */
+  selfDestructBy?: number | null;
   /** Supertanks (AI or the player's reward) carry missile point defense. */
   pointDefense?: boolean;
   /** True when a human player controls this tank (local or remote). */
@@ -199,6 +201,7 @@ export function createTank(
     cooldown: 0,
     spawnTick: 0,
     selfDestructTick: null,
+    selfDestructBy: null,
     pointDefense: false,
     human,
     variant: 'player',
@@ -275,6 +278,7 @@ export function createEnemyTank(
     cooldown: 0,
     spawnTick: 0,
     selfDestructTick: null,
+    selfDestructBy: null,
     pointDefense: isSuper,
     human,
     variant: kind,
@@ -405,6 +409,7 @@ export function createBaseTurret(id: number, team: number, x: number, z: number,
     cooldown: 0,
     spawnTick: -1000,
     selfDestructTick: null,
+    selfDestructBy: null,
     stationary: true,
   };
 }

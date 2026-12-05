@@ -867,7 +867,9 @@ function easeAim(brain: AiBrain, x: number, z: number, y: number, blend: number)
 export function thinkBrain(w: World, brain: AiBrain, t: Tank): TankCommand {
   const cmd: TankCommand = { throttle: 0, turn: 0, turretYaw: 0, gunPitch: 0, fire: false };
   if (w.tick < brain.nextThink) return execute(w, brain, t, cmd);
-  brain.nextThink = w.tick + AI_KNOBS[brain.kind].thinkTicks;
+  brain.nextThink = w.tick + (w.hardMode
+    ? Math.max(4, Math.round(AI_KNOBS[brain.kind].thinkTicks * 0.4))
+    : AI_KNOBS[brain.kind].thinkTicks);
 
   // Stuck detection is measured over the whole perception interval, not every
   // tick. It only counts when the previous command actually asked for motion.
@@ -979,7 +981,7 @@ export function thinkBrain(w: World, brain: AiBrain, t: Tank): TankCommand {
     const lead = flight * (w.hardMode ? 1 : brain.kind === 'super' ? 0.85 : 0.65);
     const aimX = target.x + Math.sin(target.heading) * target.speed * lead;
     const aimZ = target.z + Math.cos(target.heading) * target.speed * lead;
-    easeAim(brain, aimX, aimZ, brain.aimY, brain.aim ? 0.35 : 1);
+    easeAim(brain, aimX, aimZ, brain.aimY, brain.aim ? (w.hardMode ? 1 : 0.35) : 1);
     brain.debug.intent = [aimX, aimZ, brain.aimY];
     return execute(w, brain, t, cmd);
   }
@@ -1025,6 +1027,38 @@ function observedAttackerPoints(w: World, t: Tank): Point[] {
     .map((id) => known.get(id))
     .filter((k): k is Known => !!k)
     .map((k) => ({ x: k.x, z: k.z }));
+}
+
+function hardMissileThreat(w: World, t: Tank): World['missiles'][number] | null {
+  if (!w.hardMode) return null;
+  const muzzleY = t.turretPivot.y + BLOCK_SIZE;
+  let best: World['missiles'][number] | null = null;
+  let bestTti = Infinity;
+  for (const m of w.missiles) {
+    if (!m.alive || m.targetKind !== 'tank' || m.targetId !== t.id) continue;
+    const d = Math.hypot(m.pos[0] - t.x, m.pos[1] - muzzleY, m.pos[2] - t.z);
+    if (d > 95) continue;
+    const tti = d / Math.max(8, m.speed);
+    if (tti > 3.2 || tti >= bestTti) continue;
+    best = m;
+    bestTti = tti;
+  }
+  return best;
+}
+
+/** Iterative shell-intercept point for a missile's current velocity. */
+function missileInterceptPoint(t: Tank, m: World['missiles'][number]): { x: number; y: number; z: number } {
+  const muzzleY = t.turretPivot.y + BLOCK_SIZE;
+  let px = m.pos[0];
+  let py = m.pos[1];
+  let pz = m.pos[2];
+  for (let i = 0; i < 3; i++) {
+    const flight = Math.hypot(px - t.x, py - muzzleY, pz - t.z) / SHELL_SPEED;
+    px = m.pos[0] + m.dir[0] * m.speed * flight;
+    py = m.pos[1] + m.dir[1] * m.speed * flight;
+    pz = m.pos[2] + m.dir[2] * m.speed * flight;
+  }
+  return { x: px, y: py, z: pz };
 }
 
 function execute(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): TankCommand {
@@ -1184,6 +1218,30 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
 
   if (turretDead) return cmd;
 
+  if (w.hardMode) {
+    const threat = hardMissileThreat(w, t);
+    if (threat) {
+      // Stop the hull so the turret can settle on the intercept solution.
+      cmd.throttle = 0;
+      cmd.turn = 0;
+      const aim = missileInterceptPoint(t, threat);
+      const wantYaw = wrap(angTo(t, aim) - t.heading);
+      const dYaw = wrap(wantYaw - t.turretYaw);
+      cmd.turretYaw = Math.abs(dYaw) < 0.004 ? 0 : clamp(dYaw * 3, -1, 1);
+      const d = Math.hypot(aim.x - t.x, aim.z - t.z);
+      const muzzleY = t.turretPivot.y + BLOCK_SIZE;
+      const wantPitch = Math.atan2(aim.y - muzzleY, d);
+      const pitchErr = wantPitch - t.gunPitch;
+      cmd.gunPitch = clamp(pitchErr * 3, -1, 1);
+      brain.debug.intent = [aim.x, aim.y, aim.z];
+      brain.debug.los = true;
+      if (Math.abs(dYaw) < 0.012 && Math.abs(pitchErr) < 0.005 && t.cooldown === 0) {
+        cmd.fire = true;
+      }
+      return cmd;
+    }
+  }
+
   if (brain.mode === 'patrol') {
     // slow scan while moving; deterministic, no target required
     cmd.turretYaw = Math.sin(w.tick * 0.01 + t.id) * 0.35;
@@ -1193,11 +1251,12 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
   if (brain.aim) {
     const wantYaw = wrap(angTo(t, brain.aim) - t.heading);
     const dYaw = wrap(wantYaw - t.turretYaw);
-    cmd.turretYaw = Math.abs(dYaw) < 0.015 ? 0 : clamp(dYaw * 3, -1, 1);
+    cmd.turretYaw = Math.abs(dYaw) < (w.hardMode ? 0.004 : 0.015) ? 0 : clamp(dYaw * 3, -1, 1);
     const d = Math.hypot(brain.aim.x - t.x, brain.aim.z - t.z);
     const muzzleY = t.turretPivot.y + BLOCK_SIZE;
     const wantPitch = Math.atan2(brain.aim.y - muzzleY, d);
-    cmd.gunPitch = clamp((wantPitch - t.gunPitch) * 3, -1, 1);
+    const pitchErr = wantPitch - t.gunPitch;
+    cmd.gunPitch = clamp(pitchErr * 3, -1, 1);
 
     // Fire ONLY with current visual confirmation, alignment, range and cooldown.
     // Base turrets are deliberately short-ranged (50 m); mobile AI can still
@@ -1219,7 +1278,10 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
       ];
       siegeVisible = hasLos(w, [t.x, 1.2, t.z], front);
     }
-    if ((freshLos || siegeVisible) && Math.abs(dYaw) < 0.1 && d < fireRange && t.cooldown === 0) {
+    const aligned = w.hardMode
+      ? Math.abs(dYaw) < 0.012 && Math.abs(pitchErr) < 0.005
+      : Math.abs(dYaw) < 0.1;
+    if ((freshLos || siegeVisible) && aligned && d < fireRange && t.cooldown === 0) {
       const widening = 1 + d / 100 + (target ? target.speed * Math.abs(Math.sin(target.heading - angTo(t, target))) / 10 : 0);
       const ranging = brain.shotsAtContact === 0 ? 2 : 1;
       // A stationary gate pylon is a deliberate siege target, not a snapshot.

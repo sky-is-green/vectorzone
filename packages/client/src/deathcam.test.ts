@@ -16,6 +16,7 @@ describe('death camera sequence', () => {
     expect(killedByLabel({ by: 800, source: 'bomb' })).toBe('BOMBER');
     expect(killedByLabel({ by: null, source: 'volcano' })).toBe('VOLCANO');
     expect(killedByLabel({ by: null, cause: 'selfDestruct' })).toBe('SELF-DESTRUCT');
+    expect(killedByLabel({ by: 5, cause: 'selfDestruct', killerKind: 'slow' })).toBe('AI-5');
   });
 
   it('shows the wreck first, then a living killer, then spectator', () => {

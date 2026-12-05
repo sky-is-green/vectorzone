@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createWorld, stepWorld } from './world';
 import { createEnemyTank, neutralCommand } from './tank';
-import { POWERUP_THRESHOLDS } from './powerups';
+import { createBrain } from './ai';
+import { emptyPowerups, POWERUP_THRESHOLDS } from './powerups';
 import {
   ARTILLERY_BLAST_RADIUS,
   ARTILLERY_SALVO,
@@ -35,6 +36,21 @@ function kill(w: ReturnType<typeof createWorld>, victim: ReturnType<typeof creat
     damage: 100,
     source: 'missile',
     by: 0,
+  });
+  stepWorld(w, [neutralCommand()]);
+}
+
+function killBy(
+  w: ReturnType<typeof createWorld>,
+  victim: ReturnType<typeof createEnemyTank>,
+  by: number,
+): void {
+  w.pendingExplosions.push({
+    pos: [victim.x, 1, victim.z],
+    radius: 1,
+    damage: 100,
+    source: 'missile',
+    by,
   });
   stepWorld(w, [neutralCommand()]);
 }
@@ -254,5 +270,56 @@ describe('kill-streak powerups', () => {
     expect(w.tanks[0].alive).toBe(false);
     expect(w.playerStreak).toBe(0);
     expect(w.powerups.missile).toBe(true);
+  });
+
+  function hardAi(w: ReturnType<typeof createWorld>) {
+    w.hardMode = true;
+    const ai = createEnemyTank(90, 'slow', 120, 0, 0, 1);
+    ai.spawnTick = -1000;
+    w.tanks.push(ai);
+    w.brains.set(90, createBrain('slow'));
+    return ai;
+  }
+
+  it('lets hard-mode AI earn and auto-fire a missile reward', () => {
+    const w = ffaWorld();
+    hardAi(w);
+    const victim = createEnemyTank(91, 'slow', 140, 0, 0, 1);
+    victim.spawnTick = -1000;
+    w.tanks.push(victim);
+    w.aiRewards.set(90, { streak: 2, powerups: emptyPowerups() });
+    killBy(w, victim, 90);
+    expect(w.aiRewards.get(90)?.streak).toBe(3);
+    expect(w.aiRewards.get(90)?.powerups.missile).toBe(true);
+    for (let i = 0; i < 30; i++) stepWorld(w, [neutralCommand()]);
+    expect(w.missiles.some((m) => m.owner === 90)).toBe(true);
+  });
+
+  it('lets hard-mode AI use a supertank reward', () => {
+    const w = ffaWorld();
+    hardAi(w);
+    w.aiRewards.set(90, { streak: 5, powerups: { ...emptyPowerups(), supertank: true } });
+    for (let i = 0; i < 30; i++) stepWorld(w, [neutralCommand()]);
+    const tank = w.tanks.find((t) => t.id === 90)!;
+    expect(tank.variant).toBe('super');
+    expect(tank.human).not.toBe(true);
+    expect(tank.pointDefense).toBe(true);
+    expect(w.brains.get(90)?.kind).toBe('super');
+  });
+
+  it('lets hard-mode AI call its bomber and artillery rewards', () => {
+    const bomberWorld = ffaWorld();
+    hardAi(bomberWorld);
+    bomberWorld.aiRewards.set(90, { streak: 7, powerups: { ...emptyPowerups(), bomber: true } });
+    for (let i = 0; i < 30; i++) stepWorld(bomberWorld, [neutralCommand()]);
+    expect(bomberWorld.bomber?.owner).toBe(90);
+    expect(bomberWorld.bomber?.playerControlled).toBe(false);
+
+    const artilleryWorld = ffaWorld();
+    hardAi(artilleryWorld);
+    artilleryWorld.aiRewards.set(90, { streak: 9, powerups: { ...emptyPowerups(), artillery: true } });
+    for (let i = 0; i < 30; i++) stepWorld(artilleryWorld, [neutralCommand()]);
+    expect(artilleryWorld.artilleryUsed).toBe(true);
+    expect(artilleryWorld.telegraphs.some((t) => t.ownerId === 90)).toBe(true);
   });
 });
