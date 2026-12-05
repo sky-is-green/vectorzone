@@ -1532,7 +1532,7 @@ function applySettings(s: Settings): void {
     chasePreference = s.startChase;
     chase = s.startChase;
   }
-  world.accurateAi = s.accurateAi || (demoMode && s.director);
+  world.hardMode = s.hardMode || (demoMode && s.director);
   audio.setVolumes(s.volMaster, s.volSfx);
   camera.fov = s.fov;
   camera.updateProjectionMatrix();

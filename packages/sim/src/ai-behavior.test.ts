@@ -70,11 +70,11 @@ describe('AI aim & hysteresis', () => {
     expect(thinkBrain(blocked.w, blocked.brain, blocked.tank).fire).toBe(false);
   });
 
-  it('removes deliberate aim error when accurate AI is enabled', () => {
-    const aimed = (accurateAi: boolean) => {
+  it('removes deliberate aim error when hard mode is enabled', () => {
+    const aimed = (hardMode: boolean) => {
       const w = duel(70, 'super');
       w.structures = [];
-      w.accurateAi = accurateAi;
+      w.hardMode = hardMode;
       const brain = w.brains.get(1)!;
       const tank = w.tanks[1];
       brain.mode = 'engage';
@@ -94,6 +94,69 @@ describe('AI aim & hysteresis', () => {
     const accurate = aimed(true);
     expect(thinkBrain(accurate.w, accurate.brain, accurate.tank).fire).toBe(true);
     expect(accurate.brain.debug.err).toBe(0);
+  });
+
+  it('prioritizes the closest visible target in hard mode', () => {
+    const w = duel(120, 'slow');
+    w.structures = [];
+    w.tanks[0].alive = false;
+    const ai = w.tanks[1];
+    ai.x = 0;
+    ai.z = 0;
+    const near = createEnemyTank(2, 'slow', 0, 25, 0);
+    near.spawnTick = -1000;
+    const far = createEnemyTank(3, 'slow', 0, 75, 0);
+    far.spawnTick = -1000;
+    w.tanks.push(near, far);
+    w.awareness.set(ai.id, new Map([
+      [2, { x: 0, z: 25, heading: 0, turretYaw: 0, tick: w.tick, source: 'los' }],
+      [3, { x: 0, z: 75, heading: 0, turretYaw: 0, tick: w.tick, source: 'los' }],
+    ]));
+    w.hardMode = true;
+    const brain = w.brains.get(ai.id)!;
+    thinkBrain(w, brain, ai);
+    expect(brain.targetId).toBe(2);
+  });
+
+  it('hard mode routes around hazard fields instead of driving through', () => {
+    const run = (hard: boolean) => {
+      const w = duel(120, 'slow');
+      w.structures = [];
+      w.tanks[0].alive = false;
+      w.hardMode = hard;
+      const ai = w.tanks[1];
+      ai.x = 0;
+      ai.z = 0;
+      ai.heading = 0;
+      ai.speed = 0;
+      const brain = w.brains.get(ai.id)!;
+      brain.mode = 'patrol';
+      brain.targetId = null;
+      brain.patrolGoal = { x: 0, z: 70 };
+      for (let i = 0; i < 5; i++) {
+        w.caltrops.push({
+          id: 500 + i,
+          owner: -1,
+          x: -8 + i * 4,
+          z: 35,
+          radius: 2.2,
+          untilTick: w.tick + 1e9,
+        });
+      }
+      let entered = false;
+      let maxZ = 0;
+      for (let i = 0; i < 1200; i++) {
+        stepWorld(w, [N]);
+        maxZ = Math.max(maxZ, ai.z);
+        if (w.caltrops.some((c) => Math.hypot(ai.x - c.x, ai.z - c.z) <= c.radius)) entered = true;
+      }
+      return { entered, maxZ };
+    };
+    const normal = run(false);
+    const hard = run(true);
+    expect(normal.entered).toBe(true);
+    expect(hard.entered).toBe(false);
+    expect(hard.maxZ).toBeGreaterThan(36);
   });
 
   it('computes pitch down toward the hull, not flat at turret height', () => {

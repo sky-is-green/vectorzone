@@ -5,6 +5,7 @@
  * Visual confirmation = engage. Dead/expired target = repeat.
  */
 import { hasLos, recentAttackers, SIGHT_RANGE, targetable, type Known } from './awareness';
+import { CALTROPS_RADIUS, MINE_BLAST_RADIUS } from './abilities';
 import { fenceAlive } from './fence';
 import { SHELL_SPEED } from './combat';
 import { BLOCK_SIZE, countType, getCell } from './grid';
@@ -208,7 +209,49 @@ function blockedBy(
 }
 
 function blockedAt(w: World, x: number, z: number, radius = NAV_RADIUS): boolean {
-  return blockedBy(w, liveStructures(w), x, z, radius);
+  return blockedBy(w, liveStructures(w), x, z, radius) || hazardBlockedAt(w, x, z, radius);
+}
+
+interface HardHazard {
+  x: number;
+  z: number;
+  radius: number;
+}
+
+const hazardCache = new WeakMap<World, { tick: number; list: HardHazard[] }>();
+
+/** Hazard circles hard-mode AI plans around: mines, caltrops, lava, incoming fire. */
+function hardHazards(w: World): HardHazard[] {
+  const cached = hazardCache.get(w);
+  if (cached && cached.tick === w.tick) return cached.list;
+  const list: HardHazard[] = [];
+  if (w.hardMode) {
+    for (const m of w.mines) {
+      if (w.tick < m.untilTick) list.push({ x: m.x, z: m.z, radius: MINE_BLAST_RADIUS + 0.8 });
+    }
+    for (const c of w.caltrops) {
+      if (w.tick < c.untilTick) list.push({ x: c.x, z: c.z, radius: CALTROPS_RADIUS + 0.6 });
+    }
+    for (const p of w.lavaPools) {
+      if (w.tick < p.untilTick) list.push({ x: p.x, z: p.z, radius: p.radius + 0.6 });
+    }
+    for (const tg of w.telegraphs) {
+      if (w.tick < tg.impactTick) list.push({ x: tg.x, z: tg.z, radius: tg.radius + 0.8 });
+    }
+  }
+  hazardCache.set(w, { tick: w.tick, list });
+  return list;
+}
+
+function hazardBlockedAt(w: World, x: number, z: number, radius = NAV_RADIUS): boolean {
+  if (!w.hardMode) return false;
+  for (const h of hardHazards(w)) {
+    const rr = h.radius + radius;
+    const dx = x - h.x;
+    const dz = z - h.z;
+    if (dx * dx + dz * dz < rr * rr) return true;
+  }
+  return false;
 }
 
 /** Sample the straight route; used so AI does not drive through cover. */
@@ -223,7 +266,9 @@ function pathClear(
   const steps = Math.max(1, Math.ceil(d / 2));
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
-    if (blockedBy(w, structures, from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t, radius)) {
+    const x = from.x + (to.x - from.x) * t;
+    const z = from.z + (to.z - from.z) * t;
+    if (blockedBy(w, structures, x, z, radius) || hazardBlockedAt(w, x, z, radius)) {
       return false;
     }
   }
@@ -320,6 +365,22 @@ function pickTarget(w: World, t: Tank, brain: AiBrain): TargetCandidate | null {
   const current = candidates.find((c) => c.id === brain.targetId);
   const visible = candidates.filter((c) => c.visual);
 
+  if (w.hardMode) {
+    // Hard mode spends attention on the closest visible threat. A 4 m grace
+    // band keeps two nearby targets from causing constant aim resets, while
+    // hidden memories are still investigated when nothing is visible.
+    if (visible.length) {
+      let closest = visible[0];
+      for (const c of visible) if (c.distance < closest.distance) closest = c;
+      if (current?.visual && current.distance <= closest.distance + 4) return current;
+      return closest;
+    }
+    if (!candidates.length) return null;
+    let closest = candidates[0];
+    for (const c of candidates) if (c.distance < closest.distance) closest = c;
+    return closest;
+  }
+
   // Retaliation matters only when it does not abandon a visible threat for a
   // hidden memory. With no visible target, investigate the attacker normally.
   const threat = w.threats.get(t.id);
@@ -394,6 +455,24 @@ function navGrid(w: World): Uint8Array {
       for (let x = x0; x <= x1; x++) {
         const cx = NAV_MIN + (x + 0.5) * NAV_CELL;
         if (Math.abs(cx - s.x) < hx) blocked[z * NAV_SIZE + x] = 1;
+      }
+    }
+  }
+  if (w.hardMode) {
+    for (const h of hardHazards(w)) {
+      const r = h.radius + NAV_RADIUS;
+      const x0 = clamp(Math.floor((h.x - r - NAV_MIN) / NAV_CELL), 0, NAV_SIZE - 1);
+      const x1 = clamp(Math.floor((h.x + r - NAV_MIN) / NAV_CELL), 0, NAV_SIZE - 1);
+      const z0 = clamp(Math.floor((h.z - r - NAV_MIN) / NAV_CELL), 0, NAV_SIZE - 1);
+      const z1 = clamp(Math.floor((h.z + r - NAV_MIN) / NAV_CELL), 0, NAV_SIZE - 1);
+      for (let z = z0; z <= z1; z++) {
+        const cz = NAV_MIN + (z + 0.5) * NAV_CELL;
+        for (let x = x0; x <= x1; x++) {
+          const cx = NAV_MIN + (x + 0.5) * NAV_CELL;
+          const dx = cx - h.x;
+          const dz = cz - h.z;
+          if (dx * dx + dz * dz < r * r) blocked[z * NAV_SIZE + x] = 1;
+        }
       }
     }
   }
@@ -894,10 +973,10 @@ export function thinkBrain(w: World, brain: AiBrain, t: Tank): TankCommand {
     }
     // Lead visible motion imperfectly. This assumes the target keeps its
     // current heading for one shell flight time, so turning still beats it.
-    // Accurate AI uses the full intercept lead; the default intentionally
+    // Hard mode uses the full intercept lead; the default intentionally
     // under-leads so a sharp turn can throw the shot.
     const flight = dist2(t, target) / SHELL_SPEED;
-    const lead = flight * (w.accurateAi ? 1 : brain.kind === 'super' ? 0.85 : 0.65);
+    const lead = flight * (w.hardMode ? 1 : brain.kind === 'super' ? 0.85 : 0.65);
     const aimX = target.x + Math.sin(target.heading) * target.speed * lead;
     const aimZ = target.z + Math.cos(target.heading) * target.speed * lead;
     easeAim(brain, aimX, aimZ, brain.aimY, brain.aim ? 0.35 : 1);
@@ -1146,7 +1225,7 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
       // A stationary gate pylon is a deliberate siege target, not a snapshot.
       // Showcase/demo worlds are not playing against a human, so they fire
       // with no deliberate aim cone.
-      const err = w.accurateAi ? 0 : (siege ? K.err * 0.2 : K.err * widening * ranging);
+      const err = w.hardMode ? 0 : (siege ? K.err * 0.2 : K.err * widening * ranging);
       brain.debug.err = err;
       if (err > 0) t.turretYaw += (w.rng.next() - 0.5) * 2 * err;
       cmd.fire = true;

@@ -38,7 +38,7 @@ asset downloads.
   shell flybys, Doppler missiles, and a synthesized arena reverb place the
   fight in space. No audio files.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
-  and covered by 351 tests.
+  and covered by 354 tests.
 
 ## Play
 
@@ -195,7 +195,7 @@ All three controls are also available in **OPTIONS** from the start menu or the
 | OPTIONS → mouse sens | Mouse-aim sensitivity multiplier. |
 | OPTIONS → start in chase | Start each match in third-person chase instead of the periscope. |
 | OPTIONS → fullscreen | Enter or exit browser fullscreen. |
-| OPTIONS → accurate ai | Removes the deliberate AI aim spread and under-lead. Director mode always enables it. |
+| OPTIONS → hard mode | AI uses closest-target attention, routes around mines/caltrops/lava/incoming-fire zones, intercepts missiles, and fires without aim spread. Director mode always enables it. |
 | OPTIONS → vol / sfx | Master and effects volume; set either to zero to mute. |
 | Touch FOLLOW / CAPTURE / DEFEND (TDM) | Same squad orders on mobile |
 | `Tab` (multiplayer) | Hold for the FFA scoreboard |
@@ -293,8 +293,8 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **351** |
-| Client size | **264.4 KB gzipped total** (game 209.3 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
+| Tests | **354** |
+| Client size | **264.8 KB gzipped total** (game 209.7 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

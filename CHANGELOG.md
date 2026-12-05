@@ -116,9 +116,10 @@ All notable changes to VECTORZONE are recorded here.
 - Demo director free camera now acts as a true spectator: the AI-driven local
   tank's reticle/range, status HUD, and centered engine/weapon audio are
   detached. `V` first-person reattaches them.
-- New `OPTIONS → accurate ai` removes the deliberate AI aim-spread handicap
-  and uses full intercept lead; director mode enables it automatically for
-  clean showcase footage.
+- New `OPTIONS → hard mode` (formerly accurate AI) uses closest-target
+  attention, routes around mines/caltrops/lava/incoming-fire zones, intercepts
+  targeted missiles, and removes the deliberate aim spread and under-lead.
+  Director mode enables it automatically for clean showcase footage.
 - In-game options moved out of the always-visible top-right panel into a
   proper pause/options menu. `Esc` pauses single-player and opens the same
   menu in multiplayer without pausing. The start menu has an `OPTIONS` button,

@@ -280,7 +280,7 @@ rooms are human PvP with objective defenses. See `docs/learn/m7.md`.
 - A3: real mobile/VPN network accepted; a synthetic packet-loss harness is not shipped (recorded deviation).
 - A4: PixelQR decodes to the join URL; phone-sized join flow verified.
 - A5: host loss surfaces a disconnected/reconnect path; host migration and a host-loss results table are not shipped (recorded deviation).
-- A6: weight gate green at 264.4 KB gz including PixelQR.
+- A6: weight gate green at 264.8 KB gz including PixelQR.
 - A7: ambient-AI caps N/A — online rooms contain no ambient AI (recorded deviation).
 
 **Verify:** two-tab match; mobile/VPN match; QR scan; `npm run check`.

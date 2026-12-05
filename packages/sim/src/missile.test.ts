@@ -437,6 +437,31 @@ describe('missile point defense', () => {
     expect(w.missiles).toHaveLength(0);
   });
 
+  it('hard mode AI intercepts a close targeted missile', () => {
+    const w = quietWorld();
+    w.tanks[0].alive = false;
+    const ai = createEnemyTank(1, 'slow', 0, 0, 0);
+    ai.spawnTick = -1000;
+    w.tanks.push(ai);
+    w.brains.set(1, createBrain('slow'));
+    w.hardMode = true;
+    w.missiles.push(missile({
+      id: 901,
+      pos: [0, 2, 16],
+      dir: [0, -0.05, -1],
+      targetId: 1,
+    }));
+    stepWorld(w, [N]);
+    expect(w.events.some((e) => e.kind === 'defenseFire' && e.owner === 1)).toBe(true);
+    let intercepted = false;
+    for (let i = 0; i < 40 && w.missiles.length; i++) {
+      stepWorld(w, [N]);
+      intercepted ||= w.events.some((e) => e.kind === 'kill' && e.what === 'missile' && e.by === 1);
+    }
+    expect(intercepted).toBe(true);
+    expect(w.missiles).toHaveLength(0);
+  });
+
   it('gives the player supertank the same point defense as AI supers', () => {
     const w = quietWorld();
     expect(w.tanks[0].pointDefense).toBe(false);

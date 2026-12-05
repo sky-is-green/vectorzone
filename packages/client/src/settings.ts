@@ -27,8 +27,9 @@ export interface Settings {
   mouseAim: boolean;
   /** Mouse-aim sensitivity multiplier. */
   mouseSens: number;
-  /** Accurate AI: removes the deliberate shot spread handicap. */
-  accurateAi: boolean;
+  /** Hard mode: closest-target attention, hazard avoidance, missile defense,
+   * and no deliberate aim spread. */
+  hardMode: boolean;
   volMaster: number;
   volSfx: number;
 }
@@ -52,7 +53,7 @@ export const DEFAULT_SETTINGS: Settings = {
   startChase: false,
   mouseAim: false,
   mouseSens: 1,
-  accurateAi: false,
+  hardMode: false,
   volMaster: 0.8,
   volSfx: 0.8,
 };
@@ -71,6 +72,9 @@ export function normaliseSettings(raw: Partial<Settings> | null): Settings {
   if (!Number.isFinite(s.mouseSens)) s.mouseSens = DEFAULT_SETTINGS.mouseSens;
   s.mouseSens = Math.max(0.4, Math.min(2, s.mouseSens));
   if (typeof s.startChase !== 'boolean') s.startChase = DEFAULT_SETTINGS.startChase;
+  if (typeof s.hardMode !== 'boolean') {
+    s.hardMode = (raw as { accurateAi?: unknown } | null)?.accurateAi === true;
+  }
   return s;
 }
 
@@ -297,15 +301,15 @@ export function buildPanel(
   };
   row('start in chase', startChase);
 
-  const accurateAi = document.createElement('input');
-  accurateAi.type = 'checkbox';
-  accurateAi.id = 'setting-accurate-ai';
-  accurateAi.checked = s.accurateAi;
-  accurateAi.onchange = () => {
-    s.accurateAi = accurateAi.checked;
+  const hardMode = document.createElement('input');
+  hardMode.type = 'checkbox';
+  hardMode.id = 'setting-hard-mode';
+  hardMode.checked = s.hardMode;
+  hardMode.onchange = () => {
+    s.hardMode = hardMode.checked;
     commit();
   };
-  row('accurate ai', accurateAi);
+  row('hard mode', hardMode);
 
   const vm = document.createElement('input');
   vm.type = 'range';
