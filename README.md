@@ -275,7 +275,7 @@ and the tests execute it headlessly.
 | Check | Current |
 |---|---|
 | Tests | **347** |
-| Client size | **262.4 KB gzipped total** (game 207.3 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
+| Client size | **262.3 KB gzipped total** (game 207.3 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

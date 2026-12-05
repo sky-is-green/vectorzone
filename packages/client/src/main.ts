@@ -1602,6 +1602,25 @@ function updateDirectorCamera(dt: number): void {
   camera.quaternion.copy(q);
 }
 
+/**
+ * Third-person chase: orbit behind the turret yaw and look along the gun
+ * elevation, so the crosshair and the visible aim agree in both axes.
+ */
+function placeTurretChaseCamera(view: typeof playerView): void {
+  const yaw = view.heading + view.turretYaw;
+  const cp = Math.cos(view.gunPitch);
+  camera.position.set(
+    view.x - Math.sin(yaw) * 12.5,
+    3.8,
+    view.z - Math.cos(yaw) * 12.5,
+  );
+  camera.lookAt(
+    camera.position.x + Math.sin(yaw) * cp,
+    camera.position.y + Math.sin(view.gunPitch),
+    camera.position.z + Math.cos(yaw) * cp,
+  );
+}
+
 function applyUiVisibility(): void {
   const show = settings.showUi;
   if (hud.canvas) hud.canvas.style.display = show ? '' : 'none';
@@ -3303,13 +3322,7 @@ function frame(now: number): void {
   } else if (!tank.alive && spectatedTank) {
     // spectator chase cam: watch the selected living tank, behind its turret
     fillTankView(spectatedTank, spectatorView);
-    const spectatorYaw = spectatorView.heading + spectatorView.turretYaw;
-    camera.position.set(
-      spectatorView.x - Math.sin(spectatorYaw) * 12,
-      6.5,
-      spectatorView.z - Math.cos(spectatorYaw) * 12,
-    );
-    camera.lookAt(spectatorView.x, 1.2, spectatorView.z);
+    placeTurretChaseCamera(spectatorView);
   } else if (!tank.alive) {
     // no living targets: hold on the wreck
     camera.position.set(playerView.x + 6, 4, playerView.z + 6);
@@ -3325,15 +3338,7 @@ function frame(now: number): void {
       camera.lookAt(scratchPos.x + b.dir[0] * 20, scratchPos.y - 2, scratchPos.z + b.dir[2] * 20);
     }
   } else if (chase) {
-    // Third person orbits with the turret, not the hull: rotating the turret
-    // swings the camera so aim and view stay together.
-    const chaseYaw = playerView.heading + playerView.turretYaw;
-    camera.position.set(
-      playerView.x - Math.sin(chaseYaw) * 12,
-      6.5,
-      playerView.z - Math.cos(chaseYaw) * 12,
-    );
-    camera.lookAt(playerView.x, 1.2, playerView.z);
+    placeTurretChaseCamera(playerView);
   } else {
     GUN_EYE.set(0, tank.turret.size.y * BLOCK_SIZE + 0.25, -0.9);
     turret.group.updateWorldMatrix(true, false);
