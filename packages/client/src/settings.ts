@@ -23,6 +23,8 @@ export interface Settings {
   directorFirstPerson: boolean;
   showUi: boolean;
   mouseAim: boolean;
+  /** Accurate AI: removes the deliberate shot spread handicap. */
+  accurateAi: boolean;
   volMaster: number;
   volSfx: number;
 }
@@ -44,6 +46,7 @@ export const DEFAULT_SETTINGS: Settings = {
   directorFirstPerson: false,
   showUi: true,
   mouseAim: false,
+  accurateAi: false,
   volMaster: 0.8,
   volSfx: 0.8,
 };
@@ -281,6 +284,16 @@ export function buildPanel(
     commit();
   };
   row('mouse aim (slower)', mouseAim);
+
+  const accurateAi = document.createElement('input');
+  accurateAi.type = 'checkbox';
+  accurateAi.id = 'setting-accurate-ai';
+  accurateAi.checked = s.accurateAi;
+  accurateAi.onchange = () => {
+    s.accurateAi = accurateAi.checked;
+    commit();
+  };
+  row('accurate ai', accurateAi);
 
   const vm = document.createElement('input');
   vm.type = 'range';

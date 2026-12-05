@@ -18,6 +18,8 @@ export interface AudioListener {
 
 export interface AudioFrame {
   active: boolean;
+  /** Camera is attached to the local tank; false for a free director camera. */
+  localAttached: boolean;
   local: Tank;
   command: TankCommand;
   world: World;
@@ -670,17 +672,17 @@ export class AudioEngine {
   update(dt: number, frame: AudioFrame): void {
     if (!this.ctx) return;
     this.updateListener(frame.listener);
-    const { active, local, command, world } = frame;
+    const { active, localAttached, local, command, world } = frame;
     const now = this.ctx.currentTime;
     const speedRatio = clamp(Math.abs(local.speed) / Math.max(8, local.stats.topSpeed), 0, 1);
-    const alive = active && local.alive && world.bomber?.playerControlled !== true;
+    const alive = active && localAttached && local.alive && world.bomber?.playerControlled !== true;
 
     this.flushBlocks();
     this.flushChunks();
     this.updateFences(world);
     this.updateShellFlybys(dt, world, active);
 
-    if (active && local.selfDestructTick !== null && local.selfDestructTick !== undefined) {
+    if (localAttached && active && local.selfDestructTick !== null && local.selfDestructTick !== undefined) {
       const seconds = Math.max(0, Math.ceil((local.selfDestructTick - world.tick) / 60));
       if (seconds > 0 && seconds !== this.selfDestructBeep) {
         this.selfDestructBeep = seconds;
@@ -733,7 +735,7 @@ export class AudioEngine {
     const selected: { id: number; tank: Tank; dist: number }[] = [];
     if (active) {
       for (const t of world.tanks) {
-        if (!t.alive || t.stationary || t.id === local.id) continue;
+        if (!t.alive || t.stationary || (localAttached && t.id === local.id)) continue;
         const d = distance(t, local);
         if (d > 110) continue;
         if (selected.length < 4) {
@@ -1039,7 +1041,8 @@ export class AudioEngine {
     p.stone = 0;
   }
 
-  private shellWhizz(pos: Vec3, dist: number): void {    const near = clamp(1 - dist / 16, 0, 1);
+  private shellWhizz(pos: Vec3, dist: number): void {
+    const near = clamp(1 - dist / 16, 0, 1);
     this.noiseBurst(0.12, 0.025 + near * 0.07, {
       type: 'highpass', freq: 2800, endFreq: 650, pos, ref: 2.5, max: 50, air: false,
     });
@@ -1065,11 +1068,17 @@ export class AudioEngine {
     this.noiseBurst(0.35, 0.035, { type: 'bandpass', freq: 500, endFreq: 2400, q: 0.7, pos });
   }
 
-  event(ev: SimEvent, localTankId: number, localTeam: number, winner: number | null): void {
+  event(
+    ev: SimEvent,
+    localTankId: number,
+    localTeam: number,
+    winner: number | null,
+    localAttached = true,
+  ): void {
     if (!this.ctx) return;
     switch (ev.kind) {
       case 'fire':
-        this.cannon(ev.pos, ev.owner === localTankId, ev.dir);
+        this.cannon(ev.pos, localAttached && ev.owner === localTankId, ev.dir);
         break;
       case 'defenseFire':
         this.tone(1150, 0.045, 0.035, { type: 'square', endFreq: 720, pos: ev.pos });
@@ -1081,7 +1090,7 @@ export class AudioEngine {
         this.impact(ev.pos, ev.surface);
         break;
       case 'tankHit':
-        this.tankHit(ev.pos, ev.id === localTankId);
+        this.tankHit(ev.pos, localAttached && ev.id === localTankId);
         break;
       case 'blockDestroyed': {
         const p = this.blockPending;
@@ -1099,10 +1108,10 @@ export class AudioEngine {
         break;
       case 'tankKilled':
         this.explosion(ev.pos, 'tank', 5);
-        if (ev.id === localTankId) this.deathTone();
+        if (localAttached && ev.id === localTankId) this.deathTone();
         break;
       case 'selfDestructArmed':
-        if (ev.id === localTankId) this.warningBeeps(3);
+        if (localAttached && ev.id === localTankId) this.warningBeeps(3);
         else this.tone(620, 0.12, 0.03, { type: 'square', pos: ev.pos });
         break;
       case 'kill':
@@ -1115,7 +1124,7 @@ export class AudioEngine {
         }
         break;
       case 'scanPing':
-        this.ping(ev.pos, ev.owner === undefined || ev.owner === localTankId);
+        this.ping(ev.pos, ev.owner === undefined || (localAttached && ev.owner === localTankId));
         break;
       case 'bomberInbound':
         this.siren(ev.pos);
@@ -1138,7 +1147,7 @@ export class AudioEngine {
         this.tone(1400, 0.7, 0.045, { endFreq: 280, type: 'sine', pos: ev.pos, max: 400, reverb: 0.25 });
         break;
       case 'missileLock':
-        if (ev.targetId === localTankId) this.warningBeeps(2);
+        if (localAttached && ev.targetId === localTankId) this.warningBeeps(2);
         else this.tone(980, 0.08, 0.018, { type: 'square', pos: ev.pos });
         break;
       case 'matchEnd':
@@ -1154,7 +1163,7 @@ export class AudioEngine {
           : ev.powerup === 'supertank' ? [220, 330, 440]
             : ev.powerup === 'bomber' ? [330, 392, 494]
               : [392, 523, 659];
-        this.cadence(notes, 0.09, ev.owner === localTankId ? 0.07 : 0.03);
+        this.cadence(notes, 0.09, localAttached && ev.owner === localTankId ? 0.07 : 0.03);
         break;
       }
       case 'powerupUsed':

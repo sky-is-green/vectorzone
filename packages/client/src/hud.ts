@@ -57,6 +57,8 @@ export interface HudState {
   killfeed: { text: string; born: number }[];
   threatBearing: { angle: number; progress: number } | null;
   elevation: number;
+  /** Free director camera: hide player-tank-only HUD elements. */
+  directorFree: boolean;
   /** Projected first-impact point in normalized viewport coords, if on-screen. */
   aim: { x: number; y: number; distance: number; hit: boolean; moon: boolean } | null;
   selfDestructSeconds: number | null;
@@ -157,7 +159,7 @@ export function createHud(): {
     ctx.clearRect(0, 0, w, h);
     const P = s.palette;
     const hud = P.hud;
-    const viewHeading = radarViewHeading(s.heading, s.turretYaw);
+    const viewHeading = s.directorFree ? 0 : radarViewHeading(s.heading, s.turretYaw);
 
     if (s.artilleryAim) {
       ctx.font = 'bold 18px monospace';
@@ -288,29 +290,31 @@ export function createHud(): {
       }
 
       // Own mines: small squares so they never read as tank contacts.
-      for (const m of s.mineBlips) {
-        const p = place(m.x, m.z);
-        ctx.fillStyle = m.armed ? P.worldCss : P.worldCss + '55';
-        ctx.fillRect(p.x - 2.5, p.y - 2.5, 5, 5);
-      }
+      if (!s.directorFree) {
+        for (const m of s.mineBlips) {
+          const p = place(m.x, m.z);
+          ctx.fillStyle = m.armed ? P.worldCss : P.worldCss + '55';
+          ctx.fillRect(p.x - 2.5, p.y - 2.5, 5, 5);
+        }
 
-      // Own caltrop fields: hollow green squares, distinct from filled mines.
-      for (const c of s.caltropBlips) {
-        const p = place(c.x, c.z);
-        ctx.strokeStyle = P.worldCss + 'cc';
-        ctx.strokeRect(p.x - 3, p.y - 3, 6, 6);
-      }
+        // Own caltrop fields: hollow green squares, distinct from filled mines.
+        for (const c of s.caltropBlips) {
+          const p = place(c.x, c.z);
+          ctx.strokeStyle = P.worldCss + 'cc';
+          ctx.strokeRect(p.x - 3, p.y - 3, 6, 6);
+        }
 
-      // Own shield walls: a short radar line between the emitter posts.
-      ctx.strokeStyle = P.worldCss + 'bb';
-      ctx.lineWidth = 1.5;
-      for (const line of s.shieldLines) {
-        const a = place(line.ax, line.az);
-        const b = place(line.bx, line.bz);
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
+        // Own shield walls: a short radar line between the emitter posts.
+        ctx.strokeStyle = P.worldCss + 'bb';
+        ctx.lineWidth = 1.5;
+        for (const line of s.shieldLines) {
+          const a = place(line.ax, line.az);
+          const b = place(line.bx, line.bz);
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
       }
 
       // Missiles: enemy red, player-owned green; targeted locks pulse larger.
@@ -422,7 +426,7 @@ export function createHud(): {
     if (alerts.style.top !== alertTop) alerts.style.top = alertTop;
 
     // reticle + reload + elevation
-    if (s.alive && !s.bomberRun) {
+    if (s.alive && !s.bomberRun && !s.directorFree) {
       const rx = s.aim ? Math.max(24, Math.min(w - 24, s.aim.x * w)) : w / 2;
       const ry = s.aim ? Math.max(24, Math.min(h - 54, s.aim.y * h)) : h / 2;
       ctx.strokeStyle = P.worldCss + 'cc';
@@ -572,7 +576,7 @@ export function createHud(): {
     }
 
     // Immobilised player self-destruct button; flashes until death.
-    const showSelfDestruct = s.alive && !s.bomberRun && s.status.drive <= 0;
+    const showSelfDestruct = s.alive && !s.bomberRun && !s.directorFree && s.status.drive <= 0;
     if (showSelfDestruct) {
       const label = s.selfDestructSeconds !== null
         ? `SELF-DESTRUCT ${Math.ceil(s.selfDestructSeconds)}s`
@@ -585,7 +589,7 @@ export function createHud(): {
 
     // Armed countdown for cases where the bottom button is not showing (e.g.
     // gun-loss self-destruct, or drive somehow restored after arming).
-    if (s.alive && s.selfDestructSeconds !== null && s.status.drive > 0) {
+    if (s.alive && !s.directorFree && s.selfDestructSeconds !== null && s.status.drive > 0) {
       ctx.font = 'bold 16px monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = hud;
@@ -594,29 +598,31 @@ export function createHud(): {
     }
 
     // subsystem HP bars
-    const rows: [string, number][] = [
-      ['HULL', s.status.hull], ['CORE', s.status.core],
-      ['DRIVE', s.status.drive], ['WEAPON', s.status.weapon],
-    ];
-    const barX = 50;
-    const barW = 78;
-    const barTop = s.mobile ? 62 : h - 78;
-    ctx.font = '10px monospace';
-    rows.forEach(([label, frac], i) => {
-      const y = barTop + i * 14;
-      ctx.fillStyle = hud + 'cc';
-      ctx.fillText(label, 12, y + 4);
-      ctx.fillStyle = hud + '22';
-      ctx.fillRect(barX, y - 3, barW, 7);
-      ctx.fillStyle = frac < 0.35 ? hud : P.worldCss;
-      ctx.fillRect(barX, y - 3, barW * frac, 7);
-      ctx.strokeStyle = hud + '77';
-      ctx.strokeRect(barX + 0.5, y - 2.5, barW - 1, 6);
-      ctx.fillStyle = hud + 'cc';
-      ctx.fillText(`${Math.round(frac * 100)}%`, barX + barW + 7, y + 4);
-    });
+    if (!s.directorFree) {
+      const rows: [string, number][] = [
+        ['HULL', s.status.hull], ['CORE', s.status.core],
+        ['DRIVE', s.status.drive], ['WEAPON', s.status.weapon],
+      ];
+      const barX = 50;
+      const barW = 78;
+      const barTop = s.mobile ? 62 : h - 78;
+      ctx.font = '10px monospace';
+      rows.forEach(([label, frac], i) => {
+        const y = barTop + i * 14;
+        ctx.fillStyle = hud + 'cc';
+        ctx.fillText(label, 12, y + 4);
+        ctx.fillStyle = hud + '22';
+        ctx.fillRect(barX, y - 3, barW, 7);
+        ctx.fillStyle = frac < 0.35 ? hud : P.worldCss;
+        ctx.fillRect(barX, y - 3, barW * frac, 7);
+        ctx.strokeStyle = hud + '77';
+        ctx.strokeRect(barX + 0.5, y - 2.5, barW - 1, 6);
+        ctx.fillStyle = hud + 'cc';
+        ctx.fillText(`${Math.round(frac * 100)}%`, barX + barW + 7, y + 4);
+      });
+    }
 
-    if (!s.mobile) {
+    if (!s.mobile && !s.directorFree) {
       // kill-streak rewards, bottom-right above the ability readout
       ctx.font = 'bold 11px monospace';
       ctx.textAlign = 'right';
@@ -650,7 +656,7 @@ export function createHud(): {
     }
 
     // repair pad indicator
-    if (s.repairing) {
+    if (s.repairing && !s.directorFree) {
       ctx.font = 'bold 11px monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#39ff6b';

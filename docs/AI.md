@@ -162,6 +162,12 @@ When all gun blocks are destroyed, the tank is automatically doomed:
 
 Every knob is per-map/per-mode tunable data — the "tone it down" dial is a config file, not a rewrite.
 
+**Accurate AI:** `OPTIONS → accurate ai` sets `World.accurateAi`; director
+mode forces it on. This removes the base aim error and distance/movement
+widening, and uses full intercept lead instead of the default under-lead.
+Turret slew, perception ticks, LOS checks, cooldowns, and all other fairness
+rules still apply.
+
 ---
 
 ## 6. The spawn director

@@ -38,7 +38,7 @@ asset downloads.
   shell flybys, Doppler missiles, and a synthesized arena reverb place the
   fight in space. No audio files.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
-  and covered by 348 tests.
+  and covered by 349 tests.
 
 ## Play
 
@@ -166,6 +166,9 @@ Director camera is enabled by default in demo mode:
 - `WASD` flies the camera along the view direction (look up/down to climb or dive); `Q`/`E` moves straight down/up; hold `Shift` for fast movement.
 - `V` switches between free camera and first-person.
 - `U` hides or restores the HUD/options UI.
+- The free camera is a spectator view: the AI-driven local tank's reticle,
+  range, status bars, and centered engine/weapon audio are detached. `V`
+  first-person reattaches them to that tank.
 
 All three controls are also available in **OPTIONS** as `director cam`, `director 1P`, and `ui`.
 
@@ -187,6 +190,7 @@ All three controls are also available in **OPTIONS** as `director cam`, `directo
 | `C` | Periscope / chase camera (chase follows turret yaw and gun elevation); bomber chase / under-belly camera |
 | `F` / `G` / `H` (TDM) | Command AI teammates: follow / capture point / defend base |
 | OPTIONS → mouse aim | Optional mouse turret control; click the view to capture. Mouse slew is capped slower than keyboard aim. |
+| OPTIONS → accurate ai | Removes the deliberate AI aim spread and under-lead. Director mode always enables it. |
 | OPTIONS → vol / sfx | Master and effects volume; set either to zero to mute. |
 | Touch FOLLOW / CAPTURE / DEFEND (TDM) | Same squad orders on mobile |
 | `Tab` (multiplayer) | Hold for the FFA scoreboard |
@@ -280,8 +284,8 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **348** |
-| Client size | **263.3 KB gzipped total** (game 208.2 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
+| Tests | **349** |
+| Client size | **263.4 KB gzipped total** (game 208.3 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

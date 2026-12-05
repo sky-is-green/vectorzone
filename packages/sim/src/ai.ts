@@ -894,8 +894,10 @@ export function thinkBrain(w: World, brain: AiBrain, t: Tank): TankCommand {
     }
     // Lead visible motion imperfectly. This assumes the target keeps its
     // current heading for one shell flight time, so turning still beats it.
+    // Accurate AI uses the full intercept lead; the default intentionally
+    // under-leads so a sharp turn can throw the shot.
     const flight = dist2(t, target) / SHELL_SPEED;
-    const lead = flight * (brain.kind === 'super' ? 0.85 : 0.65);
+    const lead = flight * (w.accurateAi ? 1 : brain.kind === 'super' ? 0.85 : 0.65);
     const aimX = target.x + Math.sin(target.heading) * target.speed * lead;
     const aimZ = target.z + Math.cos(target.heading) * target.speed * lead;
     easeAim(brain, aimX, aimZ, brain.aimY, brain.aim ? 0.35 : 1);
@@ -1142,9 +1144,11 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
       const widening = 1 + d / 100 + (target ? target.speed * Math.abs(Math.sin(target.heading - angTo(t, target))) / 10 : 0);
       const ranging = brain.shotsAtContact === 0 ? 2 : 1;
       // A stationary gate pylon is a deliberate siege target, not a snapshot.
-      const err = siege ? K.err * 0.2 : K.err * widening * ranging;
+      // Showcase/demo worlds are not playing against a human, so they fire
+      // with no deliberate aim cone.
+      const err = w.accurateAi ? 0 : (siege ? K.err * 0.2 : K.err * widening * ranging);
       brain.debug.err = err;
-      t.turretYaw += (w.rng.next() - 0.5) * 2 * err;
+      if (err > 0) t.turretYaw += (w.rng.next() - 0.5) * 2 * err;
       cmd.fire = true;
       brain.shotsAtContact++;
       brain.lastShotTick = w.tick;

@@ -70,6 +70,32 @@ describe('AI aim & hysteresis', () => {
     expect(thinkBrain(blocked.w, blocked.brain, blocked.tank).fire).toBe(false);
   });
 
+  it('removes deliberate aim error when accurate AI is enabled', () => {
+    const aimed = (accurateAi: boolean) => {
+      const w = duel(70, 'super');
+      w.structures = [];
+      w.accurateAi = accurateAi;
+      const brain = w.brains.get(1)!;
+      const tank = w.tanks[1];
+      brain.mode = 'engage';
+      brain.targetId = 0;
+      brain.debug.los = true;
+      brain.aim = { x: 0, z: 0, y: 1.2 };
+      brain.aimY = 1.2;
+      brain.nextThink = w.tick + 100;
+      tank.cooldown = 0;
+      tank.turretYaw = 0;
+      return { w, brain, tank };
+    };
+    const handicapped = aimed(false);
+    expect(thinkBrain(handicapped.w, handicapped.brain, handicapped.tank).fire).toBe(true);
+    expect(handicapped.brain.debug.err).toBeGreaterThan(0);
+
+    const accurate = aimed(true);
+    expect(thinkBrain(accurate.w, accurate.brain, accurate.tank).fire).toBe(true);
+    expect(accurate.brain.debug.err).toBe(0);
+  });
+
   it('computes pitch down toward the hull, not flat at turret height', () => {
     const w = duel(70, 'super');
     const brain = w.brains.get(1)!;

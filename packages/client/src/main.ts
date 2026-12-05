@@ -1515,6 +1515,7 @@ function applySettings(s: Settings): void {
     return;
   }
   const P = PALETTES[s.palette % PALETTES.length];
+  world.accurateAi = s.accurateAi || (demoMode && s.director);
   audio.setVolumes(s.volMaster, s.volSfx);
   camera.fov = s.fov;
   camera.updateProjectionMatrix();
@@ -1647,6 +1648,8 @@ function placeTurretChaseCamera(view: typeof playerView): void {
 }
 
 function applyUiVisibility(): void {
+  const directorFree = demoMode && settings.director &&
+    (!settings.directorFirstPerson || !tank.alive);
   const show = settings.showUi;
   if (hud.canvas) hud.canvas.style.display = show ? '' : 'none';
   const alerts = document.getElementById('alerts');
@@ -1654,7 +1657,7 @@ function applyUiVisibility(): void {
   if (hud.selfDestructButton) hud.selfDestructButton.style.display = show ? '' : 'none';
   if (typeof optionsToggle !== 'undefined') optionsToggle.style.display = show ? '' : 'none';
   if (typeof optionsPanel !== 'undefined' && !show) optionsPanel.classList.remove('open');
-  if (typeof touchRoot !== 'undefined') touchRoot.hidden = !show || !gameStarted || world.phase === 'over';
+  if (typeof touchRoot !== 'undefined') touchRoot.hidden = !show || !gameStarted || world.phase === 'over' || directorFree;
   stats.style.display = show && settings.devMode ? '' : 'none';
 }
 
@@ -2318,6 +2321,11 @@ function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.25);
   last = now;
   accumulator += dt;
+  // Free director camera: detach HUD/audio from the AI-driven local tank so
+  // the camera behaves as an independent spectator instead of a player view.
+  const directorFree = demoMode && settings.director &&
+    (!settings.directorFirstPerson || !tank.alive);
+  const localAttached = !directorFree;
   if ((!demoMode || !settings.director) && directorCam.active) {
     directorCam.active = false;
     directorCam.keys.clear();
@@ -2355,7 +2363,7 @@ function frame(now: number): void {
       hud.alert('HOST TAB WAS BACKGROUNDED — GUESTS MAY HAVE LAGGED');
     }
   }
-  if (touchRoot) touchRoot.hidden = !settings.showUi || !gameStarted || world.phase === 'over';
+  if (touchRoot) touchRoot.hidden = !settings.showUi || !gameStarted || world.phase === 'over' || directorFree;
   if (touchEnabled) {
     const pu = mp ? mpLocalPlayer?.powerups : world.powerups;
     if (pu) {
@@ -3118,7 +3126,7 @@ function frame(now: number): void {
 
   // combat events → particles & scorch rings
   for (const ev of evQueue) {
-    audio.event(ev, localTankId, tank.team, world.matchWinner);
+    audio.event(ev, localTankId, tank.team, world.matchWinner, localAttached);
     if (ev.kind === 'superSpawn') hud.alert('SUPERTANK INBOUND');
     else if (ev.kind === 'bomberInbound') hud.alert('BOMBER RUN');
     else if (ev.kind === 'volcanoRumble') hud.alert('VOLCANO RUMBLING — ERUPTION IMMINENT');
@@ -3385,6 +3393,7 @@ function frame(now: number): void {
   audioUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
   audio.update(dt, {
     active: gameStarted && world.phase === 'play',
+    localAttached,
     local: tank,
     command: cmd,
     world,
@@ -3408,7 +3417,7 @@ function frame(now: number): void {
     x: number; y: number; distance: number; hit: boolean; moon: boolean;
   } | null = null;
   const traceStart = performance.now();
-  if (tank.alive) {
+  if (tank.alive && !directorFree) {
     const dir = turretForward(tank);
     const muzzle = turretToWorld(tank, [0, BLOCK_SIZE, (tank.turret.size.z / 2) * BLOCK_SIZE + 0.15]);
     const tr = traceShot(world, muzzle, dir, 400, 0);
@@ -3426,7 +3435,7 @@ function frame(now: number): void {
     // Third person views the gun from behind and above, so screen center is
     // parallel to — not on — the shell path. Project the real first impact to
     // place the reticle and its range readout on the actual target.
-    if (!artilleryView && !world.bomber?.playerControlled && !(demoMode && settings.director)) {
+    if (!artilleryView && !world.bomber?.playerControlled) {
       camera.updateMatrixWorld();
       aimProject.set(tr.pos[0], tr.pos[1], tr.pos[2]).project(camera);
       if (aimProject.z > -1 && aimProject.z < 1) {
@@ -3597,6 +3606,7 @@ function frame(now: number): void {
     threatBearing: playerThreatBearing(),
     elevation: playerView.gunPitch,
     aim: aimPoint,
+    directorFree,
     selfDestructSeconds: mp ? null : (tank.selfDestructTick === null ? null : Math.max(0, (tank.selfDestructTick - world.tick) / 60)),
     spectator: !mp && spectatedTank ? {
       label: spectatorLabel(spectatedTank, world.brains.get(spectatedTank.id)?.kind),

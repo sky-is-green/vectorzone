@@ -221,6 +221,8 @@ export interface World {
   players: Map<number, PlayerState>;
   /** True when the world hosts more than one human (multiplayer FFA rules). */
   multiplayer: boolean;
+  /** Accurate AI: no deliberate aim error (option or director showcase). */
+  accurateAi: boolean;
   bases: BaseZone[];
   structures: Structure[];
   shells: Shell[];
@@ -693,6 +695,7 @@ export function createWorld(
     }),
     players: new Map<number, PlayerState>(),
     multiplayer,
+    accurateAi: false,
     bases,
     // fresh grids per world: module-level layouts must never be shared/mutated.
     // Map placements keep their fixed 100+ ids (fences reference pylons by id),
@@ -2375,7 +2378,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
 
 /** Stable hash of world state — the determinism gate compares these. */
 export function hashWorld(w: World): string {
-  const parts: string[] = [`${w.seed}|${w.mode}|${w.multiplayer ? 1 : 0}|${w.tick}|${w.rng.state()}|${w.score}|${w.lives}|${w.teamScores[0]}:${w.teamScores[1]}|${w.aiDeaths[0]}:${w.aiDeaths[1]}|${w.aiRespawnTick[0]}:${w.aiRespawnTick[1]}|${w.playerStreak}|${w.powerups.missile ? 1 : 0}${w.powerups.supertank ? 1 : 0}${w.powerups.bomber ? 1 : 0}${w.powerups.artillery ? 1 : 0}|${w.artilleryUsed ? 1 : 0}|${w.artilleryAim ? `${w.artilleryAim.x.toFixed(3)},${w.artilleryAim.z.toFixed(3)}` : '-'}|${w.artilleryWatchUntil}|${w.matchWinner ?? -1}|${w.captures.map((c) => `${c.baseTeam}:${c.stage}:${c.progress.toFixed(4)}`).join(',')}|${w.drones.filter((d) => d.active && d.alive).length}|${w.droneShots.length}|${w.phase}`];
+  const parts: string[] = [`${w.seed}|${w.mode}|${w.multiplayer ? 1 : 0}|${w.accurateAi ? 1 : 0}|${w.tick}|${w.rng.state()}|${w.score}|${w.lives}|${w.teamScores[0]}:${w.teamScores[1]}|${w.aiDeaths[0]}:${w.aiDeaths[1]}|${w.aiRespawnTick[0]}:${w.aiRespawnTick[1]}|${w.playerStreak}|${w.powerups.missile ? 1 : 0}${w.powerups.supertank ? 1 : 0}${w.powerups.bomber ? 1 : 0}${w.powerups.artillery ? 1 : 0}|${w.artilleryUsed ? 1 : 0}|${w.artilleryAim ? `${w.artilleryAim.x.toFixed(3)},${w.artilleryAim.z.toFixed(3)}` : '-'}|${w.artilleryWatchUntil}|${w.matchWinner ?? -1}|${w.captures.map((c) => `${c.baseTeam}:${c.stage}:${c.progress.toFixed(4)}`).join(',')}|${w.drones.filter((d) => d.active && d.alive).length}|${w.droneShots.length}|${w.phase}`];
   for (const t of w.tanks) {
     parts.push(
       [t.id, t.team, t.human ? 1 : 0, t.x, t.z, t.heading, t.speed, t.turretYaw, t.gunPitch, t.hull.rev, t.turret.rev, t.alive ? 1 : 0, t.selfDestructTick ?? -1]

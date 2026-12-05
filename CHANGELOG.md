@@ -113,6 +113,12 @@ All notable changes to VECTORZONE are recorded here.
   fields no longer block the mine ability.
 - Third-person and spectator chase cameras now orbit behind the turret and
   follow both yaw and gun elevation, so the view tracks the aim in both axes.
+- Demo director free camera now acts as a true spectator: the AI-driven local
+  tank's reticle/range, status HUD, and centered engine/weapon audio are
+  detached. `V` first-person reattaches them.
+- New `OPTIONS → accurate ai` removes the deliberate AI aim-spread handicap
+  and uses full intercept lead; director mode enables it automatically for
+  clean showcase footage.
 - The reticle is now projected from the predicted shell impact, keeping it on
   the actual target in third person, with a live range readout at its lower
   right. Chase-view motion is damped so passing cover does not make it snap
