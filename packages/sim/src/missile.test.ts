@@ -464,6 +464,34 @@ describe('missile point defense', () => {
     expect(w.missiles).toHaveLength(0);
   });
 
+  it('hard-mode supertanks leave missile defense to their PD', () => {
+    const w = quietWorld();
+    w.tanks[0].alive = false;
+    const superTank = createEnemyTank(90, 'super', 0, 0, 0);
+    superTank.spawnTick = -1000;
+    w.tanks.push(superTank);
+    w.brains.set(90, createBrain('super'));
+    w.hardMode = true;
+    w.missiles.push(missile({
+      id: 901,
+      pos: [0, 2, 16],
+      dir: [0, -0.05, -1],
+      targetId: 90,
+    }));
+    let manualFire = false;
+    let pdFire = false;
+    let intercepted = false;
+    for (let i = 0; i < 40 && w.missiles.length; i++) {
+      stepWorld(w, [N]);
+      manualFire ||= w.events.some((e) => e.kind === 'fire' && e.owner === 90);
+      pdFire ||= w.events.some((e) => e.kind === 'defenseFire' && e.owner === 90);
+      intercepted ||= w.events.some((e) => e.kind === 'kill' && e.what === 'missile' && e.by === 90);
+    }
+    expect(pdFire).toBe(true);
+    expect(manualFire).toBe(false);
+    expect(intercepted).toBe(true);
+  });
+
   it('gives the player supertank the same point defense as AI supers', () => {
     const w = quietWorld();
     expect(w.tanks[0].pointDefense).toBe(false);

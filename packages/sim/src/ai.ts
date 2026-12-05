@@ -1218,7 +1218,7 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
 
   if (turretDead) return cmd;
 
-  if (w.hardMode) {
+  if (w.hardMode && t.pointDefense !== true) {
     const threat = hardMissileThreat(w, t);
     if (threat) {
       // Stop the hull so the turret can settle on the intercept solution.

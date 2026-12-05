@@ -38,7 +38,7 @@ asset downloads.
   shell flybys, Doppler missiles, and a synthesized arena reverb place the
   fight in space. No audio files.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
-  and covered by 359 tests.
+  and covered by 360 tests.
 
 ## Play
 
@@ -195,7 +195,7 @@ All three controls are also available in **OPTIONS** from the start menu or the
 | OPTIONS → mouse sens | Mouse-aim sensitivity multiplier. |
 | OPTIONS → start in chase | Start each match in third-person chase instead of the periscope. |
 | OPTIONS → fullscreen | Enter or exit browser fullscreen. |
-| OPTIONS → hard mode | AI uses closest-target attention, routes around hazards, manually shoots down incoming missiles with its cannon, earns and uses kill-streak rewards, and fires with tighter long-range lead and no aim spread. Point defense remains supertank-only. Director mode always enables it. |
+| OPTIONS → hard mode | AI uses closest-target attention, routes around hazards, manually shoots down incoming missiles with its cannon, earns and uses kill-streak rewards, and fires with tighter long-range lead and no aim spread. Supertanks use their point defense instead. Director mode always enables it. |
 | OPTIONS → vol / sfx | Master and effects volume; set either to zero to mute. |
 | Touch FOLLOW / CAPTURE / DEFEND (TDM) | Same squad orders on mobile |
 | `Tab` (multiplayer) | Hold for the FFA scoreboard |
@@ -293,7 +293,7 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **359** |
+| Tests | **360** |
 | Client size | **265.5 KB gzipped total** (game 210.3 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets |
