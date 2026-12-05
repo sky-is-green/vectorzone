@@ -119,6 +119,10 @@ All notable changes to VECTORZONE are recorded here.
 - New `OPTIONS → accurate ai` removes the deliberate AI aim-spread handicap
   and uses full intercept lead; director mode enables it automatically for
   clean showcase footage.
+- In-game options moved out of the always-visible top-right panel into a
+  proper pause/options menu. `Esc` pauses single-player and opens the same
+  menu in multiplayer without pausing. The start menu has an `OPTIONS` button,
+  and touch devices get a `MENU` button in the control cluster.
 - The reticle is now projected from the predicted shell impact, keeping it on
   the actual target in third person, with a live range readout at its lower
   right. Chase-view motion is damped so passing cover does not make it snap

@@ -5,6 +5,7 @@ export function createStartMenu(
   settings: Settings,
   onChange: (s: Settings) => void,
   onStart: () => void,
+  onOptions: () => void,
 ): HTMLElement {
   const root = document.createElement('div');
   root.id = 'start-menu';
@@ -278,7 +279,15 @@ export function createStartMenu(
   start.id = 'start-match';
   start.textContent = 'START MATCH';
   start.onclick = onStart;
-  footer.append(meta, start);
+  const options = document.createElement('button');
+  options.type = 'button';
+  options.id = 'menu-options';
+  options.textContent = 'OPTIONS';
+  options.onclick = onOptions;
+  const actions = document.createElement('div');
+  actions.className = 'menu-actions';
+  actions.append(options, start);
+  footer.append(meta, actions);
   panel.append(footer);
 
   for (const [id, el] of cards) el.classList.toggle('selected', id === settings.ability);

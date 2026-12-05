@@ -1426,6 +1426,13 @@ if (touchEnabled) {
   actionRow.className = 'touch-action-row';
   actionRow.append(deploy, view);
 
+  const menu = document.createElement('button');
+  menu.type = 'button';
+  menu.className = 'touch-menu';
+  menu.textContent = 'MENU';
+  menu.title = 'Pause / options';
+  menu.onclick = () => openPauseMenu('pause');
+
   const fullscreen = document.createElement('button');
   fullscreen.type = 'button';
   fullscreen.className = 'touch-fullscreen';
@@ -1447,6 +1454,9 @@ if (touchEnabled) {
       }).catch(() => { /* unsupported */ });
     };
   }
+  const topRow = document.createElement('div');
+  topRow.className = 'touch-top-row';
+  topRow.append(menu, fullscreen);
 
   const orders = document.createElement('div');
   orders.className = 'touch-orders';
@@ -1459,7 +1469,7 @@ if (touchEnabled) {
 
   const aimCluster = document.createElement('div');
   aimCluster.className = 'touch-cluster';
-  aimCluster.append(fullscreen, actionRow, fire, aim);
+  aimCluster.append(topRow, actionRow, fire, aim);
   touchRoot.append(driveCluster, orders, aimCluster);
   document.body.append(touchRoot);
   const rotateHint = document.createElement('div');
@@ -1569,12 +1579,119 @@ function applySettings(s: Settings): void {
   perfSampling = s.devMode || params.get('perf') === '1';
   applyUiVisibility();
 }
-const optionsToggle = document.createElement('button');
-optionsToggle.id = 'options-toggle';
-optionsToggle.textContent = 'OPTIONS';
-const optionsPanel = buildPanel(settings, PALETTES.map((p) => p.label), applySettings);
-optionsToggle.onclick = () => optionsPanel.classList.toggle('open');
-document.body.append(optionsToggle, optionsPanel);
+const pauseMenu = document.createElement('div');
+pauseMenu.id = 'pause-menu';
+pauseMenu.hidden = true;
+const pausePanel = document.createElement('div');
+pausePanel.className = 'pause-panel';
+const pauseTitle = document.createElement('h2');
+const pauseSub = document.createElement('p');
+pauseSub.className = 'pause-sub';
+const pauseSettings = buildPanel(settings, PALETTES.map((p) => p.label), applySettings);
+const pauseActions = document.createElement('div');
+pauseActions.className = 'pause-actions';
+const resumeMatch = document.createElement('button');
+resumeMatch.type = 'button';
+resumeMatch.textContent = 'RESUME';
+const leaveMatch = document.createElement('button');
+leaveMatch.type = 'button';
+leaveMatch.textContent = 'MAIN MENU';
+const closeOptions = document.createElement('button');
+closeOptions.type = 'button';
+closeOptions.textContent = 'BACK';
+pauseActions.append(resumeMatch, leaveMatch, closeOptions);
+pausePanel.append(pauseTitle, pauseSub, pauseSettings, pauseActions);
+pauseMenu.append(pausePanel);
+document.body.append(pauseMenu);
+
+let pauseMenuOpen = false;
+let pauseMenuMode: 'pause' | 'options' = 'pause';
+let pauseOpenedAt = 0;
+
+function syncPauseMenu(): void {
+  const inPlay = gameStarted && world.phase === 'play';
+  const fromStart = pauseMenuMode === 'options';
+  pauseTitle.textContent = fromStart ? 'OPTIONS' : (mp ? 'MENU' : 'PAUSED');
+  pauseSub.textContent = fromStart
+    ? 'SETTINGS'
+    : mp ? 'MULTIPLAYER · GAME CONTINUES' : 'SIMULATION PAUSED';
+  resumeMatch.hidden = fromStart || !inPlay;
+  leaveMatch.hidden = fromStart || !inPlay;
+  closeOptions.hidden = !fromStart;
+}
+
+function openPauseMenu(mode: 'pause' | 'options' = 'pause'): void {
+  if (mode === 'pause' && (!gameStarted || world.phase !== 'play')) return;
+  pauseMenuMode = mode;
+  pauseMenuOpen = true;
+  pauseOpenedAt = performance.now();
+  pauseMenu.hidden = false;
+  syncPauseMenu();
+  window.dispatchEvent(new Event('blur'));
+  consumeOneShots();
+  pointer.cancel = true;
+  if (document.pointerLockElement) document.exitPointerLock();
+  if (!mp) {
+    accumulator = 0;
+    last = performance.now();
+  }
+}
+
+function closePauseMenu(): void {
+  if (!pauseMenuOpen) return;
+  pauseMenuOpen = false;
+  pauseMenu.hidden = true;
+  consumeOneShots();
+  window.dispatchEvent(new Event('blur'));
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  accumulator = 0;
+  last = performance.now();
+}
+
+resumeMatch.onclick = closePauseMenu;
+closeOptions.onclick = closePauseMenu;
+leaveMatch.onclick = () => {
+  const url = new URL(window.location.href);
+  url.search = '';
+  window.location.assign(url.toString());
+};
+
+let pointerWasLocked = false;
+document.addEventListener('pointerlockchange', () => {
+  const locked = document.pointerLockElement === renderer.domElement;
+  if (locked) {
+    pointerWasLocked = true;
+    return;
+  }
+  if (!pointerWasLocked) return;
+  pointerWasLocked = false;
+  if (gameStarted && world.phase === 'play' && !pauseMenuOpen) openPauseMenu('pause');
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'Escape') return;
+  if (document.pointerLockElement === renderer.domElement) {
+    document.exitPointerLock();
+    return;
+  }
+  if (world.artilleryAim !== null) {
+    pointer.cancel = true;
+    return;
+  }
+  if (!gameStarted) {
+    if (pauseMenuOpen) closePauseMenu();
+    return;
+  }
+  if (world.phase !== 'play') return;
+  if (pauseMenuOpen) {
+    // The same Escape that exited pointer lock may arrive just after the
+    // pointerlockchange handler opened the menu; do not immediately close it.
+    if (performance.now() - pauseOpenedAt > 250) closePauseMenu();
+    return;
+  }
+  e.preventDefault();
+  openPauseMenu('pause');
+});
 applySettings(settings);
 
 // camera modes: periscope (rigid gun mount) / chase. C toggles.
@@ -1610,6 +1727,7 @@ function initDirectorCamera(): void {
 }
 
 function updateDirectorCamera(dt: number): void {
+  if (pauseMenuOpen) return;
   if (!directorCam.active) initDirectorCamera();
   const speed = (directorCam.keys.has('ShiftLeft') || directorCam.keys.has('ShiftRight') ? 70 : 22) * dt;
   const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(directorCam.pitch, directorCam.yaw, 0, 'YXZ'));
@@ -1655,9 +1773,7 @@ function applyUiVisibility(): void {
   const alerts = document.getElementById('alerts');
   if (alerts) alerts.style.display = show ? '' : 'none';
   if (hud.selfDestructButton) hud.selfDestructButton.style.display = show ? '' : 'none';
-  if (typeof optionsToggle !== 'undefined') optionsToggle.style.display = show ? '' : 'none';
-  if (typeof optionsPanel !== 'undefined' && !show) optionsPanel.classList.remove('open');
-  if (typeof touchRoot !== 'undefined') touchRoot.hidden = !show || !gameStarted || world.phase === 'over' || directorFree;
+  if (typeof touchRoot !== 'undefined') touchRoot.hidden = !show || !gameStarted || world.phase === 'over' || directorFree || pauseMenuOpen;
   stats.style.display = show && settings.devMode ? '' : 'none';
 }
 
@@ -1980,12 +2096,13 @@ let fps = 0;
 const startMenu = createStartMenu(settings, applySettings, () => {
   audio.unlock();
   audio.ui('start');
+  closePauseMenu();
   gameStarted = true;
   consumeOneShots();
   accumulator = 0;
   last = performance.now();
   startMenu.remove();
-});
+}, () => openPauseMenu('options'));
 if (demoMode) {
   gameStarted = true;
   consumeOneShots();
@@ -2247,6 +2364,7 @@ if (demoMode) {
     session.onStarted = () => {
       mpLobby = null;
       mpLobbyStatus = null;
+      closePauseMenu();
       audio.unlock();
       audio.ui('start');
       gameStarted = true;
@@ -2267,6 +2385,7 @@ if (demoMode) {
       window.location.assign(url.toString());
     };
     session.onError = (message) => {
+      closePauseMenu();
       if (!overlay.isConnected) document.body.append(overlay);
       overlay.replaceChildren();
       const error = document.createElement('div');
@@ -2275,6 +2394,7 @@ if (demoMode) {
       overlay.append(error);
     };
     session.onClose = (willRetry) => {
+      closePauseMenu();
       if (!willRetry) return;
       mpReconnecting = true;
       mpPrediction = null;
@@ -2326,6 +2446,7 @@ function frame(now: number): void {
   const directorFree = demoMode && settings.director &&
     (!settings.directorFirstPerson || !tank.alive);
   const localAttached = !directorFree;
+  const simPaused = pauseMenuOpen && !mp && gameStarted && world.phase === 'play';
   if ((!demoMode || !settings.director) && directorCam.active) {
     directorCam.active = false;
     directorCam.keys.clear();
@@ -2338,6 +2459,7 @@ function frame(now: number): void {
     else cmd = { ...neutralCommand(), firePressed: true };
     if (order) cmd.aiOrder = order;
   }
+  if (pauseMenuOpen) cmd = neutralCommand();
   if (!tank.alive) mouseAimReady = false;
   if (settings.mouseAim && !demoMode && gameStarted && tank.alive &&
       !world.artilleryAim && !world.bomber?.playerControlled &&
@@ -2363,7 +2485,7 @@ function frame(now: number): void {
       hud.alert('HOST TAB WAS BACKGROUNDED — GUESTS MAY HAVE LAGGED');
     }
   }
-  if (touchRoot) touchRoot.hidden = !settings.showUi || !gameStarted || world.phase === 'over' || directorFree;
+  if (touchRoot) touchRoot.hidden = !settings.showUi || !gameStarted || world.phase === 'over' || directorFree || pauseMenuOpen;
   if (touchEnabled) {
     const pu = mp ? mpLocalPlayer?.powerups : world.powerups;
     if (pu) {
@@ -2474,7 +2596,7 @@ function frame(now: number): void {
       void mp.connectionInfo().then((info) => { mpNetInfo = info; });
     }
     accumulator = 0;
-  } else if (gameStarted && world.phase !== 'over') {
+  } else if (gameStarted && world.phase !== 'over' && !simPaused) {
     // Render interpolation puts the camera one tick behind the authoritative
     // turret. Fire along the direction the player actually sees so shots and
     // the crosshair stay aligned.
@@ -3383,7 +3505,7 @@ function frame(now: number): void {
       .setFromRotationMatrix(turret.group.matrixWorld)
       .multiply(Q_HALF_TURN);
   }
-  if (settings.shake && !(demoMode && settings.director && !settings.directorFirstPerson) && shakeAmp > 0.001 && deathCam?.stage !== 'killer') {
+  if (settings.shake && !simPaused && !(demoMode && settings.director && !settings.directorFirstPerson) && shakeAmp > 0.001 && deathCam?.stage !== 'killer') {
     camera.position.x += (Math.random() - 0.5) * shakeAmp;
     camera.position.y += (Math.random() - 0.5) * shakeAmp;
     camera.position.z += (Math.random() - 0.5) * shakeAmp;
@@ -3392,7 +3514,7 @@ function frame(now: number): void {
   camera.getWorldDirection(audioForward);
   audioUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
   audio.update(dt, {
-    active: gameStarted && world.phase === 'play',
+    active: gameStarted && world.phase === 'play' && !simPaused,
     localAttached,
     local: tank,
     command: cmd,

@@ -170,7 +170,8 @@ Director camera is enabled by default in demo mode:
   range, status bars, and centered engine/weapon audio are detached. `V`
   first-person reattaches them to that tank.
 
-All three controls are also available in **OPTIONS** as `director cam`, `director 1P`, and `ui`.
+All three controls are also available in **OPTIONS** from the start menu or the
+`Esc` pause menu as `director cam`, `director 1P`, and `ui`.
 
 ## Controls
 
@@ -188,6 +189,7 @@ All three controls are also available in **OPTIONS** as `director cam`, `directo
 | `3` | Player bomber (7-kill streak) |
 | `4` | Artillery bombard (9-kill streak, once per match) |
 | `C` | Periscope / chase camera (chase follows turret yaw and gun elevation); bomber chase / under-belly camera |
+| `Esc` | Pause / options menu. Single-player freezes the simulation; multiplayer keeps running. |
 | `F` / `G` / `H` (TDM) | Command AI teammates: follow / capture point / defend base |
 | OPTIONS → mouse aim | Optional mouse turret control; click the view to capture. Mouse slew is capped slower than keyboard aim. |
 | OPTIONS → accurate ai | Removes the deliberate AI aim spread and under-lead. Director mode always enables it. |
@@ -202,6 +204,10 @@ sits on the actual target instead of the screen centre; the range to that point
 is shown at the reticle's lower right. Chase-view motion is damped so passing
 cover does not make the reticle snap between ranges. Aim at the crescent moon
 for a different reading.
+
+Options live in the **OPTIONS** screen from the start menu or the `Esc` pause
+menu; there is no persistent options bar. Touch devices get a **MENU** button
+in the control cluster.
 
 ## Abilities
 
@@ -285,7 +291,7 @@ and the tests execute it headlessly.
 | Check | Current |
 |---|---|
 | Tests | **349** |
-| Client size | **263.4 KB gzipped total** (game 208.3 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
+| Client size | **264.1 KB gzipped total** (game 209.0 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |
