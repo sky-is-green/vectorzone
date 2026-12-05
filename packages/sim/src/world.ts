@@ -1172,6 +1172,7 @@ function stepShells(w: World, damaged: Damaged): void {
       for (const h of raycastGrid(ctx.g, lo, ld, step)) cands.push({ t: h.t, ctx, cell: h.cell });
     }
     cands.sort((a, b) => a.t - b.t);
+    if (!sh.hitTanks) sh.hitTanks = [];
     // A gate pylon physically sits on the fence line. If the nearest shell hit
     // is the pylon itself, let that hit resolve first instead of having the
     // energy curtain absorb point-blank shots aimed at its own generator.
@@ -1192,6 +1193,10 @@ function stepShells(w: World, damaged: Damaged): void {
       if (cand.ctx.tank) {
         w.lastHitBy.set(cand.ctx.tank.id, sh.owner);
         w.lastHitSource.set(cand.ctx.tank.id, 'shell');
+        if (!sh.hitTanks.includes(cand.ctx.tank.id)) {
+          sh.hitTanks.push(cand.ctx.tank.id);
+          w.events.push({ kind: 'tankHit', id: cand.ctx.tank.id, pos: wp, by: sh.owner });
+        }
       }
       if (cand.ctx.structure?.indestructible) {
         // Maze walls stop fire cold instead of leaking blocks through the

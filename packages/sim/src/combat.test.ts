@@ -77,6 +77,22 @@ describe('audio surface tags', () => {
     }
     expect(wallBlocks.length).toBeGreaterThan(0);
     expect(wallBlocks.every((e) => e.material === 'stone')).toBe(true);
+    expect(wallWorld.events.some((e) => e.kind === 'tankHit')).toBe(false);
+  });
+
+  it('emits one tankHit event per shell that strikes a tank', () => {
+    const w = createWorld(1);
+    w.tanks = [w.tanks[0]];
+    w.nextSpawnTick = 1e9;
+    w.nextBomberTick = 1e9;
+    w.shells.push(shell([-3, 0.45, 0], [1, 0, 0], 40));
+    const hits: { id: number }[] = [];
+    for (let i = 0; i < 6; i++) {
+      stepWorld(w);
+      for (const e of w.events) if (e.kind === 'tankHit') hits.push(e);
+    }
+    expect(hits).toHaveLength(1);
+    expect(hits[0].id).toBe(w.tanks[0].id);
   });
 });
 

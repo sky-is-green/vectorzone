@@ -24,6 +24,8 @@
 - [ ] Wood, stone, and metal destruction sound distinct.
 - [ ] Tree canopy collapse has a weighty wood crack, not a tiny tick.
 - [ ] Missile approach rises in pitch and pans as it passes.
+- [ ] The bomber motor reads like a larger, lower-pitched missile.
+- [ ] A shell hitting a tank sounds destructive, not like a small ping.
 - [ ] Drone rotors are locatable by ear before the drone is visible.
 - [ ] Gate hum is audible near a base gate and stops when it drops.
 - [ ] Shield raise, shield/gate hits, and shield break are distinguishable.

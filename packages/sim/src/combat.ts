@@ -42,6 +42,8 @@ export interface Shell {
   alive: boolean;
   /** Tick the shell was fired; it stays at the muzzle for that tick. */
   spawnedTick?: number;
+  /** Tanks already struck by this shell, so audio fires once per contact. */
+  hitTanks?: number[];
 }
 
 export interface Blast {
@@ -84,6 +86,7 @@ export type SimEvent =
   | { kind: 'defenseFire'; pos: V3; dir: V3; owner: number; missileId: number; shotNumber: number; canHit: boolean }
   | { kind: 'defenseVolley'; defenderId: number; count: number; pos: V3 }
   | { kind: 'shellImpact'; pos: V3; surface?: 'tank' | 'structure' | 'fence' | 'ground' }
+  | { kind: 'tankHit'; id: number; pos: V3; by: number | null }
   | { kind: 'blockDestroyed'; pos: V3; by: number | null; material?: 'metal' | 'wood' | 'stone' }
   | { kind: 'explosion'; pos: V3; radius: number; damage: number; source: Blast['source'] | 'airburst' }
   | { kind: 'chunkDetached'; id: number; pos?: V3; material?: 'metal' | 'wood' | 'stone' }

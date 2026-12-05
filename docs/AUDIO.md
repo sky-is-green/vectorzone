@@ -55,7 +55,7 @@ These are driven from current client/sim state rather than one-shot events.
 | `engine.enemy.*` | Nearest 3–4 enemy tanks within ~80 m | Same engine recipe, quieter, positional; pitch by their speed. | Medium |
 | `drone.rotor.*` | Active drones within ~80 m | Sawtooth buzz around 180–300 Hz with amplitude modulation; positional. | Medium |
 | `missile.engine.*` | Live missiles within ~120 m | Filtered noise/saw whoosh, pitch by speed; positional. | Medium |
-| `bomber.engine` | Bomber alive / player piloting | Low saw engine plus propeller-rate amplitude modulation. | High |
+| `bomber.engine` | Bomber alive / player piloting | Missile-style filtered saw/noise motor at a lower pitch and slower rate; positional and Doppler-aware. | High |
 | `volcano.ambient` | Volcano proximity/state | Brown-noise lowpass rumble plus sub oscillator; louder during rumble/erupt. | Ambient |
 | `storm.ambient` | Ion storm active | Filtered electric hiss/crackle with slow modulation. | Ambient |
 | `gate.hum` | Living base gate nearby | Quiet narrow-band hum; rises when hit. | Low |
@@ -91,7 +91,7 @@ These are driven from current client/sim state rather than one-shot events.
 
 | ID | Trigger | Recipe | Notes |
 |---|---|---|---|
-| `hit.player` | Local hull/turret takes damage | Short metallic thud, filtered by subsystem. | Needs a `tankHit` event; do not infer from HUD alone. |
+| `hit.player` | Local hull/turret takes damage | Short metallic thud, filtered by subsystem. | `tankHit` now comes from the sim once per shell/tank contact. |
 | `hit.subsystem` | Core/drive/weapon damage | Distinct crack plus warning blip. | Voice warning only when critical. |
 | `alarm.core` | Local core below threshold | Repeating two-tone alarm at low volume. | Do not stack with low-drive warning. |
 | `alarm.drive` | Local drive disabled | Lower buzz alarm. | |
@@ -195,8 +195,9 @@ additions or client-side state detection:
    `metal` for tanks, `wood` for pines, `stone` for structures.
 2. **Shell impact surface (done):** `shellImpact` now carries `surface` —
    `tank`, `structure`, `fence`, or `ground`.
-3. **Tank damage:** add a `tankHit` event with target id, attacker id, amount
-   and subsystem; a client can otherwise only infer damage by diffing status.
+3. **Tank damage (shell hits done):** `tankHit` now carries target id,
+   attacker id, and impact position, emitted once per shell/tank contact. Blast
+   damage could use the same event with a source field.
 4. **Tank/structure contact:** add a ram/contact event for speed-scaled impacts.
 5. **Ability/fence events:** shield/gate hit and break are now derived from
    `fence` state plus `surface: 'fence'`; a repair tick event would still help.

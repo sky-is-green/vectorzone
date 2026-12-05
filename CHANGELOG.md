@@ -113,6 +113,11 @@ All notable changes to VECTORZONE are recorded here.
   between ranges.
 - Easter egg: aiming at the crescent moon reports the Earth–Moon distance
   (384,400 km).
+- Bomber motor now uses the missile-style filtered saw/noise recipe at a lower
+  pitch and slower rate.
+- New `tankHit` sim event fires once per shell/tank contact; tank impacts now
+  add a heavy metallic crack, low thud, debris tick, and reverb tail instead of
+  a small ping.
 
 ### Changed
 

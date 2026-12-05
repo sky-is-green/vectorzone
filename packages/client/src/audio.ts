@@ -101,7 +101,7 @@ export class AudioEngine {
   private localRepair: ServoLoop | null = null;
   private volcano: NoiseLoop | null = null;
   private storm: NoiseLoop | null = null;
-  private bomber: EngineLoop | null = null;
+  private bomber: MissileLoop | null = null;
   private gateHum: NoiseLoop | null = null;
 
   private enemyEngines = new Map<number, EngineLoop>();
@@ -778,20 +778,20 @@ export class AudioEngine {
     this.updateGateHum(active, world);
 
     if (world.bomber?.alive && active) {
-      if (!this.bomber) this.bomber = this.createEngineLoop([world.bomber.pos[0], world.bomber.pos[1], world.bomber.pos[2]]);
-      if (this.bomber.panner) {
-        if (typeof this.bomber.panner.positionX !== 'undefined') {
-          this.bomber.panner.positionX.setTargetAtTime(world.bomber.pos[0], now, 0.03);
-          this.bomber.panner.positionY.setTargetAtTime(world.bomber.pos[1], now, 0.03);
-          this.bomber.panner.positionZ.setTargetAtTime(world.bomber.pos[2], now, 0.03);
-        } else {
-          this.bomber.panner.setPosition(world.bomber.pos[0], world.bomber.pos[1], world.bomber.pos[2]);
-        }
+      const b = world.bomber;
+      if (!this.bomber) {
+        this.bomber = this.createMissileLoop([b.pos[0], b.pos[1], b.pos[2]]);
       }
-      this.bomber.a.frequency.setTargetAtTime(48, now, 0.1);
-      this.bomber.b.frequency.setTargetAtTime(72, now, 0.1);
-      this.bomber.filter.frequency.setTargetAtTime(500, now, 0.1);
-      this.setLoopGain(this.bomber, 0.045);
+      this.setPannerPos(this.bomber.panner, b.pos);
+      // Same motor recipe as a missile, but lower and heavier so the aircraft
+      // reads as a larger, slower engine overhead.
+      const speed = Math.abs(b.speed);
+      this.bomber.osc.frequency.setTargetAtTime(60 + speed * 0.85, now, 0.1);
+      this.bomber.oscFilter.frequency.setTargetAtTime(380, now, 0.1);
+      this.bomber.osc.detune.setTargetAtTime(0, now, 0.1);
+      this.bomber.noiseFilter.frequency.setTargetAtTime(700 + speed * 5, now, 0.1);
+      this.bomber.noise.playbackRate.setTargetAtTime(clamp(0.55 + speed / 110, 0.55, 1.4), now, 0.1);
+      this.setLoopGain(this.bomber, b.playerControlled ? 0.02 : 0.038);
     } else if (this.bomber) {
       this.setLoopGain(this.bomber, 0);
     }
@@ -1080,6 +1080,9 @@ export class AudioEngine {
       case 'shellImpact':
         this.impact(ev.pos, ev.surface);
         break;
+      case 'tankHit':
+        this.tankHit(ev.pos, ev.id === localTankId);
+        break;
       case 'blockDestroyed': {
         const p = this.blockPending;
         p.n++;
@@ -1262,8 +1265,9 @@ export class AudioEngine {
       return;
     }
     if (surface === 'tank') {
-      this.noiseBurst(0.08, 0.075, { type: 'bandpass', freq: 1900, endFreq: 600, pos });
-      this.tone(860, 0.13, 0.035, { type: 'sine', endFreq: 380, pos, reverb: 0.1 });
+      // The dedicated tankHit event carries the destructive layer. Keep this
+      // as a short debris tick so the two do not turn into a double ping.
+      this.noiseBurst(0.06, 0.03, { type: 'bandpass', freq: 900, endFreq: 260, pos });
       return;
     }
     if (surface === 'structure') {
@@ -1273,6 +1277,30 @@ export class AudioEngine {
     }
     this.noiseBurst(0.08, 0.05, { type: 'lowpass', freq: 1100, endFreq: 260, pos });
     this.tone(150, 0.07, 0.02, { endFreq: 70, pos });
+  }
+
+  private tankHit(pos: Vec3, local: boolean): void {
+    if (!this.can('tankHit', 55)) return;
+    const peak = local ? 0.16 : 0.13;
+    this.noiseBurst(0.22, peak, {
+      type: 'bandpass', freq: 1900, endFreq: 260, q: 0.9, pos, reverb: 0.22,
+    });
+    this.tone(local ? 72 : 82, 0.28, peak * 0.9, {
+      type: 'sine', endFreq: 32, pos, reverb: 0.18,
+    });
+    this.tone(430, 0.36, peak * 0.42, {
+      type: 'triangle', endFreq: 130, pos,
+      filter: { type: 'lowpass', freq: 1500 }, reverb: 0.15,
+    });
+    this.noiseBurst(0.1, peak * 0.65, {
+      type: 'highpass', freq: 2800, endFreq: 900, pos,
+    });
+    this.noiseBurst(0.35, peak * 0.5, {
+      type: 'lowpass', freq: 320, endFreq: 55, pos, reverb: 0.25,
+    });
+    if (local) {
+      this.tone(65, 0.5, 0.05, { type: 'sawtooth', endFreq: 30, pos, reverb: 0.2 });
+    }
   }
 
   private explosion(pos: Vec3, source: string, radius: number): void {
