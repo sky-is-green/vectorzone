@@ -1500,6 +1500,8 @@ const aa = new AmbientAa();
 let activeMap = settings.map;
 let activeMode = settings.mode;
 let activeAbility = settings.ability;
+let chase = settings.startChase;
+let chasePreference = settings.startChase;
 let gameStarted = false;
 let playerSquadOrder: 'follow' | 'capture' | 'defend' | null = null;
 
@@ -1525,6 +1527,10 @@ function applySettings(s: Settings): void {
     return;
   }
   const P = PALETTES[s.palette % PALETTES.length];
+  if (s.startChase !== chasePreference) {
+    chasePreference = s.startChase;
+    chase = s.startChase;
+  }
   world.accurateAi = s.accurateAi || (demoMode && s.director);
   audio.setVolumes(s.volMaster, s.volSfx);
   camera.fov = s.fov;
@@ -1587,7 +1593,7 @@ pausePanel.className = 'pause-panel';
 const pauseTitle = document.createElement('h2');
 const pauseSub = document.createElement('p');
 pauseSub.className = 'pause-sub';
-const pauseSettings = buildPanel(settings, PALETTES.map((p) => p.label), applySettings);
+const pauseSettings = buildPanel(settings, PALETTES.map((p) => p.label), applySettings, demoMode);
 const pauseActions = document.createElement('div');
 pauseActions.className = 'pause-actions';
 const resumeMatch = document.createElement('button');
@@ -1696,7 +1702,6 @@ applySettings(settings);
 
 // camera modes: periscope (rigid gun mount) / chase. C toggles.
 // During a bomber run C switches between chase and under-belly bombsight.
-let chase = false;
 let underBomber = false;
 
 // Director camera: no-clip free flight for promo recording.
@@ -1846,8 +1851,8 @@ document.addEventListener('pointerlockchange', () => {
 document.addEventListener('mousemove', (e) => {
   if (!settings.mouseAim || demoMode) return;
   if (document.pointerLockElement !== renderer.domElement) return;
-  mouseAimYaw -= e.movementX * MOUSE_AIM_SENS;
-  mouseAimPitch = Math.max(GUN_PITCH_MIN, Math.min(GUN_PITCH_MAX, mouseAimPitch - e.movementY * MOUSE_AIM_SENS));
+  mouseAimYaw -= e.movementX * MOUSE_AIM_SENS * settings.mouseSens;
+  mouseAimPitch = Math.max(GUN_PITCH_MIN, Math.min(GUN_PITCH_MAX, mouseAimPitch - e.movementY * MOUSE_AIM_SENS * settings.mouseSens));
 });
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (!demoMode || !settings.director || settings.directorFirstPerson) return;

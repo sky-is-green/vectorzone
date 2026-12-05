@@ -123,6 +123,10 @@ All notable changes to VECTORZONE are recorded here.
   proper pause/options menu. `Esc` pauses single-player and opens the same
   menu in multiplayer without pausing. The start menu has an `OPTIONS` button,
   and touch devices get a `MENU` button in the control cluster.
+- Removed the redundant mode, map, and loadout controls from the options
+  panel; those remain on the start menu where they belong. Director-only
+  controls now appear only in demo mode.
+- Added fullscreen, mouse-sensitivity, and start-in-chase options.
 - The reticle is now projected from the predicted shell impact, keeping it on
   the actual target in third person, with a live range readout at its lower
   right. Chase-view motion is damped so passing cover does not make it snap

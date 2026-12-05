@@ -192,6 +192,9 @@ All three controls are also available in **OPTIONS** from the start menu or the
 | `Esc` | Pause / options menu. Single-player freezes the simulation; multiplayer keeps running. |
 | `F` / `G` / `H` (TDM) | Command AI teammates: follow / capture point / defend base |
 | OPTIONS → mouse aim | Optional mouse turret control; click the view to capture. Mouse slew is capped slower than keyboard aim. |
+| OPTIONS → mouse sens | Mouse-aim sensitivity multiplier. |
+| OPTIONS → start in chase | Start each match in third-person chase instead of the periscope. |
+| OPTIONS → fullscreen | Enter or exit browser fullscreen. |
 | OPTIONS → accurate ai | Removes the deliberate AI aim spread and under-lead. Director mode always enables it. |
 | OPTIONS → vol / sfx | Master and effects volume; set either to zero to mute. |
 | Touch FOLLOW / CAPTURE / DEFEND (TDM) | Same squad orders on mobile |
@@ -206,8 +209,8 @@ cover does not make the reticle snap between ranges. Aim at the crescent moon
 for a different reading.
 
 Options live in the **OPTIONS** screen from the start menu or the `Esc` pause
-menu; there is no persistent options bar. Touch devices get a **MENU** button
-in the control cluster.
+menu; there is no persistent options bar. Mode, map, and loadout belong to the
+start menu only. Touch devices get a **MENU** button in the control cluster.
 
 ## Abilities
 
@@ -291,7 +294,7 @@ and the tests execute it headlessly.
 | Check | Current |
 |---|---|
 | Tests | **349** |
-| Client size | **264.1 KB gzipped total** (game 209.0 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
+| Client size | **264.3 KB gzipped total** (game 209.2 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

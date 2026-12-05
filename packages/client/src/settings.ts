@@ -2,7 +2,7 @@
  * Settings (NEW-ERA A4): persisted to localStorage, applied live.
  * A small vector-styled DOM panel; the full settings page arrives in M8.
  */
-import { ABILITIES, ABILITY_IDS, MAP_IDS, MAPS, PLAYABLE_ABILITY_IDS, type AbilityId, type MapId } from '@vectorzone/sim';
+import { ABILITY_IDS, MAP_IDS, PLAYABLE_ABILITY_IDS, type AbilityId, type MapId } from '@vectorzone/sim';
 
 export type GameMode = 'ffa' | 'tdm';
 
@@ -22,7 +22,11 @@ export interface Settings {
   director: boolean;
   directorFirstPerson: boolean;
   showUi: boolean;
+  /** Start each match in third-person chase instead of the gun scope. */
+  startChase: boolean;
   mouseAim: boolean;
+  /** Mouse-aim sensitivity multiplier. */
+  mouseSens: number;
   /** Accurate AI: removes the deliberate shot spread handicap. */
   accurateAi: boolean;
   volMaster: number;
@@ -45,7 +49,9 @@ export const DEFAULT_SETTINGS: Settings = {
   director: false,
   directorFirstPerson: false,
   showUi: true,
+  startChase: false,
   mouseAim: false,
+  mouseSens: 1,
   accurateAi: false,
   volMaster: 0.8,
   volSfx: 0.8,
@@ -62,6 +68,9 @@ export function normaliseSettings(raw: Partial<Settings> | null): Settings {
   if (!MAP_IDS.includes(s.map)) s.map = DEFAULT_SETTINGS.map;
   if ((s.mode as string) === 'solo') s.mode = 'ffa';
   if (s.mode !== 'ffa' && s.mode !== 'tdm') s.mode = 'ffa';
+  if (!Number.isFinite(s.mouseSens)) s.mouseSens = DEFAULT_SETTINGS.mouseSens;
+  s.mouseSens = Math.max(0.4, Math.min(2, s.mouseSens));
+  if (typeof s.startChase !== 'boolean') s.startChase = DEFAULT_SETTINGS.startChase;
   return s;
 }
 
@@ -87,6 +96,7 @@ export function buildPanel(
   s: Settings,
   paletteLabels: string[],
   onChange: (s: Settings) => void,
+  showDirector = false,
 ): HTMLElement {
   const el = document.createElement('div');
   el.id = 'panel';
@@ -190,51 +200,28 @@ export function buildPanel(
   };
   row('res', res);
 
-  const map = document.createElement('select');
-  for (const id of MAP_IDS) {
-    const o = document.createElement('option');
-    o.value = id;
-    o.textContent = MAPS[id].label;
-    map.append(o);
-  }
-  map.value = s.map;
-  map.onchange = () => {
-    s.map = map.value as MapId;
-    commit();
+  const fullscreen = document.createElement('button');
+  fullscreen.type = 'button';
+  fullscreen.id = 'setting-fullscreen';
+  const syncFullscreen = (): void => {
+    fullscreen.textContent = document.fullscreenElement ? 'EXIT' : 'ENTER';
   };
-  row('map', map);
-
-  const mode = document.createElement('select');
-  {
-    const ffa = document.createElement('option');
-    ffa.value = 'ffa';
-    ffa.textContent = 'FFA';
-    const tdm = document.createElement('option');
-    tdm.value = 'tdm';
-    tdm.textContent = 'TDM';
-    mode.append(ffa, tdm);
+  if (typeof document.documentElement.requestFullscreen !== 'function') {
+    fullscreen.textContent = 'N/A';
+    fullscreen.disabled = true;
+  } else {
+    fullscreen.onclick = () => {
+      if (document.fullscreenElement) {
+        void document.exitFullscreen?.();
+        return;
+      }
+      void document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })
+        .catch(() => { /* unsupported */ });
+    };
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    syncFullscreen();
   }
-  mode.value = s.mode;
-  mode.onchange = () => {
-    s.mode = mode.value as GameMode;
-    commit();
-  };
-  row('mode', mode);
-
-  const ability = document.createElement('select');
-  for (const a of ABILITIES) {
-    const o = document.createElement('option');
-    o.value = a.id;
-    o.textContent = PLAYABLE_ABILITY_IDS.includes(a.id) ? a.label : `${a.label} (LOCKED)`;
-    o.disabled = !PLAYABLE_ABILITY_IDS.includes(a.id);
-    ability.append(o);
-  }
-  ability.value = s.ability;
-  ability.onchange = () => {
-    s.ability = ability.value as AbilityId;
-    commit();
-  };
-  row('loadout', ability);
+  row('fullscreen', fullscreen);
 
   const dev = document.createElement('input');
   dev.type = 'checkbox';
@@ -245,25 +232,27 @@ export function buildPanel(
   };
   row('dev mode', dev);
 
-  const director = document.createElement('input');
-  director.type = 'checkbox';
-  director.id = 'setting-director';
-  director.checked = s.director;
-  director.onchange = () => {
-    s.director = director.checked;
-    commit();
-  };
-  row('director cam', director);
+  if (showDirector) {
+    const director = document.createElement('input');
+    director.type = 'checkbox';
+    director.id = 'setting-director';
+    director.checked = s.director;
+    director.onchange = () => {
+      s.director = director.checked;
+      commit();
+    };
+    row('director cam', director);
 
-  const firstPerson = document.createElement('input');
-  firstPerson.type = 'checkbox';
-  firstPerson.id = 'setting-director-first';
-  firstPerson.checked = s.directorFirstPerson;
-  firstPerson.onchange = () => {
-    s.directorFirstPerson = firstPerson.checked;
-    commit();
-  };
-  row('director 1P', firstPerson);
+    const firstPerson = document.createElement('input');
+    firstPerson.type = 'checkbox';
+    firstPerson.id = 'setting-director-first';
+    firstPerson.checked = s.directorFirstPerson;
+    firstPerson.onchange = () => {
+      s.directorFirstPerson = firstPerson.checked;
+      commit();
+    };
+    row('director 1P', firstPerson);
+  }
 
   const ui = document.createElement('input');
   ui.type = 'checkbox';
@@ -279,11 +268,34 @@ export function buildPanel(
   mouseAim.type = 'checkbox';
   mouseAim.id = 'setting-mouse-aim';
   mouseAim.checked = s.mouseAim;
+  const sens = document.createElement('input');
+  sens.type = 'range';
+  sens.min = '0.4';
+  sens.max = '2';
+  sens.step = '0.1';
+  sens.value = String(s.mouseSens);
+  sens.disabled = !s.mouseAim;
+  sens.oninput = () => {
+    s.mouseSens = Number(sens.value);
+    commit();
+  };
   mouseAim.onchange = () => {
     s.mouseAim = mouseAim.checked;
+    sens.disabled = !s.mouseAim;
     commit();
   };
   row('mouse aim (slower)', mouseAim);
+  row('mouse sens', sens);
+
+  const startChase = document.createElement('input');
+  startChase.type = 'checkbox';
+  startChase.id = 'setting-start-chase';
+  startChase.checked = s.startChase;
+  startChase.onchange = () => {
+    s.startChase = startChase.checked;
+    commit();
+  };
+  row('start in chase', startChase);
 
   const accurateAi = document.createElement('input');
   accurateAi.type = 'checkbox';
