@@ -54,31 +54,33 @@ export const CALTROPS_DAMAGE = 2;
 export const CALTROPS_DAMAGE_BLOCKS = 5;
 export const CALTROPS_SLOW = 0.97;
 
-export const SCANNER_CHARGES = 1;
+export const SCANNER_COOLDOWN_TICKS = 60 * 60;
 export const SCANNER_LIFE_TICKS = 1800;
 export const SCANNER_RADIUS = 90;
 export const SCANNER_PING_TICKS = 90;
 
-export const SHIELD_CHARGES = 1;
-export const SHIELD_HITS = 3;
+export const SHIELD_COOLDOWN_TICKS = 40 * 60;
+export const SHIELD_HITS = 6;
 export const SHIELD_LIFE_TICKS = 1200;
 export const SHIELD_WIDTH = 6;
 export const SHIELD_HEIGHT = 2.0;
 export const SHIELD_DISTANCE = 5.5;
 
+export function abilityUsesCharges(id: AbilityId): boolean {
+  return id === 'mines' || id === 'caltrops';
+}
+
 export function abilityCharges(id: AbilityId): number {
   if (id === 'mines') return MINE_CHARGES;
   if (id === 'caltrops') return CALTROPS_CHARGES;
-  if (id === 'scanner') return SCANNER_CHARGES;
-  if (id === 'shield') return SHIELD_CHARGES;
   return 0;
 }
 
 export function abilityCooldownTicks(id: AbilityId): number {
   if (id === 'mines') return MINE_COOLDOWN_TICKS;
   if (id === 'caltrops') return CALTROPS_COOLDOWN_TICKS;
-  if (id === 'scanner') return 0;
-  if (id === 'shield') return 0;
+  if (id === 'scanner') return SCANNER_COOLDOWN_TICKS;
+  if (id === 'shield') return SHIELD_COOLDOWN_TICKS;
   return 0;
 }
 

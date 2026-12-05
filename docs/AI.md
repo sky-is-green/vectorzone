@@ -73,8 +73,12 @@ Everything above lives in the shared sim, seeded → identical on host and clien
 - **Retaliation**: a visible recent attacker outranks ordinary contacts for ~6 s. A hidden attacker never pulls the AI away from a visible threat; it is investigated when no visible target exists.
 - **Outnumbered**: 2+ **observed incoming shots** within 3 s trigger pressure. The AI locks onto the closest visible attacker with range hysteresis, keeps firing when alignment/LOS allow, and flees independently of target visibility. Cover must block a hull shot while preserving the AI's firing line; otherwise it breaks away from the weighted attacker positions.
 - **Mine layer**: light tanks cycle mines, scanner beacons, and shield emitters by spawn. Mine-equipped tanks carry three charges and drop one while engaged/repositioning 10–45 m from a target, attempting every 1 s with an 18% chance. Mines are visible, arm after 1 s, and do not trigger on their owner.
-- **Scanner beacon**: scanner-equipped light tanks carry one beacon, deploying it under the same engaged/repositioning rule. It reveals enemies within 45 m to its owner through cover every 2 s and is destructible.
-- **Shield emitter**: shield-equipped light tanks raise one temporary 6 m energy fence. It blocks shells and tanks and drops when either emitter is destroyed.
+- **Scanner beacon**: scanner-equipped light tanks deploy a reusable beacon on a
+  60 s cooldown, under the same engaged/repositioning rule. It reveals enemies
+  within its radius to its owner through cover every 1.5 s and is destructible.
+- **Shield emitter**: shield-equipped light tanks raise a reusable 6 m energy
+  fence on a 40 s cooldown. It absorbs six enemy shells, blocks tanks, and lets
+  its owner pass and shoot through.
 - **Caltrops**: the supertank carries two caltrop fields and drops one under the same engage/reposition conditions. Caltrops slow every tank inside and damage five tread blocks per 0.5 s; the resulting DRIVE loss also affects the supertank.
 - Direct, predictable, forgiving. The tutorial opponent that never stops being useful.
 

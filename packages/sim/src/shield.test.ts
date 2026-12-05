@@ -4,7 +4,7 @@ import { createEnemyTank, neutralCommand } from './tank';
 import { createBrain } from './ai';
 import { fenceAlive, fenceHitT } from './fence';
 import {
-  SHIELD_CHARGES,
+  SHIELD_COOLDOWN_TICKS,
   SHIELD_HEIGHT,
   SHIELD_HITS,
   SHIELD_LIFE_TICKS,
@@ -27,7 +27,7 @@ function deploy(w: ReturnType<typeof createWorld>): void {
 }
 
 describe('shield emitter', () => {
-  it('raises a three-hit shield in front of the tank and spends its charge', () => {
+  it('raises a six-hit shield in front of the tank and starts its cooldown', () => {
     const w = quietWorld();
     const t = w.tanks[0];
     t.x = 0;
@@ -43,7 +43,17 @@ describe('shield emitter', () => {
     expect(f!.kind).toBe('shield');
     expect(f!.charges).toBe(SHIELD_HITS);
     expect(fenceAlive(w, f!)).toBe(true);
-    expect(w.abilities.get(0)!.charges).toBe(SHIELD_CHARGES - 1);
+    const runtime = w.abilities.get(0)!;
+    expect(runtime.charges).toBe(0);
+    expect(runtime.cooldownUntil).toBe(w.tick + SHIELD_COOLDOWN_TICKS);
+  });
+
+  it('can raise another shield after its forty-second cooldown', () => {
+    const w = quietWorld();
+    deploy(w);
+    for (let i = 0; i < SHIELD_COOLDOWN_TICKS + 1; i++) stepWorld(w, [neutralCommand()]);
+    deploy(w);
+    expect(w.fences.filter((f) => f.owner === 0 && fenceAlive(w, f))).toHaveLength(1);
   });
 
   it('only blocks shots above the curtain outside its plane', () => {
@@ -55,7 +65,7 @@ describe('shield emitter', () => {
     expect(fenceHitT(f, [0, SHIELD_HEIGHT + 1, -20], [0, 0, 1], 40)).toBeNull();
   });
 
-  it('lets its owner pass and shoot through, but absorbs three enemy shells', () => {
+  it('lets its owner pass and shoot through, but absorbs every shield hit', () => {
     const w = quietWorld();
     const t = w.tanks[0];
     t.x = 0;

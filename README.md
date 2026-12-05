@@ -38,7 +38,7 @@ asset downloads.
   shell flybys, Doppler missiles, and a synthesized arena reverb place the
   fight in space. No audio files.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
-  and covered by 349 tests.
+  and covered by 351 tests.
 
 ## Play
 
@@ -217,8 +217,8 @@ start menu only. Touch devices get a **MENU** button in the control cluster.
 | Ability | Effect |
 |---|---|
 | **Mine Layer** | Lays armed pressure mines behind the tank. Mines detonate on enemy contact and can be shot. |
-| **Scanner Beacon** | A destructible relay that reveals enemies through cover to the whole team every 1.5 s within 90 m. |
-| **Shield Emitter** | A temporary 6 m energy fence that blocks shells and tanks, while its owner can pass and shoot through. |
+| **Scanner Beacon** | A destructible relay that reveals enemies through cover to the whole team every 1.5 s within 90 m. Reusable on a 60 s cooldown. |
+| **Shield Emitter** | A temporary 6 m energy fence that absorbs 6 shell hits and blocks tanks, while its owner can pass and shoot through. Reusable on a 40 s cooldown. |
 | **Caltrops** | A temporary hazard field that slows tanks and chews treads. |
 
 ## Kill-streak rewards
@@ -293,8 +293,8 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **349** |
-| Client size | **264.3 KB gzipped total** (game 209.2 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
+| Tests | **351** |
+| Client size | **264.4 KB gzipped total** (game 209.3 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

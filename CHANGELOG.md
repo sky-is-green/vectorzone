@@ -127,6 +127,9 @@ All notable changes to VECTORZONE are recorded here.
   panel; those remain on the start menu where they belong. Director-only
   controls now appear only in demo mode.
 - Added fullscreen, mouse-sensitivity, and start-in-chase options.
+- Scanner Beacon and Shield Emitter now use cooldowns instead of one-shot
+  charges: scanner 60 s, shield 40 s. The shield absorbs six enemy shells, and
+  the HUD shows recharge seconds.
 - The reticle is now projected from the predicted shell impact, keeping it on
   the actual target in third person, with a live range readout at its lower
   right. Chase-view motion is damped so passing cover does not make it snap

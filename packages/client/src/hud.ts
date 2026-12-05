@@ -65,7 +65,7 @@ export interface HudState {
   spectator: { label: string; secondsLeft: number } | null;
   deathcam: string | null;
   respawnReady: boolean;
-  ability: { code: string; charges: number; cooldownFrac: number } | null;
+  ability: { code: string; charges: number | null; cooldownFrac: number; cooldownSeconds: number } | null;
   mineBlips: { x: number; z: number; armed: boolean }[];
   caltropBlips: { x: number; z: number }[];
   shieldLines: { ax: number; az: number; bx: number; bz: number }[];
@@ -639,18 +639,21 @@ export function createHud(): {
       }
       ctx.textAlign = 'left';
 
-      // grounded ability charges, bottom-right above the killfeed
+      // grounded ability charges / cooldown, bottom-right above the killfeed
       if (s.ability) {
-        const ready = s.ability.charges > 0 && s.ability.cooldownFrac >= 1;
+        const limited = s.ability.charges !== null;
+        const charges = s.ability.charges ?? 0;
+        const ready = s.ability.cooldownFrac >= 1 && (!limited || charges > 0);
         ctx.font = 'bold 11px monospace';
         ctx.textAlign = 'right';
         ctx.fillStyle = ready ? hud : hud + '77';
-        const suffix = s.ability.charges <= 0
+        const suffix = limited && charges <= 0
           ? ' · EMPTY'
           : s.ability.cooldownFrac < 1
-            ? ' · RECHARGING'
+            ? ` · ${s.ability.cooldownSeconds}s`
             : ' · [E]';
-        ctx.fillText(`${s.ability.code} ×${s.ability.charges}${suffix}`, w - 12, h - 80);
+        const count = limited ? ` ×${charges}` : '';
+        ctx.fillText(`${s.ability.code}${count}${suffix}`, w - 12, h - 80);
         ctx.textAlign = 'left';
       }
     }

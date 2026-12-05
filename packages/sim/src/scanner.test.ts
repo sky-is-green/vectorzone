@@ -3,7 +3,7 @@ import { createWorld, stepWorld } from './world';
 import { createTank, neutralCommand } from './tank';
 import { makeStructure } from './structure';
 import {
-  SCANNER_CHARGES,
+  SCANNER_COOLDOWN_TICKS,
   SCANNER_LIFE_TICKS,
   createAbilityRuntime,
 } from './abilities';
@@ -24,7 +24,7 @@ function deploy(w: ReturnType<typeof createWorld>): void {
 }
 
 describe('scanner beacon', () => {
-  it('deploys a destructible beacon behind the tank and spends its charge', () => {
+  it('deploys a destructible beacon behind the tank and starts its cooldown', () => {
     const w = quietWorld();
     const t = w.tanks[0];
     t.x = 0;
@@ -38,7 +38,17 @@ describe('scanner beacon', () => {
     expect(beacon!.z).toBeCloseTo(-4.2);
     expect(beacon!.grid.cells.some((c) => c)).toBe(true);
     expect(beacon!.untilTick).toBe(w.tick + SCANNER_LIFE_TICKS);
-    expect(w.abilities.get(0)!.charges).toBe(SCANNER_CHARGES - 1);
+    const runtime = w.abilities.get(0)!;
+    expect(runtime.charges).toBe(0);
+    expect(runtime.cooldownUntil).toBe(w.tick + SCANNER_COOLDOWN_TICKS);
+  });
+
+  it('can redeploy after its one-minute cooldown', () => {
+    const w = quietWorld();
+    deploy(w);
+    for (let i = 0; i < SCANNER_COOLDOWN_TICKS; i++) stepWorld(w, [neutralCommand()]);
+    deploy(w);
+    expect(w.structures.filter((s) => s.kind === 'beacon' && s.grid.cells.some(Boolean))).toHaveLength(1);
   });
 
   it('reveals a hidden enemy in radius to its owner on the ping tick', () => {

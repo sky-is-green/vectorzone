@@ -63,7 +63,9 @@ import {
   CALTROPS_LIFE_TICKS,
   CALTROPS_RADIUS,
   CALTROPS_SLOW,
+  SCANNER_COOLDOWN_TICKS,
   SCANNER_LIFE_TICKS,
+  SHIELD_COOLDOWN_TICKS,
   SHIELD_DISTANCE,
   SHIELD_HEIGHT,
   SHIELD_HITS,
@@ -75,6 +77,7 @@ import {
   MINE_COOLDOWN_TICKS,
   MINE_LIFE_TICKS,
   MINE_TRIGGER_RADIUS,
+  abilityUsesCharges,
   type AbilityId,
   type AbilityRuntime,
   type CaltropField,
@@ -1430,7 +1433,7 @@ function stepAiAbilities(w: World): void {
   for (const t of w.tanks) {
     if (t.human || !t.alive) continue;
     const ability = w.abilities.get(t.id);
-    if (!ability || ability.charges <= 0 || w.tick < ability.cooldownUntil) continue;
+    if (!ability || (abilityUsesCharges(ability.id) && ability.charges <= 0) || w.tick < ability.cooldownUntil) continue;
     if (ability.id !== 'mines' && ability.id !== 'caltrops' && ability.id !== 'scanner' && ability.id !== 'shield') continue;
     const brain = w.brains.get(t.id);
     if (!brain) continue;
@@ -1490,13 +1493,12 @@ function deployCaltrops(w: World, t: Tank): void {
 function deployScanner(w: World, t: Tank): void {
   const ability = w.abilities.get(t.id);
   if (!ability || ability.id !== 'scanner') return;
-  if (ability.charges <= 0 || w.tick < ability.cooldownUntil) return;
+  if (w.tick < ability.cooldownUntil) return;
   const live = w.structures.filter(
     (s) => s.kind === 'beacon' && s.owner === t.id && s.grid.cells.some(Boolean),
   ).length;
   if (live >= 2) return;
-  ability.charges--;
-  ability.cooldownUntil = w.tick;
+  ability.cooldownUntil = w.tick + SCANNER_COOLDOWN_TICKS;
   const back = 4.2;
   const x = Math.max(-190, Math.min(190, t.x - Math.sin(t.heading) * back));
   const z = Math.max(-190, Math.min(190, t.z - Math.cos(t.heading) * back));
@@ -1511,9 +1513,8 @@ function deployScanner(w: World, t: Tank): void {
 function deployShield(w: World, t: Tank): void {
   const ability = w.abilities.get(t.id);
   if (!ability || ability.id !== 'shield') return;
-  if (ability.charges <= 0 || w.tick < ability.cooldownUntil) return;
-  ability.charges--;
-  ability.cooldownUntil = w.tick;
+  if (w.tick < ability.cooldownUntil) return;
+  ability.cooldownUntil = w.tick + SHIELD_COOLDOWN_TICKS;
   const h = t.heading;
   const cx = Math.max(-190, Math.min(190, t.x + Math.sin(h) * SHIELD_DISTANCE));
   const cz = Math.max(-190, Math.min(190, t.z + Math.cos(h) * SHIELD_DISTANCE));

@@ -36,6 +36,7 @@ import {
   GUN_PITCH_MIN,
   GUN_PITCH_MAX,
   abilityCooldownTicks,
+  abilityUsesCharges,
   PLAYABLE_ABILITY_IDS,
   roomSeed,
   SHELL_COOLDOWN,
@@ -2502,7 +2503,15 @@ function frame(now: number): void {
     }
     const runtime = world.abilities.get(localTankId);
     if (touchDeployButton) {
-      touchDeployButton.textContent = runtime ? `DEPLOY ${runtime.charges}` : 'DEPLOY';
+      if (!runtime) {
+        touchDeployButton.textContent = 'DEPLOY';
+      } else if (runtime.cooldownUntil > world.tick) {
+        touchDeployButton.textContent = `DEPLOY ${Math.ceil((runtime.cooldownUntil - world.tick) / 60)}s`;
+      } else if (abilityUsesCharges(runtime.id)) {
+        touchDeployButton.textContent = `DEPLOY ${runtime.charges}`;
+      } else {
+        touchDeployButton.textContent = 'DEPLOY';
+      }
     }
   }
   if (mp && !gameStarted) updateLobbyStatus();
@@ -3649,6 +3658,9 @@ function frame(now: number): void {
   const ownBase = world.bases.find((b) => b.team === tank.team);
   const repairing = world.mode === 'tdm' && tank.alive && ownBase !== undefined &&
     Math.hypot(tank.x - ownBase.repairX, tank.z - ownBase.repairZ) <= ownBase.repairRadius;
+  const abilityRemaining = runtime ? Math.max(0, runtime.cooldownUntil - world.tick) : 0;
+  const abilityCooldown = runtime ? Math.max(1, abilityCooldownTicks(runtime.id)) : 1;
+  const abilityLimited = runtime ? abilityUsesCharges(runtime.id) : false;
   const allies = world.mode === 'tdm'
     ? world.tanks
         .filter((t) => t.id !== localTankId && t.alive && t.team === tank.team)
@@ -3668,10 +3680,9 @@ function frame(now: number): void {
   const ability = runtime && spec && PLAYABLE_ABILITY_IDS.includes(runtime.id)
     ? {
         code: spec.code,
-        charges: runtime.charges,
-        cooldownFrac: runtime.cooldownUntil <= world.tick
-          ? 1
-          : 1 - (runtime.cooldownUntil - world.tick) / Math.max(1, abilityCooldownTicks(runtime.id)),
+        charges: abilityLimited ? runtime.charges : null,
+        cooldownFrac: abilityRemaining <= 0 ? 1 : 1 - abilityRemaining / abilityCooldown,
+        cooldownSeconds: Math.ceil(abilityRemaining / 60),
       }
     : null;
   hud.draw({

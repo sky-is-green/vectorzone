@@ -6,8 +6,7 @@ import {
   MINE_CHARGES,
   MINE_LIFE_TICKS,
   MINE_COOLDOWN_TICKS,
-  SCANNER_CHARGES,
-  SHIELD_CHARGES,
+  abilityCharges,
   createAbilityRuntime,
 } from './abilities';
 
@@ -112,9 +111,7 @@ describe('mine layer', () => {
     for (const t of lights) {
       const ability = w.abilities.get(t.id);
       expect(['mines', 'scanner', 'shield']).toContain(ability?.id);
-      expect(ability?.charges).toBe(
-        ability?.id === 'scanner' ? SCANNER_CHARGES : ability?.id === 'shield' ? SHIELD_CHARGES : MINE_CHARGES,
-      );
+      expect(ability!.charges).toBe(abilityCharges(ability!.id));
     }
   });
 
