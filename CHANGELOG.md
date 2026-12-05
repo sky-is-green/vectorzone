@@ -4,6 +4,12 @@ All notable changes to VECTORZONE are recorded here.
 
 ## [Unreleased] — online multiplayer FFA
 
+### Accepted
+
+- M6 soundscape and M7 browser-hosted multiplayer were human-accepted
+  2026-12-05, including a mobile + VPN multiplayer session. See
+  `docs/learn/playtest-2026-12-05.md`.
+
 ### Added
 
 - Procedural Web Audio soundscape: local engine/tread/servo loops, nearby

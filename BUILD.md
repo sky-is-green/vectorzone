@@ -2,10 +2,12 @@
 
 *The executable spec. An implementing agent builds the project from this document, milestone by milestone, verifying each before advancing. The design docs say **what**; this handbook says **how to proceed and how to check your work**.*
 
-> **Status 2026-12-01:** Single-player **v1.0.0** has shipped and passed human
-> end-to-end acceptance. M6 sound is not part of v1; M7 multiplayer has started
-> from the multi-human FFA sim and room/protocol foundation. The milestone
-> text below remains the executable spec for the work still ahead.
+> **Status 2026-12-05:** All milestones complete. Single-player **v1.0.0**
+> shipped and passed human end-to-end acceptance on 2026-12-01. M6 sound and
+> M7 browser-hosted multiplayer were accepted on 2026-12-05, including a
+> mobile + VPN multiplayer session. M6/M7 scope deviations are recorded in
+> `docs/learn/m6.md` and `docs/learn/m7.md`; there is no Node room server in
+> the shipped build.
 
 ---
 
@@ -43,8 +45,8 @@ M7 multiplayer; sound and multiplayer are the last two milestones.**
 - [x] M3 — Fire & destroy
 - [x] M4 — Phosphor
 - [x] M5 — The enemy
-- [ ] M6 — Sound
-- [ ] M7 — Multiplayer
+- [x] M6 — Sound
+- [x] M7 — Multiplayer
 - [x] M8 — Polish & ship
 
 ---
@@ -96,14 +98,16 @@ vectorzone/
 ├── scripts/                  # gate scripts (§1)
 ├── packages/
 │   ├── sim/                  # pure TS game logic + vitest tests
-│   ├── client/               # Vite + TS + three.js
-│   └── server/               # Node + ws (empty until M7)
+│   └── client/               # Vite + TS + three.js
+├── turn/                     # optional coturn relay for strict NATs
 └── docs/learn/               # milestone learning notes
 ```
 
 - `packages/client`: Vite vanilla-ts template + `three`. Dev stats overlay (FPS + draw calls) from day one.
 - `packages/sim`: plain TS, vitest. Exports world/state/types; **no framework**.
-- `packages/server`: authoritative multiplayer room server (in progress; `ws`, run with `tsx`).
+- `packages/server`: not shipped. M7 uses the host browser tab as the
+  authoritative room and WebRTC data channels for guests; `turn/` provides an
+  optional self-hosted coturn relay.
 - **PixelQR (M7 only):** vendor `core.js`, `reader.js`, `lib/qrcode.js` from https://github.com/sky-is-green/pixelqr into `packages/client/src/vendor/pixelqr/`. **Do not vendor `lib/jsQR.js`** (decode verification only; the game generates). See `docs/NEW-ERA.md` Part B2.
 
 ---
@@ -229,13 +233,13 @@ Each milestone lists: **Read** (design sections), **Build**, **Accept** (objecti
 
 ### M6 — Sound
 
-**Status:** first pass complete. Procedural Web Audio covers local
-engine/tread/servo loops, nearby enemy engines, drone rotors, missile motors
-with Doppler, bomber/gate/volcano/storm ambience, spatial weapons and impacts,
-material-aware destruction, abilities, rewards, TDM objectives, shell flybys,
-and UI/lobby feedback. HRTF panning is paired with air absorption, directional
-cannon cones, and a synthesized arena reverb. Remaining: final by-ear mix and
-human playtest.
+**Status:** complete and human-accepted 2026-12-05. Procedural Web Audio
+covers local engine/tread/servo loops, nearby enemy engines, drone rotors,
+missile and bomber motors with Doppler, gate/volcano/storm ambience, spatial
+weapons and impacts, material-aware destruction, heavy tank hits, abilities,
+rewards, TDM objectives, shell flybys, and UI/lobby feedback. HRTF panning is
+paired with air absorption, directional cannon cones, and a synthesized arena
+reverb. See `docs/learn/m6.md`.
 
 **Scope:** [`docs/AUDIO.md`](AUDIO.md) lists the full sound catalog, event
 mapping, signal chain, spatial experiments, missing sim hooks, voice budget,
@@ -254,23 +258,32 @@ and implementation phases.
 
 ### M7 — Multiplayer
 
+**Status:** complete and human-accepted 2026-12-05 for the shipped
+browser-hosted scope. WebRTC host/guest play for 2–8 players, FFA and TDM,
+PixelQR joins, lobby/ready/countdown, host settings/rehost, prediction and
+interpolation, reconnect, touch controls, scoreboard, and results/rematch.
+The planned Node `packages/server` and ambient AI were not shipped; online
+rooms are human PvP with objective defenses. See `docs/learn/m7.md`.
+
 **Read:** PLAN §8; NEW-ERA A1 + Part B2; AI.md §6; RADAR.md §6.
 **Build:**
-- Host loop running the shared sim (browser tab or Node server — same code).
-- **Browser host:** WebRTC data channels, manual signaling via copy-paste join codes (offer/answer).
-- **Self-host server:** `packages/server` (Node + ws), lobby, host controls; **PixelQR join codes** (vendor per §2; tank art on the free surface; standard backend; short join URL only — SDP offers do not fit QR).
-- Netcode: commands ~20–30 Hz up, snapshots 20 Hz down (JSON); **client prediction + host reconciliation** for own tank; **~100 ms interpolation** for others.
-- Deathmatch rules (NEW-ERA A1): 25 kills / 10 min, respawn 3 s ≥ 60 m from enemies + 2 s grace, host-leaves → results screen.
-- Ambient AI per AI.md §6: ≤ 4 light tanks (max 1 engaging any one player), hunters every 2–3 min, bomber every 2 min.
+- Host loop runs the shared sim in the host browser tab; guests join over WebRTC data channels.
+- Host/join uses short codes and a PixelQR join URL; optional coturn in `turn/` covers strict NATs.
+- Commands are sanitised host-side; guest snapshots broadcast at 30 Hz, with full-grid late-join resets and deltas.
+- Client prediction + host reconciliation for the local tank; interpolation for remote tanks, shells, missiles, and the bomber.
+- Lobby roster, ready toggles, 3-second countdown, host mode/map/ability/capacity settings, rehost, reconnect tokens, results table, rematch, scoreboard, and touch layout.
+- Online rooms are human PvP; TDM base turrets, drones, gates, and repair pads are the only AI defenses.
+
 **Accept:**
-- A1: **two browser tabs on one machine complete a full deathmatch** (write the test procedure into the learning notes).
-- A2: own tank responds instantly (prediction); remote tanks move smoothly (interpolation).
-- A3: reconciliation recovers from forced packet loss/delay (dev harness test).
-- A4: the lobby QR decodes to the join URL (verify with the pixelqr reader or a phone).
-- A5: host leaving ends the match gracefully with results.
-- A6: weight gate < 300 KB gz **including PixelQR**.
-- A7: ambient-AI caps enforced (tests: never > 4, never > 1 per player).
-**Verify:** two-tab match; QR scan; host-quit drill; `npm run check`.
+- A1: two-tab and mobile/VPN sessions complete; human accepted 2026-12-05.
+- A2: own-tank prediction and remote interpolation observed in networked play.
+- A3: real mobile/VPN network accepted; a synthetic packet-loss harness is not shipped (recorded deviation).
+- A4: PixelQR decodes to the join URL; phone-sized join flow verified.
+- A5: host loss surfaces a disconnected/reconnect path; host migration and a host-loss results table are not shipped (recorded deviation).
+- A6: weight gate green at 263.3 KB gz including PixelQR.
+- A7: ambient-AI caps N/A — online rooms contain no ambient AI (recorded deviation).
+
+**Verify:** two-tab match; mobile/VPN match; QR scan; `npm run check`.
 **Pitfalls:** interpolation clock sync; never trust client state (host validates commands); WebRTC signaling UX needs clear copy-paste instructions.
 **Learn notes:** snapshots; prediction & reconciliation; interpolation; WebRTC data channels.
 
@@ -299,4 +312,8 @@ and implementation phases.
 
 ## 6. Definition of done (whole project)
 
-All nine checklist items ticked with green gates · deployed and playable · self-host server works · `docs/learn/m0.md` … `m8.md` complete · no locked decision changed without an explicit recorded approval.
+All nine checklist items ticked with green gates · deployed and playable ·
+browser-host WebRTC multiplayer and the optional `turn/` coturn relay work ·
+`docs/learn/m0.md` … `m8.md` complete · scope deviations recorded in
+`docs/learn/m6.md` and `m7.md` · no locked decision changed without an explicit
+recorded approval.

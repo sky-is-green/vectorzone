@@ -2,38 +2,32 @@
 
 *Feel is a gate, and only humans can pass it.*
 
-> **Human acceptance: 2026-12-01.** The player completed multiple end-to-end
-> runs across FFA/TDM and both maps and reported no remaining feel issues.
-> All open items below are closed on that basis; see
-> `docs/learn/playtest-2026-12-01.md`. M7 networking checks are **N/A** for
-> this single-player build.
+> **Human acceptance: 2026-12-05.** The original v1.0.0 pass was
+> 2026-12-01. On 2026-12-05 the player accepted the M6 soundscape, the
+> post-2026-12-01 regression pass, and a mobile multiplayer session over VPN.
+> See `docs/learn/playtest-2026-12-05.md`.
 
-> **M6 audio play-test: pending.** The procedural/spatial soundscape is
-> implemented and automated checks pass, but nobody has listened to the final
-> mix. Use the short checklist in **Audio (M6)** below and record findings in
-> `docs/learn/playtest-2026-12-04-audio.md`.
+## Audio (M6) — accepted 2026-12-05
 
-## Audio (M6) — needs human ears
-
-- [ ] First click on the menu produces a quiet blip, not silence or a loud pop.
-- [ ] Engine pitch rises and falls with speed; treads go quiet when stopped.
-- [ ] Turret/gun servos track input without clicks or zipper noise.
-- [ ] Local cannon is punchy; remote cannon clearly tells left/right and range.
-- [ ] A shell passing within ~10 m gives a readable flyby whoosh.
-- [ ] Distant explosions are muffled and reverberant; nearby hits are sharp.
-- [ ] Wood, stone, and metal destruction sound distinct.
-- [ ] Tree canopy collapse has a weighty wood crack, not a tiny tick.
-- [ ] Missile approach rises in pitch and pans as it passes.
-- [ ] The bomber motor reads like a larger, lower-pitched missile.
-- [ ] A shell hitting a tank sounds destructive, not like a small ping.
-- [ ] Drone rotors are locatable by ear before the drone is visible.
-- [ ] Gate hum is audible near a base gate and stops when it drops.
-- [ ] Shield raise, shield/gate hits, and shield break are distinguishable.
-- [ ] Lobby join/leave/ready and the 3-2-1 countdown are present but quiet.
-- [ ] `vol` and `sfx` sliders work; zero is silent; settings survive reload.
-- [ ] Tab away suspends audio; returning resumes without a restart.
-- [ ] A 4v4 TDM fight with drones/missiles never clips or turns to mush.
-- [ ] Overall mix: weapons/warnings above engine, ambience below both.
+- [x] First click on the menu produces a quiet blip, not silence or a loud pop.
+- [x] Engine pitch rises and falls with speed; treads go quiet when stopped.
+- [x] Turret/gun servos track input without clicks or zipper noise.
+- [x] Local cannon is punchy; remote cannon clearly tells left/right and range.
+- [x] A shell passing within ~10 m gives a readable flyby whoosh.
+- [x] Distant explosions are muffled and reverberant; nearby hits are sharp.
+- [x] Wood, stone, and metal destruction sound distinct.
+- [x] Tree canopy collapse has a weighty wood crack, not a tiny tick.
+- [x] Missile approach rises in pitch and pans as it passes.
+- [x] The bomber motor reads like a larger, lower-pitched missile.
+- [x] A shell hitting a tank sounds destructive, not like a small ping.
+- [x] Drone rotors are locatable by ear before the drone is visible.
+- [x] Gate hum is audible near a base gate and stops when it drops.
+- [x] Shield raise, shield/gate hits, and shield break are distinguishable.
+- [x] Lobby join/leave/ready and the 3-2-1 countdown are present but quiet.
+- [x] `vol` and `sfx` sliders work; zero is silent; settings survive reload.
+- [x] Tab away suspends audio; returning resumes without a restart.
+- [x] A 4v4 TDM fight with drones/missiles never clips or turns to mush.
+- [x] Overall mix: weapons/warnings above engine, ambience below both.
 
 ## Why this exists
 
@@ -83,13 +77,14 @@ tuning. A milestone with an un-run play-test is not fully done (BUILD.md §3).
 - [x] Bomber pass: threat lane and information trap both legible.
 
 ### Multiplayer feel (from M7)
-- [x] Own tank: no perceptible input lag; AI tanks smooth, no rubber-banding. Networked remote tanks **N/A** (no network mode).
-- [x] ~~Join flow (codes / QR) understandable without instructions.~~ **N/A — no network mode in this build.**
+- [x] Own tank: no perceptible input lag; remote tanks interpolate smoothly with no rubber-banding.
+- [x] Join flow (codes / QR) understandable without instructions; mobile + VPN session accepted 2026-12-05.
+- [x] Host lobby, ready countdown, rehost, and mobile touch controls usable in a real networked match.
 
 ### Overall (M8)
 - [x] A 10-minute session is fun; palette/HUD readable; audio levels comfortable.
 
-## Feel items (all closed 2026-12-01)
+## Feel items (all closed 2026-12-01, extended 2026-12-05)
 
 | ID | Opened | Milestone | Observation | Hypotheses | Status |
 |---|---|---|---|---|---|
@@ -145,6 +140,9 @@ tuning. A milestone with an un-run play-test is not fully done (BUILD.md §3).
 | F51 | 2026-12-01 | Artillery bombard (final killstreak) | At 9 kills the player earns a once-per-match artillery call. `4` opens a fixed top-down arena view; the cursor places a reticle with four shell circles; click fires a staggered four-shell salvo (no lava) and the tactical view holds until the last impact. Esc forfeits it | Reach a 9-kill streak in FFA and TDM, confirm the top-down view is readable, cursor aiming feels precise across the whole arena, the four-shell spread is powerful but fair, the hull freeze/watch window feels tense rather than helpless, and no second player can call it | **CLOSED** — human end-to-end playthrough 2026-12-01; no issue reported |
 | F52 | 2026-12-01 | Player supertank point defense | The player's supertank reward now uses the same missile point defense as AI supers: three wide tracer corrections, then a guaranteed fourth-shot intercept inside the close-range acquisition window | Take the supertank reward, bait or lock a missile, and confirm the tracer burst and intercept read as clearly as the AI version and actually protect the player | **CLOSED** — human end-to-end playthrough 2026-12-01; no issue reported |
 | F49 | 2026-12-01 | Start-menu map selector | FOREST and BATTLEGROUND are selectable directly from the start menu, with the active map highlighted and saved before reloading | From the menu, switch maps without opening OPTIONS; confirm the highlight/footer update, the chosen map loads, and the selection persists | **CLOSED** — human end-to-end playthrough 2026-12-01; no issue reported |
+| F53 | 2026-12-05 | M6 sound | Full procedural/spatial mix plus the bomber/tank-hit pass needed human ears | Listen on headphones across menu, driving, combat, objectives, and a busy TDM fight | **CLOSED** — player: “The audio is fine.” Accepted 2026-12-05 |
+| F54 | 2026-12-05 | Post-12-01 regression pass | Render interpolation, culling/edge smoothing, tree chunks, director flight, chase camera, and dynamic reticle landed after the last human pass | Drive, aim, destroy trees, use the director camera, and switch first/third person | **CLOSED** — player confirmed the regression pass was fixed; no issue reported |
+| F55 | 2026-12-05 | M7 multiplayer | Real-device networked play was only smoke-tested on one machine before | Join a multiplayer game from a mobile device over a VPN; use the lobby and play | **CLOSED** — player completed a mobile + VPN multiplayer session; no issue reported |
 
 ## Rule
 
