@@ -107,6 +107,9 @@ All notable changes to VECTORZONE are recorded here.
   fields no longer block the mine ability.
 - Third-person and spectator chase cameras now orbit behind the turret and
   follow both yaw and gun elevation, so the view tracks the aim in both axes.
+- The reticle is now projected from the predicted shell impact, keeping it on
+  the actual target in third person, with a live range readout at its lower
+  right.
 
 ### Changed
 

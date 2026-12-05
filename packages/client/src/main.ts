@@ -92,6 +92,7 @@ const camera = new THREE.PerspectiveCamera(
 );
 const audioForward = new THREE.Vector3();
 const audioUp = new THREE.Vector3();
+const aimProject = new THREE.Vector3();
 const stats = document.getElementById('stats')!;
 
 // --- materials: the whole game is unlit -----------------------------------
@@ -3376,6 +3377,7 @@ function frame(now: number): void {
   const drawTris = renderer.info.render.triangles;
 
   // line-of-fire sight: muzzle → predicted first impact
+  let aimPoint: { x: number; y: number; distance: number; hit: boolean } | null = null;
   const traceStart = performance.now();
   if (tank.alive) {
     const dir = turretForward(tank);
@@ -3391,6 +3393,22 @@ function frame(now: number): void {
     trajPos[15] = tr.pos[0]; trajPos[16] = tr.pos[1]; trajPos[17] = tr.pos[2] + s;
     updateFatLinesFromArray(trajLines, trajPos);
     trajLines.visible = true;
+
+    // Third person views the gun from behind and above, so screen center is
+    // parallel to — not on — the shell path. Project the real first impact to
+    // place the reticle and its range readout on the actual target.
+    if (!artilleryView && !world.bomber?.playerControlled && !(demoMode && settings.director)) {
+      camera.updateMatrixWorld();
+      aimProject.set(tr.pos[0], tr.pos[1], tr.pos[2]).project(camera);
+      if (aimProject.z > -1 && aimProject.z < 1) {
+        aimPoint = {
+          x: aimProject.x * 0.5 + 0.5,
+          y: 0.5 - aimProject.y * 0.5,
+          distance: Math.hypot(tr.pos[0] - muzzle[0], tr.pos[1] - muzzle[1], tr.pos[2] - muzzle[2]),
+          hit: tr.hit !== 'max',
+        };
+      }
+    }
   } else {
     trajLines.visible = false;
   }
@@ -3502,6 +3520,7 @@ function frame(now: number): void {
     killfeed,
     threatBearing: playerThreatBearing(),
     elevation: playerView.gunPitch,
+    aim: aimPoint,
     selfDestructSeconds: mp ? null : (tank.selfDestructTick === null ? null : Math.max(0, (tank.selfDestructTick - world.tick) / 60)),
     spectator: !mp && spectatedTank ? {
       label: spectatorLabel(spectatedTank, world.brains.get(spectatedTank.id)?.kind),

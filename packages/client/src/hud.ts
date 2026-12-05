@@ -57,6 +57,8 @@ export interface HudState {
   killfeed: { text: string; born: number }[];
   threatBearing: { angle: number; progress: number } | null;
   elevation: number;
+  /** Projected first-impact point in normalized viewport coords, if on-screen. */
+  aim: { x: number; y: number; distance: number; hit: boolean } | null;
   selfDestructSeconds: number | null;
   spectator: { label: string; secondsLeft: number } | null;
   deathcam: string | null;
@@ -421,8 +423,8 @@ export function createHud(): {
 
     // reticle + reload + elevation
     if (s.alive && !s.bomberRun) {
-      const rx = w / 2;
-      const ry = h / 2;
+      const rx = s.aim ? Math.max(24, Math.min(w - 24, s.aim.x * w)) : w / 2;
+      const ry = s.aim ? Math.max(24, Math.min(h - 54, s.aim.y * h)) : h / 2;
       ctx.strokeStyle = P.worldCss + 'cc';
       ctx.beginPath();
       ctx.moveTo(rx - 10, ry); ctx.lineTo(rx - 4, ry);
@@ -439,6 +441,22 @@ export function createHud(): {
       ctx.beginPath();
       ctx.moveTo(rx - 6, ey); ctx.lineTo(rx + 6, ey);
       ctx.stroke();
+
+      if (s.aim) {
+        const label = s.aim.hit ? `${Math.round(s.aim.distance)}m` : '---';
+        ctx.font = 'bold 11px monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        const tw = ctx.measureText(label).width;
+        let tx = rx + 20;
+        if (tx + tw > w - 8) tx = rx - 20 - tw;
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.fillRect(tx - 2, ry + 14, tw + 4, 14);
+        ctx.fillStyle = P.worldCss + 'dd';
+        ctx.fillText(label, tx, ry + 15);
+        ctx.textBaseline = 'alphabetic';
+        ctx.textAlign = 'left';
+      }
 
       // Small attacker chevron right at the crosshair: same bearing as the
       // radar arrow, so the player does not have to look up mid-fight.

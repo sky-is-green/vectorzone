@@ -184,7 +184,7 @@ All three controls are also available in **OPTIONS** as `director cam`, `directo
 | `2` | Supertank (5-kill streak) |
 | `3` | Player bomber (7-kill streak) |
 | `4` | Artillery bombard (9-kill streak, once per match) |
-| `C` | Periscope / chase camera; bomber chase / under-belly camera |
+| `C` | Periscope / chase camera (chase follows turret yaw and gun elevation); bomber chase / under-belly camera |
 | `F` / `G` / `H` (TDM) | Command AI teammates: follow / capture point / defend base |
 | OPTIONS → mouse aim | Optional mouse turret control; click the view to capture. Mouse slew is capped slower than keyboard aim. |
 | OPTIONS → vol / sfx | Master and effects volume; set either to zero to mute. |
@@ -192,6 +192,10 @@ All three controls are also available in **OPTIONS** as `director cam`, `directo
 | `Tab` (multiplayer) | Hold for the FFA scoreboard |
 | Mouse wheel / `[` `]` | Zoom the minimap |
 | `R` | Restart after the results screen |
+
+In third person the reticle is projected from the predicted shell impact, so it
+sits on the actual target instead of the screen centre; the range to that point
+is shown at the reticle's lower right.
 
 ## Abilities
 
@@ -275,7 +279,7 @@ and the tests execute it headlessly.
 | Check | Current |
 |---|---|
 | Tests | **347** |
-| Client size | **262.3 KB gzipped total** (game 207.3 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
+| Client size | **262.7 KB gzipped total** (game 207.6 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |
