@@ -105,6 +105,8 @@ All notable changes to VECTORZONE are recorded here.
 
 - Player mine deployment is capped by owned mines, so neutral BATTLEGROUND mine
   fields no longer block the mine ability.
+- Third-person and spectator chase cameras now orbit behind the turret instead
+  of the hull, so the view follows turret yaw while aiming.
 
 ### Changed
 

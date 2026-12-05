@@ -3301,12 +3301,13 @@ function frame(now: number): void {
       camera.lookAt(deathCam.pos[0], deathCam.pos[1], deathCam.pos[2]);
     }
   } else if (!tank.alive && spectatedTank) {
-    // spectator chase cam: watch the selected living tank
+    // spectator chase cam: watch the selected living tank, behind its turret
     fillTankView(spectatedTank, spectatorView);
+    const spectatorYaw = spectatorView.heading + spectatorView.turretYaw;
     camera.position.set(
-      spectatorView.x - Math.sin(spectatorView.heading) * 12,
+      spectatorView.x - Math.sin(spectatorYaw) * 12,
       6.5,
-      spectatorView.z - Math.cos(spectatorView.heading) * 12,
+      spectatorView.z - Math.cos(spectatorYaw) * 12,
     );
     camera.lookAt(spectatorView.x, 1.2, spectatorView.z);
   } else if (!tank.alive) {
@@ -3324,10 +3325,13 @@ function frame(now: number): void {
       camera.lookAt(scratchPos.x + b.dir[0] * 20, scratchPos.y - 2, scratchPos.z + b.dir[2] * 20);
     }
   } else if (chase) {
+    // Third person orbits with the turret, not the hull: rotating the turret
+    // swings the camera so aim and view stay together.
+    const chaseYaw = playerView.heading + playerView.turretYaw;
     camera.position.set(
-      playerView.x - Math.sin(playerView.heading) * 12,
+      playerView.x - Math.sin(chaseYaw) * 12,
       6.5,
-      playerView.z - Math.cos(playerView.heading) * 12,
+      playerView.z - Math.cos(chaseYaw) * 12,
     );
     camera.lookAt(playerView.x, 1.2, playerView.z);
   } else {
