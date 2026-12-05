@@ -195,7 +195,9 @@ All three controls are also available in **OPTIONS** as `director cam`, `directo
 
 In third person the reticle is projected from the predicted shell impact, so it
 sits on the actual target instead of the screen centre; the range to that point
-is shown at the reticle's lower right.
+is shown at the reticle's lower right. Chase-view motion is damped so passing
+cover does not make the reticle snap between ranges. Aim at the crescent moon
+for a different reading.
 
 ## Abilities
 
@@ -279,7 +281,7 @@ and the tests execute it headlessly.
 | Check | Current |
 |---|---|
 | Tests | **347** |
-| Client size | **262.7 KB gzipped total** (game 207.6 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
+| Client size | **263.1 KB gzipped total** (game 208.0 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

@@ -109,7 +109,10 @@ All notable changes to VECTORZONE are recorded here.
   follow both yaw and gun elevation, so the view tracks the aim in both axes.
 - The reticle is now projected from the predicted shell impact, keeping it on
   the actual target in third person, with a live range readout at its lower
-  right.
+  right. Chase-view motion is damped so passing cover does not make it snap
+  between ranges.
+- Easter egg: aiming at the crescent moon reports the Earth–Moon distance
+  (384,400 km).
 
 ### Changed
 

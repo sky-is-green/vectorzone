@@ -12,6 +12,12 @@ import { makeFatLinesFromPositions, makeLineMaterial } from './fatlines';
 const DIM = 0x1d7a3a;
 const TAU = Math.PI * 2;
 
+/** Crescent moon anchor, shared with the aiming easter egg. */
+export const MOON_CX = -350;
+export const MOON_CY = 210;
+export const MOON_CZ = -520;
+export const MOON_R = 14;
+
 export interface Scenery {
   crater: THREE.Vector3;
   mountainMat: LineMaterial;
@@ -169,7 +175,7 @@ export function buildScenery(scene: THREE.Scene): Scenery {
 
   // crescent moon: outer arc + offset inner arc, closed
   const mp: number[] = [];
-  const cx = -350, cy = 210, cz = -520, R = 14;
+  const cx = MOON_CX, cy = MOON_CY, cz = MOON_CZ, R = MOON_R;
   for (let i = 0; i <= 40; i++) {
     const t = Math.PI * 0.25 + (i / 40) * Math.PI * 1.5;
     mp.push(cx + Math.cos(t) * R, cy + Math.sin(t) * R, cz);

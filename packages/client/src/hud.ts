@@ -58,7 +58,7 @@ export interface HudState {
   threatBearing: { angle: number; progress: number } | null;
   elevation: number;
   /** Projected first-impact point in normalized viewport coords, if on-screen. */
-  aim: { x: number; y: number; distance: number; hit: boolean } | null;
+  aim: { x: number; y: number; distance: number; hit: boolean; moon: boolean } | null;
   selfDestructSeconds: number | null;
   spectator: { label: string; secondsLeft: number } | null;
   deathcam: string | null;
@@ -443,7 +443,9 @@ export function createHud(): {
       ctx.stroke();
 
       if (s.aim) {
-        const label = s.aim.hit ? `${Math.round(s.aim.distance)}m` : '---';
+        const label = s.aim.moon
+          ? 'MOON · 384,400 km'
+          : s.aim.hit ? `${Math.round(s.aim.distance)}m` : '---';
         ctx.font = 'bold 11px monospace';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
@@ -452,7 +454,7 @@ export function createHud(): {
         if (tx + tw > w - 8) tx = rx - 20 - tw;
         ctx.fillStyle = 'rgba(0,0,0,0.6)';
         ctx.fillRect(tx - 2, ry + 14, tw + 4, 14);
-        ctx.fillStyle = P.worldCss + 'dd';
+        ctx.fillStyle = s.aim.moon ? P.hud : P.worldCss + 'dd';
         ctx.fillText(label, tx, ry + 15);
         ctx.textBaseline = 'alphabetic';
         ctx.textAlign = 'left';

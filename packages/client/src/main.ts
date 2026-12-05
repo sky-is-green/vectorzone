@@ -58,7 +58,7 @@ import { bindInput, consumeOneShots, readCommand, requestSelfDestruct, setTouchA
 import { PALETTES } from './palette';
 import { ParticlePool } from './particles';
 import { createPost } from './post';
-import { buildChunkGeometry, buildRubbleGeometry, buildScenery } from './scenery';
+import { buildChunkGeometry, buildRubbleGeometry, buildScenery, MOON_CX, MOON_CY, MOON_CZ, MOON_R } from './scenery';
 import { buildPanel, loadSettings, saveSettings, type Settings } from './settings';
 import { createStartMenu } from './menu';
 import { applySnapshot, MpSession, type MpNetInfo } from './mp';
@@ -93,6 +93,30 @@ const camera = new THREE.PerspectiveCamera(
 const audioForward = new THREE.Vector3();
 const audioUp = new THREE.Vector3();
 const aimProject = new THREE.Vector3();
+const aimSmooth = {
+  x: 0.5,
+  y: 0.5,
+  distance: 0,
+  hit: false,
+  moon: false,
+  active: false,
+  missFrames: 0,
+  moonFrames: 0,
+};
+
+/** True when the gun ray passes through the crescent moon's screen disc. */
+function aimHitsMoon(muzzle: [number, number, number], dir: [number, number, number]): boolean {
+  const dx = MOON_CX - muzzle[0];
+  const dy = MOON_CY - muzzle[1];
+  const dz = MOON_CZ - muzzle[2];
+  const t = dx * dir[0] + dy * dir[1] + dz * dir[2];
+  if (t <= 0) return false;
+  const px = muzzle[0] + dir[0] * t - MOON_CX;
+  const py = muzzle[1] + dir[1] * t - MOON_CY;
+  const pz = muzzle[2] + dir[2] * t - MOON_CZ;
+  const r = MOON_R + 5;
+  return px * px + py * py + pz * pz <= r * r;
+}
 const stats = document.getElementById('stats')!;
 
 // --- materials: the whole game is unlit -----------------------------------
@@ -1851,6 +1875,9 @@ const perf = {
   get chase() {
     return chase;
   },
+  get aimReticle() {
+    return aimSmooth.active ? { ...aimSmooth } : null;
+  },
   get mpSession() {
     return mp;
   },
@@ -3377,7 +3404,9 @@ function frame(now: number): void {
   const drawTris = renderer.info.render.triangles;
 
   // line-of-fire sight: muzzle → predicted first impact
-  let aimPoint: { x: number; y: number; distance: number; hit: boolean } | null = null;
+  let aimPoint: {
+    x: number; y: number; distance: number; hit: boolean; moon: boolean;
+  } | null = null;
   const traceStart = performance.now();
   if (tank.alive) {
     const dir = turretForward(tank);
@@ -3406,11 +3435,58 @@ function frame(now: number): void {
           y: 0.5 - aimProject.y * 0.5,
           distance: Math.hypot(tr.pos[0] - muzzle[0], tr.pos[1] - muzzle[1], tr.pos[2] - muzzle[2]),
           hit: tr.hit !== 'max',
+          moon: tr.hit === 'max' && aimHitsMoon(muzzle, dir),
         };
       }
     }
   } else {
     trajLines.visible = false;
+  }
+
+  // Damp the projected reticle so nearby branches, walls and passing targets
+  // do not make it snap between ranges every frame. Chase views need more
+  // damping than the periscope because their parallax amplifies distance
+  // changes.
+  if (aimPoint) {
+    if (!aimSmooth.active) {
+      aimSmooth.x = aimPoint.x;
+      aimSmooth.y = aimPoint.y;
+      aimSmooth.distance = aimPoint.distance;
+      aimSmooth.hit = aimPoint.hit;
+      aimSmooth.moon = aimPoint.moon;
+      aimSmooth.missFrames = 0;
+      aimSmooth.moonFrames = 0;
+      aimSmooth.active = true;
+    } else {
+      const kp = 1 - Math.exp(-dt / (chase ? 0.11 : 0.04));
+      const kd = 1 - Math.exp(-dt / (chase ? 0.3 : 0.12));
+      aimSmooth.x += (aimPoint.x - aimSmooth.x) * kp;
+      aimSmooth.y += (aimPoint.y - aimSmooth.y) * kp;
+      aimSmooth.distance += (aimPoint.distance - aimSmooth.distance) * kd;
+      if (aimPoint.hit) {
+        aimSmooth.hit = true;
+        aimSmooth.missFrames = 0;
+      } else if (++aimSmooth.missFrames > (chase ? 6 : 2)) {
+        aimSmooth.hit = false;
+      }
+      if (aimPoint.moon) {
+        aimSmooth.moon = true;
+        aimSmooth.moonFrames = 6;
+      } else if (aimSmooth.moonFrames > 0) {
+        aimSmooth.moonFrames--;
+      } else {
+        aimSmooth.moon = false;
+      }
+    }
+    aimPoint = {
+      x: aimSmooth.x,
+      y: aimSmooth.y,
+      distance: aimSmooth.distance,
+      hit: aimSmooth.hit,
+      moon: aimSmooth.moon,
+    };
+  } else {
+    aimSmooth.active = false;
   }
   const traceMs = performance.now() - traceStart;
 
