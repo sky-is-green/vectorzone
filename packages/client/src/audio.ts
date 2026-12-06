@@ -446,7 +446,7 @@ export class AudioEngine {
     this.localServo = this.createServoLoop();
     this.localRepair = this.createServoLoop(160);
     this.volcano = this.createNoiseLoop('lowpass', 95, 0.7, 0);
-    this.storm = this.createNoiseLoop('highpass', 1300, 0.9, 0);
+    this.storm = this.createNoiseLoop('lowpass', 360, 0.65, 0);
     this.gateHum = this.createNoiseLoop('bandpass', 105, 12, 0, [0, 1.2, 0]);
     this.setLoopGain(this.localEngine, 0);
     this.setLoopGain(this.localTread, 0);
@@ -806,7 +806,7 @@ export class AudioEngine {
     }
     if (this.storm) {
       const duck = now < this.duckUntil ? 0.45 : 1;
-      this.setLoopGain(this.storm, active && world.stormUntil > world.tick ? 0.022 * duck : 0);
+      this.setLoopGain(this.storm, active && world.stormUntil > world.tick ? 0.012 * duck : 0);
     }
   }
 
@@ -1454,8 +1454,8 @@ export class AudioEngine {
   }
 
   private stormBurst(): void {
-    this.noiseBurst(0.8, 0.035, { type: 'highpass', freq: 1500, endFreq: 700 });
-    this.tone(180, 0.6, 0.025, { type: 'sawtooth', endFreq: 90 });
+    this.noiseBurst(1.0, 0.022, { type: 'lowpass', freq: 460, endFreq: 140 });
+    this.tone(92, 0.7, 0.018, { type: 'sawtooth', endFreq: 46 });
   }
 }
 

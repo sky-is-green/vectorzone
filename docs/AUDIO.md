@@ -57,7 +57,7 @@ These are driven from current client/sim state rather than one-shot events.
 | `missile.engine.*` | Live missiles within ~120 m | Filtered noise/saw whoosh, pitch by speed; positional. | Medium |
 | `bomber.engine` | Bomber alive / player piloting | Missile-style filtered saw/noise motor at a lower pitch and slower rate; positional and Doppler-aware. | High |
 | `volcano.ambient` | Volcano proximity/state | Brown-noise lowpass rumble plus sub oscillator; louder during rumble/erupt. | Ambient |
-| `storm.ambient` | Ion storm active | Filtered electric hiss/crackle with slow modulation. | Ambient |
+| `storm.ambient` | Ion storm active | Low, muted rumble with sparse electric crackle; sits under the mix. | Ambient |
 | `gate.hum` | Living base gate nearby | Quiet narrow-band hum; rises when hit. | Low |
 | `repair.hum` | Repair pad occupancy | Soft pulsing tone while repairing. | Low |
 
@@ -165,7 +165,7 @@ These are driven from current client/sim state rather than one-shot events.
 | `volcano.rumble` | `volcanoRumble` | Low rolling noise, long envelope. | Directional from crater. |
 | `volcano.erupt` | `volcanoErupt` | Huge blast + prolonged rumble. | Duck other audio. |
 | `lava.bubble` | Lava pools nearby | Sparse bubbling ticks. | Low priority; random sparse. |
-| `storm.start` | `ionStorm` | Electric crackle and rising hum. | |
+| `storm.start` | `ionStorm` | Muted low crackle and a short descending hum. | |
 | `meteor.incoming` | `meteorInbound` | High descending whistle. | |
 | `meteor.impact` | meteor explosion | Sharp blast plus rumble. | |
 | `forest.ambient` | FOREST map | Very quiet filtered wind/noise bed. | Optional; no insect samples. |
