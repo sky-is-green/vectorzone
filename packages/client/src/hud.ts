@@ -38,9 +38,12 @@ export interface HudState {
   bomberBlip: boolean;
   superIds: Set<number>;
   storm: boolean;
+  hazard: 'storm' | 'volcano' | 'calm';
   score: number;
   lives: number;
-  mode: 'ffa' | 'tdm';
+  mode: 'ffa' | 'tdm' | 'coop';
+  wave: number;
+  waveState: 'preparing' | 'active' | 'cleared';
   team: number;
   teamScores: [number, number];
   allies: { id: number; x: number; z: number; heading: number; turretYaw: number; super: boolean }[];
@@ -371,6 +374,11 @@ export function createHud(): {
       ctx.fillText(`GREEN ${String(s.teamScores[0]).padStart(3, '0')}`, 12, 32);
       ctx.fillStyle = '#ff4433';
       ctx.fillText(`RED ${String(s.teamScores[1]).padStart(3, '0')}`, 12, 52);
+    } else if (s.mode === 'coop') {
+      ctx.fillStyle = hud;
+      ctx.fillText(`SCORE ${String(s.score).padStart(6, '0')}`, 12, 32);
+      ctx.fillText(`LIVES ${s.lives}`, 12, 52);
+      ctx.fillText(`WAVE ${Math.max(1, s.wave)}${s.waveState === 'cleared' ? ' · CLEAR' : ''}`, 12, 72);
     } else {
       ctx.fillStyle = hud;
       ctx.fillText(`SCORE ${String(s.score).padStart(6, '0')}`, 12, 32);
@@ -384,6 +392,9 @@ export function createHud(): {
     ctx.font = '10px monospace';
     ctx.fillStyle = hud + '99';
     ctx.fillText(`RADAR ${Math.round(s.radarRange)}M`, cx - RADAR_R - 14, 48);
+    if (s.hazard !== 'calm') {
+      ctx.fillText(s.hazard === 'storm' ? 'ION RISK' : 'VOLCANIC', cx - RADAR_R - 14, 62);
+    }
     if (s.mode === 'tdm' && s.squadOrder) {
       ctx.textAlign = 'left';
       ctx.fillStyle = teamColor;

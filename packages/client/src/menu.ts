@@ -1,5 +1,5 @@
 import { ABILITIES, MAP_IDS, MAPS, PLAYABLE_ABILITY_IDS, type AbilityId } from '@vectorzone/sim';
-import type { Settings } from './settings';
+import { keyLabel, type Settings } from './settings';
 
 export function createStartMenu(
   settings: Settings,
@@ -30,9 +30,14 @@ export function createStartMenu(
   tdm.type = 'button';
   tdm.className = 'mode-card';
   tdm.textContent = 'TDM';
+  const coop = document.createElement('button');
+  coop.type = 'button';
+  coop.className = 'mode-card';
+  coop.textContent = 'CO-OP';
   const syncModes = () => {
     ffa.classList.toggle('active', settings.mode === 'ffa');
     tdm.classList.toggle('active', settings.mode === 'tdm');
+    coop.classList.toggle('active', settings.mode === 'coop');
   };
   ffa.onclick = () => {
     if (settings.mode === 'ffa') return;
@@ -46,8 +51,14 @@ export function createStartMenu(
     onChange(settings);
     syncModes();
   };
+  coop.onclick = () => {
+    if (settings.mode === 'coop') return;
+    settings.mode = 'coop';
+    onChange(settings);
+    syncModes();
+  };
   syncModes();
-  modes.append(ffa, tdm);
+  modes.append(ffa, tdm, coop);
   panel.append(modes);
 
   const maps = document.createElement('div');
@@ -166,7 +177,7 @@ export function createStartMenu(
     settingsRow.append(label);
     return select;
   };
-  const modeSelect = selectField('MODE', [['ffa', 'FFA'], ['tdm', 'TDM']], 'ffa');
+  const modeSelect = selectField('MODE', [['ffa', 'FFA'], ['tdm', 'TDM'], ['coop', 'CO-OP']], 'ffa');
   const mapSelect = selectField('MAP', [['battleground', 'BATTLEGROUND'], ['classic', 'FOREST'], ['maze', 'MAZE']], 'battleground');
   const abilitySelect = selectField(
     'ABILITY',
@@ -267,7 +278,7 @@ export function createStartMenu(
 
   const hint = document.createElement('p');
   hint.className = 'menu-hint';
-  hint.textContent = 'WASD DRIVE · ARROWS AIM · SPACE FIRE · E DEPLOY';
+  hint.textContent = `${keyLabel(settings.bindings.forward)}${keyLabel(settings.bindings.left)}${keyLabel(settings.bindings.back)}${keyLabel(settings.bindings.right)} DRIVE · ${keyLabel(settings.bindings.pitchUp)}${keyLabel(settings.bindings.pitchDown)}${keyLabel(settings.bindings.turretLeft)}${keyLabel(settings.bindings.turretRight)} AIM · ${keyLabel(settings.bindings.fire)} FIRE · ${keyLabel(settings.bindings.deploy)} DEPLOY`;
   panel.append(hint);
 
   const footer = document.createElement('div');

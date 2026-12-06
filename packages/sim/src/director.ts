@@ -73,7 +73,7 @@ export interface Telegraph {
   z: number;
   impactTick: number;
   radius: number;
-  kind: 'bomb' | 'volcano' | 'meteor' | 'artillery';
+  kind: 'bomb' | 'volcano' | 'meteor' | 'artillery' | 'crush';
   ownerId?: number;
   /** Drop origin for visible falling bombs. */
   sx?: number;
@@ -345,7 +345,56 @@ function stepTdmDirector(w: World): void {
   if (spawned) w.nextSpawnTick = w.tick + 90;
 }
 
+export const COOP_WAVE_PREP_TICKS = 150; // 2.5 s before wave one
+export const COOP_WAVE_CLEAR_TICKS = 300; // 5 s breather after a wipe
+
+function coopWaveSize(w: World, wave: number): number {
+  const humans = Math.max(1, w.players.size);
+  const base = 3 + Math.floor((humans - 1) / 2);
+  return Math.min(9, base + Math.floor((wave - 1) * 0.7));
+}
+
+/** Co-op survival: escalating waves of team-1 AI against the human team. */
+function stepCoopDirector(w: World): void {
+  if (w.phase !== 'play') return;
+  if (w.tick === 1) {
+    w.wave = 0;
+    w.waveState = 'preparing';
+    w.nextWaveTick = w.tick + COOP_WAVE_PREP_TICKS;
+    if (w.players.size === 1) spawnTank(w, 'slow', 0);
+    return;
+  }
+  if (w.tick < w.nextWaveTick) return;
+  if (w.waveState === 'active') {
+    const enemies = w.tanks.some((t) => t.alive && !t.human && t.team === 1);
+    if (enemies) return;
+    w.waveState = 'cleared';
+    w.nextWaveTick = w.tick + COOP_WAVE_CLEAR_TICKS;
+    w.events.push({ kind: 'waveCleared', wave: w.wave });
+    return;
+  }
+  if (w.waveState === 'cleared') w.wave++;
+  else w.wave = 1;
+  const size = coopWaveSize(w, w.wave);
+  const superWave = w.wave % 3 === 0;
+  if (w.players.size === 1 && !w.tanks.some((t) => !t.human && t.alive && t.team === 0)) {
+    spawnTank(w, 'slow', 0);
+  }
+  for (let i = 0; i < size; i++) spawnTank(w, 'slow', 1);
+  if (superWave) spawnTank(w, 'super', 1);
+  w.waveState = 'active';
+  w.events.push({ kind: 'waveStart', wave: w.wave, enemies: size + (superWave ? 1 : 0) });
+}
+
 export function stepDirector(w: World): void {
+  if (w.mode === 'coop') {
+    stepCoopDirector(w);
+    stepMissiles(w);
+    stepDefenseShots(w);
+    stepBomber(w);
+    stepTelegraphs(w);
+    return;
+  }
   if (w.mode === 'tdm') {
     stepTdmDirector(w);
     stepMissiles(w);
@@ -784,6 +833,17 @@ function stepTelegraphs(w: World): void {
   if (!due.length) return;
   w.telegraphs = w.telegraphs.filter((t) => w.tick < t.impactTick);
   for (const t of due) {
+    if (t.kind === 'crush') {
+      // A collapsing structure's mass lands on whatever is beneath it.
+      w.pendingExplosions.push({
+        pos: [t.x, 0.5, t.z],
+        radius: t.radius,
+        damage: 5,
+        source: 'crush',
+        by: t.ownerId ?? null,
+      });
+      continue;
+    }
     const volcano = t.kind === 'volcano';
     const meteor = t.kind === 'meteor';
     const artillery = t.kind === 'artillery';

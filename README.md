@@ -11,14 +11,16 @@ asset downloads.
 
 - **Destructible block tanks.** Shoot a hole clean through a hull, detach
   chunks, collapse walls, and leave persistent rubble.
-- **Two modes.** FFA deathmatch and a three-stage TDM base assault.
-- **Online FFA and TDM.** Host a WebRTC room for 2–8 players from the game tab and
-  share a short join code; peers connect across networks with no port
-  forwarding.
+- **Three modes.** FFA deathmatch, a three-stage TDM base assault, and co-op
+  survival waves with a shared life pool and an AI wingman.
+- **Online FFA, TDM, and co-op.** Host a WebRTC room for 2–8 players from the
+  game tab and share a short join code; peers connect across networks with no
+  port forwarding.
 - **Three maps.** FOREST's dense pines, BATTLEGROUND's open hazard field, and
   MAZE's braided indestructible corridors and twelve sealed spawn corridors.
-- **A living arena.** Volcano, lava, neutral mines, caltrops, collapsing
-  structures, and persistent debris.
+- **A living arena.** Each non-maze match rolls a dominant hazard — volcano or
+  ion storm — and adds rare meteor strikes, lava, neutral mines, caltrops,
+  collapsing structures, crush damage, and persistent debris.
 - **Information-limited combat.** Radar contacts come from gunfire, proximity,
   scanners, and scan pings; AI and the player share the same visibility rules.
 - **Environment-aware AI.** A 4 m A* navigation grid plus local path probes
@@ -38,7 +40,7 @@ asset downloads.
   shell flybys, Doppler missiles, and a synthesized arena reverb place the
   fight in space. No audio files.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
-  and covered by 360 tests.
+  and covered by 369 tests.
 
 ## Play
 
@@ -48,15 +50,15 @@ No install. Keyboard and mouse in a current desktop browser. Choose **HOST
 ONLINE** and share the join code, or enter a friend's code under **JOIN
 ONLINE**.
 
-## Multiplayer (host-started FFA / TDM)
+## Multiplayer (host-started FFA / TDM / co-op)
 
 ### Online multiplayer (WebRTC)
 
 The host starts the room from the game itself — no server setup, no port
 forwarding:
 
-1. Open the game and click **HOST ONLINE** in the start menu. Choose **FFA**
-   or **TDM**, map, ability, and player capacity.
+1. Open the game and click **HOST ONLINE** in the start menu. Choose **FFA**,
+   **TDM**, or **CO-OP**, map, ability, and player capacity.
 2. The lobby shows a short **JOIN CODE** and a scannable QR. Each player marks
    **READY**; when everyone connected is ready, a 3-second countdown starts.
 3. A friend opens the game, enters that code under **JOIN ONLINE** (or scans
@@ -99,9 +101,10 @@ code already filled in. `COPY QR` copies the PNG (or downloads it when the
 clipboard is unavailable), `COPY LINK` copies the join URL, and the code is
 also shown for manual entry.
 
-Multiplayer supports both FFA and TDM, with a pre-match lobby and countdown.
-Remote tanks, shells, missiles, and the bomber are interpolated between
-snapshots. The local tank is predicted from input and reconciled against host
+Multiplayer supports FFA, TDM, and co-op survival, with a pre-match lobby and
+countdown. In co-op every human joins team green, shares the life pool, and
+faces escalating AI waves alongside an AI wingman. Remote tanks, shells,
+missiles, and the bomber are interpolated between snapshots. The local tank is predicted from input and reconciled against host
 snapshots, so driving and aiming stay responsive. Tank damage and structure
 destruction are synced as grid deltas, and each human has a distinct colour,
 name, radar contact, killfeed entry, and scoreboard row.
@@ -110,8 +113,14 @@ name, radar contact, killfeed entry, and scoreboard row.
 
 | Mode | Rules |
 |---|---|
-| **FFA** | 3 lives, 10-minute clock. Score kills, blocks, missiles, and bombers; every 10,000 points grants an extra life. The volcano erupts in the final two minutes. |
+| **FFA** | 3 lives, 10-minute clock. Score kills, blocks, missiles, and bombers; every 10,000 points grants an extra life. The map's rolled hazard (volcano or ion storm) runs the arena; meteors can strike either. |
 | **TDM** | Two mirrored T-shaped base compounds with gates, staged turrets, drones, repair pads, and three capture stages. Single-player is you + 3 green AI allies vs 4 red AI enemies; multiplayer assigns human teams by slot and spawns each team at its base. Highest team score at 10 minutes, or a final base capture, wins. |
+| **CO-OP** | You and any online friends share one green team, 5 shared lives, and an AI wingman. Escalating AI waves spawn on the arena edge; every third wave adds a supertank. Clear a wave, get a five-second breather, then face a larger one. |
+
+Each FOREST or BATTLEGROUND match rolls **volcano** or **ion storm** from the
+seed. Ion storms blind radar and AI for 7 seconds; volcano eruptions arrive in
+the final two minutes. Meteor showers are a rarer secondary event that leaves
+destructible rock cover.
 
 ## Maps
 
@@ -144,9 +153,10 @@ https://sky-is-green.github.io/vectorzone/?demo=1&mode=ffa&map=maze&minutes=5
 https://sky-is-green.github.io/vectorzone/?demo=1&mode=tdm&map=forest&minutes=5
 https://sky-is-green.github.io/vectorzone/?demo=1&mode=tdm&map=battleground&minutes=5
 https://sky-is-green.github.io/vectorzone/?demo=1&mode=tdm&map=maze&minutes=5
+https://sky-is-green.github.io/vectorzone/?demo=1&mode=coop&map=battleground&minutes=5
 ```
 
-`mode` is `ffa` or `tdm`, `map` is `forest` (FOREST), `battleground`, or
+`mode` is `ffa`, `tdm`, or `coop`, `map` is `forest` (FOREST), `battleground`, or
 `maze`, and `minutes` is 1–10. Add `seed=1234` for a different match. When
 editing the URL by hand, the first parameter follows `?` and later parameters
 follow `&`. The legacy `map=classic` slug still works as an alias for FOREST.
@@ -175,6 +185,10 @@ All three controls are also available in **OPTIONS** from the start menu or the
 
 ## Controls
 
+Every action below is rebindable in **OPTIONS → CONTROLS**. Click the key,
+press the replacement (or `Esc` to cancel), and it saves immediately. Camera,
+menu, and debug shortcuts stay reserved.
+
 | Input | Action |
 |---|---|
 | `W` / `S` | Throttle forward / reverse |
@@ -194,6 +208,7 @@ All three controls are also available in **OPTIONS** from the start menu or the
 | OPTIONS → mouse aim | Optional mouse turret control; click the view to capture. Mouse slew is capped slower than keyboard aim. |
 | OPTIONS → mouse sens | Mouse-aim sensitivity multiplier. |
 | OPTIONS → start in chase | Start each match in third-person chase instead of the periscope. |
+| OPTIONS → controls | Rebind movement, turret, fire, deploy, squad orders, and kill-streak keys. |
 | OPTIONS → fullscreen | Enter or exit browser fullscreen. |
 | OPTIONS → hard mode | AI uses closest-target attention, routes around hazards, manually shoots down incoming missiles with its cannon, earns and uses kill-streak rewards, and fires with tighter long-range lead and no aim spread. Supertanks use their point defense instead. Director mode always enables it. |
 | OPTIONS → vol / sfx | Master and effects volume; set either to zero to mute. |
@@ -293,8 +308,8 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **360** |
-| Client size | **265.5 KB gzipped total** (game 210.3 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.2 KB; budget 300 KB) |
+| Tests | **369** |
+| Client size | **268.3 KB gzipped total** (game 213.1 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.3 KB; budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

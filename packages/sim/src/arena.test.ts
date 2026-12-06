@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SOLID_PLACEMENTS, solidGrid } from './arena';
-import { CLASSIC_STRUCTURES } from './structure';
+import { makeStructure } from './structure';
 import { createWorld, stepWorld } from './world';
 import type { TankCommand } from './tank';
 
@@ -9,7 +9,7 @@ const N: TankCommand = { throttle: 0, turn: 0, turretYaw: 0, gunPitch: 0, fire: 
 describe('arena solids (all destructible, user direction 2026-11-25)', () => {
   it('classic layout places pine trees as structures', () => {
     expect(SOLID_PLACEMENTS.length).toBeGreaterThan(8);
-    const pines = CLASSIC_STRUCTURES.filter((s) => s.kind === 'pine');
+    const pines = SOLID_PLACEMENTS.map((p, i) => makeStructure(200 + i, p.kind, p.x, p.z));
     expect(pines.length).toBe(13);
     for (const s of pines) {
       expect(s.grid.cells.some((c) => c)).toBe(true);

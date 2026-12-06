@@ -3,8 +3,8 @@
  * Structural integrity = flood-fill from anchors; disconnected cells detach
  * as tumbling chunks. Anchors: hull = core, turret = gun, structure = base.
  */
-import { getCell, parseLayout, setCell, type BlockGrid, type BlockType } from './grid';
-import { SOLID_PLACEMENTS, solidGrid, type SolidKind } from './arena';
+import { BLOCK_HP, createGrid, getCell, parseLayout, setCell, type BlockGrid, type BlockType } from './grid';
+import { solidGrid, type SolidKind } from './arena';
 import type { V3 } from './raycast';
 
 export type StructureKind =
@@ -12,7 +12,7 @@ export type StructureKind =
   | 'mazeWallZ'
   | 'mazeWallX30'
   | 'mazeWallZ30'
-  | 'wall' | 'wallZ' | 'wallLong' | 'wallZLong' | 'baseWallX' | 'baseWallZ'
+  | 'wall' | 'baseWallX' | 'baseWallZ'
   | 'bunker' | 'tower' | 'depot' | 'rocks' | 'scan' | 'beacon' | 'pylon'
   | SolidKind;
 
@@ -28,30 +28,16 @@ export interface Structure {
   untilTick?: number;
   /** Map maze walls: never lose cells or get rammed over. */
   indestructible?: boolean;
+  /** Tick a map radar dish went down (one-shot AI outage trigger). */
+  downAt?: number;
+  /** Last attacker to damage this structure; collapse crush credit. */
+  lastHitBy?: number | null;
 }
 
 const WALL: string[][] = [
   ['HHHHHHHHHH'],
   ['HHHHHHHHHH'],
   ['HHHHHHHHHH'],
-];
-
-const WALL_Z: string[][] = [
-  ['H', 'H', 'H', 'H', 'H', 'H', 'H', 'H', 'H', 'H'],
-  ['H', 'H', 'H', 'H', 'H', 'H', 'H', 'H', 'H', 'H'],
-  ['H', 'H', 'H', 'H', 'H', 'H', 'H', 'H', 'H', 'H'],
-];
-
-const WALL_LONG: string[][] = [
-  ['HHHHHHHHHHHHHHHHHHHH'],
-  ['HHHHHHHHHHHHHHHHHHHH'],
-  ['HHHHHHHHHHHHHHHHHHHH'],
-];
-
-const WALL_Z_LONG: string[][] = [
-  Array(20).fill('H'),
-  Array(20).fill('H'),
-  Array(20).fill('H'),
 ];
 
 // Large T-base walls: 12 m long, 0.9 m thick, 3.6 m high. Three cells thick
@@ -91,20 +77,6 @@ const ROCKS: string[][] = [
   ['HH.', '.H.', '...'],
 ];
 
-const SCAN: string[][] = [
-  ['SSSSSSS', 'SSSSSSS', 'SSSSSSS', 'SSSSSSS', 'SSSSSSS', 'SSSSSSS', 'SSSSSSS'],
-  ['SSSSSSS', 'SSSSSSS', 'SSSSSSS', 'SSSSSSS', 'SSSSSSS', 'SSSSSSS', 'SSSSSSS'],
-  ['..SSS..', '..SSS..', '..SSS..', '..SSS..', '..SSS..', '..SSS..', '..SSS..'],
-  ['..SSS..', '..SSS..', '..SSS..', '..SSS..', '..SSS..', '..SSS..', '..SSS..'],
-  ['..SSS..', '..SSS..', '..SSS..', '..SSS..', '..SSS..', '..SSS..', '..SSS..'],
-  ['..SSS..', '..SSS..', '..SSS..', '..SSS..', '..SSS..', '..SSS..', '..SSS..'],
-  ['..SSS..', '..SSS..', '..SSS..', '..SSS..', '..SSS..', '..SSS..', '..SSS..'],
-  ['GGGGGGG', 'GGGGGGG', 'GGGGGGG', 'GGGGGGG', 'GGGGGGG', 'GGGGGGG', 'GGGGGGG'],
-  ['..GGG..', '..GGG..', '..GGG..', '..GGG..', '..GGG..', '..GGG..', '..GGG..'],
-  ['...G...', '...G...', '...G...', '...G...', '...G...', '...G...', '...G...'],
-  ['...G...', '...G...', '...G...', '...G...', '...G...', '...G...', '...G...'],
-];
-
 const PYLON: string[][] = [
   ['H'],
   ['H'],
@@ -112,15 +84,45 @@ const PYLON: string[][] = [
   ['G'],
 ];
 
-/** Deployed scanner beacon: a compact destructible mast, not the map tower. */
-const BEACON: string[][] = [
-  ['SSS', 'SSS', 'SSS'],
-  ['.S.', 'SSS', '.S.'],
-  ['...', '.S.', '...'],
-  ['...', '.S.', '...'],
-  ['...', '.S.', '...'],
-  ['...', '.G.', '...'],
-];
+/**
+ * Radar dish: a vertical circular plate with a raised rim and feed, mounted on
+ * a pedestal. `size` 9 is the map scan dish, 5 is the deployable player radar.
+ * The plate faces +Z so it reads clearly from the usual approach side.
+ */
+function radarDishGrid(size: 9 | 5): BlockGrid {
+  const large = size === 9;
+  const height = large ? 11 : 6;
+  const g = createGrid({ x: size, y: height, z: 3 });
+  const c = (size - 1) / 2;
+  const put = (x: number, y: number, z: number): void => {
+    setCell(g, x, y, z, { type: 'scanner', hp: BLOCK_HP.scanner });
+  };
+
+  // Base and pedestal.
+  for (let z = 0; z < 3; z++) {
+    for (let x = c - 1; x <= c + 1; x++) put(x, 0, z);
+  }
+  const pedTop = large ? 4 : 2;
+  for (let y = 1; y <= pedTop; y++) put(c, y, 1);
+
+  // Vertical dish plate at z=1, raised rim at z=2, central feed.
+  const dishY = large ? 7 : 3;
+  const radius = large ? 3.6 : 2.0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = x - c;
+      const dy = y - dishY;
+      const r = Math.hypot(dx, dy);
+      if (r > radius) continue;
+      put(x, y, 1);
+      if (r > radius - 1.2) put(x, y, 2);
+    }
+  }
+  put(c, dishY, 2);
+
+  g.rev = 1;
+  return g;
+}
 
 // Maze modules: 18 m (FFA) and 30 m (TDM), 0.9 m thick, 3.6 m high.
 // They are indestructible.
@@ -144,17 +146,14 @@ export function structureGrid(kind: StructureKind): BlockGrid {
     case 'mazeWallX30': return parseLayout(MAZE_WALL_X30);
     case 'mazeWallZ30': return parseLayout(MAZE_WALL_Z30);
     case 'wall': return parseLayout(WALL);
-    case 'wallZ': return parseLayout(WALL_Z);
-    case 'wallLong': return parseLayout(WALL_LONG);
-    case 'wallZLong': return parseLayout(WALL_Z_LONG);
     case 'baseWallX': return parseLayout(BASE_WALL_X);
     case 'baseWallZ': return parseLayout(BASE_WALL_Z);
     case 'bunker': return parseLayout(BUNKER);
     case 'tower': return parseLayout(TOWER);
     case 'depot': return parseLayout(DEPOT);
     case 'rocks': return parseLayout(ROCKS);
-    case 'scan': return parseLayout(SCAN);
-    case 'beacon': return parseLayout(BEACON);
+    case 'scan': return radarDishGrid(9);
+    case 'beacon': return radarDishGrid(5);
     case 'pylon': return parseLayout(PYLON);
     case 'pine': return solidGrid('pine');
   }
@@ -170,20 +169,6 @@ export function makeStructure(
 ): Structure {
   return { id, kind, grid: structureGrid(kind), x, z, owner, indestructible };
 }
-
-/** Classic additions for M3: cover that erodes, a depot that chains. */
-export const CLASSIC_STRUCTURES: Structure[] = [
-  makeStructure(100, 'wall', -20, -35),
-  makeStructure(101, 'wall', 35, 55),
-  makeStructure(102, 'bunker', -55, 40),
-  makeStructure(103, 'tower', 70, -70),
-  makeStructure(104, 'depot', 15, -55),
-  makeStructure(105, 'scan', -40, -80),
-  makeStructure(106, 'pylon', -6, 70),
-  makeStructure(107, 'pylon', 6, 70),
-  // battlefield trees — destructible like everything else
-  ...SOLID_PLACEMENTS.map((p, i) => makeStructure(200 + i, p.kind, p.x, p.z)),
-];
 
 export type AnchorKind = 'hull' | 'turret' | 'structure';
 

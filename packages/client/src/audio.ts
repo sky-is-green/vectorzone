@@ -1140,8 +1140,18 @@ export class AudioEngine {
         this.explosion([0, 3, 0], 'volcano', 30);
         this.noiseBurst(3.5, 0.08, { freq: 55, type: 'lowpass', max: 1000, reverb: 0.7 });
         break;
+      case 'waveStart':
+        this.cadence([262, 330, 392, 523], 0.14, 0.08);
+        break;
+      case 'waveCleared':
+        this.cadence([523, 659, 784], 0.12, 0.07);
+        break;
       case 'ionStorm':
         this.stormBurst();
+        break;
+      case 'radarDown':
+        this.tone(320, 0.16, 0.05, { type: 'square', endFreq: 90, pos: ev.pos, max: 260, reverb: 0.2 });
+        this.tone(120, 0.4, 0.04, { type: 'sawtooth', endFreq: 48, pos: ev.pos, max: 260 });
         break;
       case 'meteorInbound':
         this.tone(1400, 0.7, 0.045, { endFreq: 280, type: 'sine', pos: ev.pos, max: 400, reverb: 0.25 });
@@ -1316,7 +1326,7 @@ export class AudioEngine {
 
   private explosion(pos: Vec3, source: string, radius: number): void {
     const heavy = source === 'volcano' || source === 'meteor' || source === 'artillery'
-      || source === 'bomb' || source === 'selfDestruct';
+      || source === 'bomb' || source === 'selfDestruct' || source === 'crush';
     const close = source === 'airburst' || source === 'drone' || source === 'caltrops';
     const buried = source === 'mine';
     const metal = source === 'caltrops' || source === 'drone';

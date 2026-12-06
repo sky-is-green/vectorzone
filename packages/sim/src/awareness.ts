@@ -136,7 +136,8 @@ export function stepAwareness(w: World): void {
     if (!attackers.size) w.incomingFire.delete(targetId);
   }
   const observers = w.tanks.filter((t) => t.alive);
-  const hostile = (a: Tank, b: Tank): boolean => w.mode !== 'tdm' || a.team !== b.team;
+  const hostile = (a: Tank, b: Tank): boolean =>
+    w.mode === 'ffa' ? a.id !== b.id : a.team !== b.team;
   const fullScan = w.tick % 6 === 0; // 10 Hz LOS; proximity/gunfire remain per-tick
   for (const o of observers) {
     let m = w.awareness.get(o.id);
@@ -196,7 +197,7 @@ export function stepAwareness(w: World): void {
       if (b.kind !== 'beacon' || b.owner === undefined || !b.grid.cells.some(Boolean)) continue;
       const owner = w.tanks.find((t) => t.id === b.owner && t.alive);
       if (!owner) continue;
-      const allies = w.mode === 'tdm'
+      const allies = w.mode === 'tdm' || w.mode === 'coop'
         ? w.tanks.filter((a) => a.alive && a.team === owner.team)
         : [owner];
       for (const t of w.tanks) {

@@ -99,15 +99,43 @@ describe('forest TDM cover and hazard ring', () => {
 });
 
 describe('sky events', () => {
-  it('neither current map storms', () => {
-    for (const id of MAP_IDS) {
-      const w = createWorld(6, id);
-      w.nextSpawnTick = 1e9;
-      w.nextSuperTick = 1e9;
-      w.nextMissileTick = 1e9;
-      w.nextBomberTick = 1e9;
-      for (let i = 0; i < 16000; i++) stepWorld(w, [N]);
-      expect(w.stormUntil).toBe(0);
+  it('rolls one dominant hazard on hazard maps and stays calm in the maze', () => {
+    const seen = new Set<string>();
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const w = createWorld(seed, 'battleground');
+      seen.add(w.hazard);
+      expect(w.sky.storm).toBe(w.hazard === 'storm');
+      expect(w.sky.volcano).toBe(w.hazard === 'volcano');
+      expect(w.sky.meteors).toBe(true);
     }
+    expect(seen.has('storm')).toBe(true);
+    expect(seen.has('volcano')).toBe(true);
+
+    const maze = createWorld(6, 'maze');
+    expect(maze.hazard).toBe('calm');
+    expect(maze.sky).toEqual({ storm: false, meteors: false, volcano: false });
+  });
+
+  it('pins a hazard deterministically for replays and tests', () => {
+    expect(createWorld(42, 'classic').hazard).toBe(createWorld(42, 'classic').hazard);
+    const storm = createWorld(42, 'classic', 'mines', 'ffa', { hazard: 'storm' });
+    expect(storm.sky).toEqual({ storm: true, meteors: true, volcano: false });
+    const volcano = createWorld(42, 'classic', 'mines', 'ffa', { hazard: 'volcano' });
+    expect(volcano.sky).toEqual({ storm: false, meteors: true, volcano: true });
+  });
+
+  it('a storm map actually storms and blinds radar', () => {
+    const w = createWorld(6, 'battleground', 'mines', 'ffa', { hazard: 'storm' });
+    w.nextSpawnTick = 1e9;
+    w.nextSuperTick = 1e9;
+    w.nextMissileTick = 1e9;
+    w.nextBomberTick = 1e9;
+    let sawStorm = false;
+    for (let i = 0; i < 3800; i++) {
+      stepWorld(w, [N]);
+      sawStorm ||= w.events.some((e) => e.kind === 'ionStorm');
+    }
+    expect(sawStorm).toBe(true);
+    expect(w.stormUntil).toBeGreaterThan(w.tick);
   });
 });

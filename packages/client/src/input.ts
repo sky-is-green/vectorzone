@@ -4,6 +4,7 @@
  * The sim only ever sees commands — AI and net produce the same shape.
  */
 import { neutralCommand, type TankCommand } from '@vectorzone/sim';
+import { DEFAULT_BINDINGS, type BindAction, type Bindings } from './settings';
 
 /** The game camera looks along +Z, so screen-right is -X. Positive world
  * yaw therefore turns the rendered turret LEFT; left input uses +1. */
@@ -37,11 +38,22 @@ let touchFire = false;
 let touchDeploy = false;
 let smoothTurret = 0;
 let smoothPitch = 0;
-const CAPTURED = new Set([
-  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE',
-  'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
-  'Space', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyB', 'KeyF', 'KeyG', 'KeyH',
-]);
+let bindings: Bindings = { ...DEFAULT_BINDINGS };
+const CAPTURED = new Set<string>(Object.values(bindings).filter(Boolean));
+
+/** Install rebindable controls. Unknown/empty keys simply never match. */
+export function setBindings(next: Bindings): void {
+  bindings = { ...DEFAULT_BINDINGS, ...next };
+  CAPTURED.clear();
+  for (const code of Object.values(bindings)) {
+    if (code) CAPTURED.add(code);
+  }
+}
+
+function held(action: BindAction): boolean {
+  const code = bindings[action];
+  return !!code && HELD.has(code);
+}
 
 function onDown(e: KeyboardEvent): void {
   const target = e.target as HTMLElement | null;
@@ -50,16 +62,16 @@ function onDown(e: KeyboardEvent): void {
     e.preventDefault();
     HELD.add(e.code);
     if (!e.repeat) {
-      if (e.code === 'Space') firePressedQueued = true;
-      else if (e.code === 'KeyE') deployPressedQueued = true;
-      else if (e.code === 'Digit1') pendingPowerup = 'missile';
-      else if (e.code === 'Digit2') pendingPowerup = 'supertank';
-      else if (e.code === 'Digit3') pendingPowerup = 'bomber';
-      else if (e.code === 'Digit4') pendingPowerup = 'artillery';
-      else if (e.code === 'KeyB') selfDestructQueued = true;
-      else if (e.code === 'KeyF') pendingAiOrder = 'follow';
-      else if (e.code === 'KeyG') pendingAiOrder = 'capture';
-      else if (e.code === 'KeyH') pendingAiOrder = 'defend';
+      if (e.code === bindings.fire) firePressedQueued = true;
+      else if (e.code === bindings.deploy) deployPressedQueued = true;
+      else if (e.code === bindings.missile) pendingPowerup = 'missile';
+      else if (e.code === bindings.supertank) pendingPowerup = 'supertank';
+      else if (e.code === bindings.bomber) pendingPowerup = 'bomber';
+      else if (e.code === bindings.artillery) pendingPowerup = 'artillery';
+      else if (e.code === bindings.selfDestruct) selfDestructQueued = true;
+      else if (e.code === bindings.orderFollow) pendingAiOrder = 'follow';
+      else if (e.code === bindings.orderCapture) pendingAiOrder = 'capture';
+      else if (e.code === bindings.orderDefend) pendingAiOrder = 'defend';
     }
   }
 }
@@ -106,10 +118,10 @@ export function requestSelfDestruct(): void {
 
 export function readCommand(dt = 1 / 60): TankCommand {
   const c = neutralCommand();
-  c.throttle = (HELD.has('KeyW') ? 1 : 0) - (HELD.has('KeyS') ? 1 : 0);
-  c.turn = hullTurnAxisFromKeys(HELD.has('KeyA'), HELD.has('KeyD'));
-  const keyTurret = turretAxisFromKeys(HELD.has('ArrowLeft'), HELD.has('ArrowRight'));
-  const keyPitch = (HELD.has('ArrowUp') ? 1 : 0) - (HELD.has('ArrowDown') ? 1 : 0);
+  c.throttle = (held('forward') ? 1 : 0) - (held('back') ? 1 : 0);
+  c.turn = hullTurnAxisFromKeys(held('left'), held('right'));
+  const keyTurret = turretAxisFromKeys(held('turretLeft'), held('turretRight'));
+  const keyPitch = (held('pitchUp') ? 1 : 0) - (held('pitchDown') ? 1 : 0);
   smoothTurret = accelerateAxis(smoothTurret, keyTurret, dt);
   smoothPitch = accelerateAxis(smoothPitch, keyPitch, dt);
   c.turretYaw = smoothTurret;
@@ -122,11 +134,11 @@ export function readCommand(dt = 1 / 60): TankCommand {
     smoothTurret = c.turretYaw;
     smoothPitch = c.gunPitch;
   }
-  const fireDown = HELD.has('Space') || touchFire;
+  const fireDown = held('fire') || touchFire;
   if (fireDown && !fireWasDown) firePressedQueued = true;
   fireWasDown = fireDown;
   c.fire = fireDown;
-  const deployDown = HELD.has('KeyE') || touchDeploy;
+  const deployDown = held('deploy') || touchDeploy;
   if (deployDown && !deployWasDown) deployPressedQueued = true;
   deployWasDown = deployDown;
   c.deploy = deployDown;

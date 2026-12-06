@@ -718,7 +718,7 @@ function coverClaimed(w: World, t: Tank, id: number): boolean {
     if (oid === t.id || b.coverStructureId !== id) continue;
     const other = w.tanks.find((x) => x.id === oid);
     if (!other?.alive) continue;
-    if (w.mode !== 'tdm' || other.team === t.team) return true;
+    if (w.mode === 'ffa' || other.team === t.team) return true;
   }
   return false;
 }
@@ -1287,7 +1287,11 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
       // A stationary gate pylon is a deliberate siege target, not a snapshot.
       // Showcase/demo worlds are not playing against a human, so they fire
       // with no deliberate aim cone.
-      const err = w.hardMode ? 0 : (siege ? K.err * 0.2 : K.err * widening * ranging);
+      const outage = w.scanOutages.find((o) =>
+        o.untilTick > w.tick && Math.hypot(t.x - o.x, t.z - o.z) < o.radius);
+      const err = w.hardMode
+        ? (outage ? 0.12 : 0)
+        : (siege ? K.err * 0.2 : K.err * widening * ranging) + (outage ? 0.12 : 0);
       brain.debug.err = err;
       if (err > 0) t.turretYaw += (w.rng.next() - 0.5) * 2 * err;
       cmd.fire = true;

@@ -2,6 +2,31 @@
 
 All notable changes to VECTORZONE are recorded here.
 
+## [Unreleased] — hazards, co-op, rebinding
+
+### Added
+
+- Seeded per-match hazard roll: FOREST/BATTLEGROUND choose volcano or ion
+  storm; meteors are a secondary event. MAZE stays calm.
+- Ion storms now fire at ~1 minute and repeat every 2–3 minutes on storm maps,
+  with aurora bands and radar/AI blinding.
+- Co-op survival mode: shared five-life pool, an AI wingman when solo,
+  escalating edge-spawned waves, a supertank every third wave, and online co-op.
+- Rebindable controls in OPTIONS → CONTROLS, persisted with the rest of the
+  settings. Powerup labels/keys now feed the rebinding screen.
+- Static procedural star field replacing the unused satellite idea.
+- Map scan tower and deployed scanner redrawn as radar dishes; destroying the
+  map dish leaves a 15 s local AI gunnery outage.
+- Falling heavy chunks telegraph a ground ring and deal crush damage, credited
+  to the structure's last attacker.
+- Crush, wave start/clear, and radar-down events with HUD/audio feedback.
+
+### Changed
+
+- Single-player seeds are randomised per page load unless `?seed=` is given.
+- Protocol v6 adds wave state to snapshots.
+- Removed dead `CLASSIC_STRUCTURES`, `CLASSIC_FENCES`, and unused wall shapes.
+
 ## [Unreleased] — online multiplayer FFA
 
 ### Accepted

@@ -193,10 +193,16 @@ supertanks.
 - **Bomber** every **2 minutes**: targeted path, minor corrections, generous
   hitbox, path-denial bombs.
 
-### Co-op waves (later mode, same director)
+### Co-op waves (implemented)
 
-- Sublinear scaling: active enemies = `min(1 + floor((players−1)/2), 3)` — four players face three enemies, not four aimbots.
-- Shared lives/score pool; escalation ladder runs on collective score.
+- All humans share team green, one five-life pool, and one AI wingman when solo.
+- Waves spawn on the arena edge: `3 + floor((humans−1)/2)` enemies, growing by
+  roughly one every wave and capped at nine. Every third wave includes a
+  supertank.
+- Clearing every hostile opens a five-second breather, then the next, larger
+  wave. A team wipe at zero shared lives ends the run.
+- Reward streaks, hard-mode gunnery, and the dynamic hazard profile all apply
+  inside co-op without separate AI code.
 
 ---
 

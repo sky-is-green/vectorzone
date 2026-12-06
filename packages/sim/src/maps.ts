@@ -28,6 +28,9 @@ export interface SkyProfile {
   volcano: boolean;
 }
 
+/** Rolled once per match: the dominant environmental hazard plus sky life. */
+export type HazardKind = 'storm' | 'volcano' | 'calm';
+
 export interface MapDef {
   id: MapId;
   label: string;
@@ -35,7 +38,8 @@ export interface MapDef {
   /** Optional TDM layout; MAZE uses a closed version with two base entrances. */
   tdmPlacements?: Placement[];
   fences: Fence[];
-  sky: SkyProfile;
+  /** `roll` picks storm or volcano from the seed; `calm` disables both. */
+  hazard: 'roll' | 'calm';
   /** Fixed FFA spawn list; falls back to the shared perimeter spawns. */
   spawns?: MapSpawn[];
 }
@@ -208,7 +212,7 @@ export const MAPS: Record<MapId, MapDef> = {
     ],
     tdmPlacements: forestTdmPines(),
     fences: [fence(300, -6, 70, 6, 70, 106, 107)],
-    sky: { storm: false, meteors: false, volcano: true },
+    hazard: 'roll',
   },
   battleground: {
     id: 'battleground',
@@ -216,7 +220,7 @@ export const MAPS: Record<MapId, MapDef> = {
     // No trees and no random structures: the map is an open hazard field.
     placements: [],
     fences: [],
-    sky: { storm: false, meteors: false, volcano: true },
+    hazard: 'roll',
   },
   maze: {
     id: 'maze',
@@ -224,7 +228,7 @@ export const MAPS: Record<MapId, MapDef> = {
     placements: mazePlacements('ffa'),
     tdmPlacements: mazePlacements('tdm'),
     fences: [],
-    sky: { storm: false, meteors: false, volcano: false },
+    hazard: 'calm',
     spawns: MAZE_SPAWNS,
   },
 };

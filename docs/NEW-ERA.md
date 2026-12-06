@@ -19,7 +19,7 @@ These are holes in the current docs. None block M0–M4; each gets locked at the
 - **Scoring (solo)**: light tank 100 · missile 250 · supertank 500 · bomber 1,000 · hunter bonus +500 · block destroyed 5. All data, tuned later.
 - **TDM core (2026-12-01)**: player + 3 green AI allies vs 4 red AI enemies, two T-shaped bases at the map ends, team scores, base respawns, team-aware awareness, and a 10-minute winner screen. Each base has a three-stage assault: zones 1/2 along the stem, final capture and spawn on opposite ends of the back crossbar, 2/4/4 dormant turrets, 0/2/4 drones, repair pads, procedural interior buildings, and towering 3.6 m three-cell-thick shell-destructible walls that block tanks and sightlines without jittering. Final capture wins immediately. Kill-streak powerups: 3 = missile strike, 5 = supertank, 7 = player-flown bomber run; they work in FFA too.
 - **Performance pass (2026-12-01)**: duplicate structure ids (dense forest vs fixed map ids) were rebuilding a pine/pylon body every frame; ids are now unique, raycasts AABB-reject misses and stop at the grid exit, and edge dedup/flood fills use integers instead of strings. Large pines and 12 m walls render as two half-grid chunks so damage rebuilds only the hit half. `__vz.perf` records sim/sync/render/trace/HUD per frame. A full base traversal measures ~0.8 ms mean, 1.0 ms p95.
-- **Pre-match menu (menu shell 2026-11-30)**: mode select FFA or TDM and one grounded loadout from Mine Layer, Scanner Beacon, Shield Emitter, or Caltrops. All four abilities are playable.
+- **Pre-match menu (menu shell 2026-11-30)**: mode select FFA, TDM, or CO-OP and one grounded loadout from Mine Layer, Scanner Beacon, Shield Emitter, or Caltrops. All four abilities are playable. CO-OP adds escalating AI waves, a shared five-life pool, and an AI wingman.
 
 ### A2. Death & respawn experience (needed by M3/M5)
 
@@ -38,7 +38,7 @@ Beyond radar + score band: reticle with elevation tick, reload arc, **four funct
 ### A4. Settings & accessibility (needed by M4/M8)
 
 - **Palette modes**: green (default), amber, cyan, and **white B&W** — the original monitor was black-and-white with a green overlay, so alternate phosphors are *authentic*, and they double as colorblind-safe options.
-- Bloom/CRT intensity sliders + full off, **photosensitivity-safe mode** (no flicker/ghosting), screen-shake off, FOV, resolution scale, volumes. Key rebinding → stretch.
+- Bloom/CRT intensity sliders + full off, **photosensitivity-safe mode** (no flicker/ghosting), screen-shake off, FOV, resolution scale, volumes, mouse sensitivity, start-in-chase, fullscreen, hard mode, and **key rebinding** for every combat action.
 
 ### A5. Combat tuning sheet (needed by M3)
 
@@ -62,6 +62,7 @@ Filtered by: does it fit the vector aesthetic? Does it respect the weight budget
 |---|---|---|
 | **Spatial audio** (Web Audio HRTF panners) | **Adopt (M6)** | Positional engine hum, shots, eruptions, bomber warble. Built into the browser, ~0 bytes, enormous presence. The single biggest feel-per-byte upgrade. |
 | **Phosphor palette modes** (green/amber/cyan/B&W) | **Adopt (M4)** | Authentic monitor variants + colorblind safety for free. One uniform. |
+| **Rebindable controls** | **Adopt (M8)** | Every combat action maps through one settings table; saves and localizes itself, and lets non-QWERTY and accessibility layouts play comfortably. |
 | **Gamepad haptics** (rumble API) | Not adopted | Cheap and fitting, but passed over in review; trivial to add later if wanted. |
 | **Adaptive quality** | Deferred | Not adopted now; revisit only if perf demands it. Manual quality settings (A4) cover the need. |
 | **Daily challenge + ghost replays** | **Cut** | Architecturally nearly free (ghosts = recorded command streams), but retention features don't fit a try-once tech demo. |

@@ -25,6 +25,7 @@ export interface Scenery {
   volcanoMat: LineMaterial;
   volcanoFaceMat: THREE.MeshBasicMaterial;
   moonMat: LineMaterial;
+  starMat: LineMaterial;
   setSky: (top: number, horizon: number) => void;
   groundMat: THREE.MeshBasicMaterial;
   makeGrid: (center: number, grid: number) => THREE.GridHelper;
@@ -193,6 +194,35 @@ export function buildScenery(scene: THREE.Scene): Scenery {
   const moonMat = makeLineMaterial(0x9fffc0, 1.2, { fog: false });
   scene.add(makeFatLinesFromPositions(moonSeg, moonMat));
 
+  // Static star field: tiny fixed line ticks on the upper dome. No texture,
+  // no per-frame work, and it keeps the sky from reading as an empty void.
+  const starSeg: number[] = [];
+  let starSeed = 0x5eed1234;
+  const starRandom = (): number => {
+    starSeed = (starSeed * 1664525 + 1013904223) >>> 0;
+    return starSeed / 0x100000000;
+  };
+  for (let i = 0; i < 720; i++) {
+    const y = 40 + starRandom() * 760;
+    const radius = Math.sqrt(840 * 840 - y * y);
+    const a = starRandom() * TAU;
+    const x = Math.sin(a) * radius;
+    const z = Math.cos(a) * radius;
+    const len = 1.2 + starRandom() * 2.4;
+    const dx = (starRandom() - 0.5) * len;
+    const dy = (starRandom() - 0.5) * len;
+    const dz = (starRandom() - 0.5) * len;
+    starSeg.push(x - dx, y - dy, z - dz, x + dx, y + dy, z + dz);
+  }
+  const starMat = makeLineMaterial(0x9fffc0, 1.1, {
+    transparent: true,
+    opacity: 0.6,
+    fog: false,
+  });
+  const stars = makeFatLinesFromPositions(starSeg, starMat);
+  stars.renderOrder = -99;
+  scene.add(stars);
+
   return {
     crater,
     mountainMat,
@@ -200,6 +230,7 @@ export function buildScenery(scene: THREE.Scene): Scenery {
     volcanoMat,
     volcanoFaceMat,
     moonMat,
+    starMat,
     setSky,
     groundMat,
     makeGrid,

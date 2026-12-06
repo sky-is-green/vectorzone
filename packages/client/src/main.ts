@@ -55,7 +55,7 @@ import { AmbientAa } from './aa';
 import { createAudio } from './audio';
 import { buildEntityGeometry, buildEntityGeometryRange, type CellBounds, type EdgeStyle } from './geometry';
 import { createHud } from './hud';
-import { bindInput, consumeOneShots, readCommand, requestSelfDestruct, setTouchAxes, setTouchButton } from './input';
+import { bindInput, consumeOneShots, readCommand, requestSelfDestruct, setBindings, setTouchAxes, setTouchButton } from './input';
 import { PALETTES } from './palette';
 import { ParticlePool } from './particles';
 import { createPost } from './post';
@@ -150,7 +150,7 @@ const demoSeed = params.get('seed')
 const parseMapParam = (value: string | null): MapId =>
   value === 'maze' ? 'maze' : value === 'battleground' ? 'battleground' : 'classic';
 const demoMap: MapId = parseMapParam(params.get('map'));
-const demoModeName: 'ffa' | 'tdm' = params.get('mode') === 'tdm' ? 'tdm' : 'ffa';
+const demoModeName: 'ffa' | 'tdm' | 'coop' = params.get('mode') === 'tdm' ? 'tdm' : params.get('mode') === 'coop' ? 'coop' : 'ffa';
 if (demoMode) {
   settings.map = demoMap;
   settings.mode = demoModeName;
@@ -162,7 +162,7 @@ const webrtcMode = params.get('webrtc');
 const webrtcCode = (params.get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 const mpEnabled = !demoMode && (webrtcMode === 'host' || webrtcMode === 'join') && webrtcCode.length >= 4;
 const mpRoom = webrtcCode || 'LOBBY';
-const mpMode: 'ffa' | 'tdm' = params.get('mode') === 'tdm' ? 'tdm' : 'ffa';
+const mpMode: 'ffa' | 'tdm' | 'coop' = params.get('mode') === 'tdm' ? 'tdm' : params.get('mode') === 'coop' ? 'coop' : 'ffa';
 const mpPlayers = Math.max(2, Math.min(8, Number(params.get('players') ?? 2) || 2));
 const mpMap: MapId = parseMapParam(params.get('map'));
 const mpAbilityParam = params.get('ability');
@@ -179,6 +179,9 @@ const mpTurn = turnUrls.length && turnUser && turnPass
 const mpSeed = params.get('seed')
   ? Math.abs(Math.floor(Number(params.get('seed')) || 0)) >>> 0
   : roomSeed(webrtcCode || mpRoom);
+const soloSeed = params.get('seed')
+  ? Math.abs(Math.floor(Number(params.get('seed')) || 0)) >>> 0
+  : Math.floor(Math.random() * 0xffffffff) >>> 0;
 const mpName = (params.get('name') || `PILOT ${Math.floor(Math.random() * 900 + 100)}`).slice(0, 24);
 const mpToken = (() => {
   try {
@@ -196,7 +199,7 @@ const mpToken = (() => {
 const world = mpEnabled
   ? createWorld(mpSeed, mpMap, mpAbility, mpMode, {
       humanCount: mpPlayers,
-      ffaEdgeSpawns: mpMode === 'ffa',
+      ffaEdgeSpawns: mpMode !== 'tdm',
     })
   : demoMode
     ? createWorld(demoSeed, settings.map, settings.ability, settings.mode, {
@@ -204,7 +207,7 @@ const world = mpEnabled
         ffaEdgeSpawns: true,
         matchTicks: demoMatchTicks,
       })
-    : createWorld(0xb477e2, settings.map, settings.ability, settings.mode, {
+    : createWorld(soloSeed, settings.map, settings.ability, settings.mode, {
         denseForest: settings.map === 'classic',
         ffaEdgeSpawns: true,
       });
@@ -765,7 +768,7 @@ function refreshStructureBody(
   body.grid = grid;
 }
 
-const playerEdgeMat = world.mode === 'tdm' ? teamAllyMat : edgeMat;
+const playerEdgeMat = world.mode !== 'ffa' ? teamAllyMat : edgeMat;
 const hull = makeBody(tank.hull, playerEdgeMat);
 const turret = makeBody(tank.turret, playerEdgeMat);
 const mpPlayerMats = new Map<number, LineMaterial>();
@@ -1170,7 +1173,9 @@ function showGameOver(): void {
     localStorage.setItem(SCORES_KEY, JSON.stringify(top));
   } catch { /* private mode */ }
   el.style.color = P.hud;
-  const title = world.lives <= 0 ? 'GAME OVER' : 'MATCH COMPLETE';
+  const title = world.mode === 'coop'
+    ? (world.lives <= 0 ? `OVERRUN AT WAVE ${world.wave}` : `SURVIVED TO WAVE ${world.wave}`)
+    : world.lives <= 0 ? 'GAME OVER' : 'MATCH COMPLETE';
   el.innerHTML =
     `<h1>${title}</h1>` +
     `<p class="final">SCORE ${String(world.score).padStart(6, '0')}</p>` +
@@ -1507,6 +1512,7 @@ let gameStarted = false;
 let playerSquadOrder: 'follow' | 'capture' | 'defend' | null = null;
 
 function applySettings(s: Settings): void {
+  setBindings(s.bindings);
   if (s.map !== activeMap) {
     activeMap = s.map;
     saveSettings(s);
@@ -1549,6 +1555,7 @@ function applySettings(s: Settings): void {
   scen.mountainMat.color.setHex(P.dim);
   scen.volcanoMat.color.setHex(P.dim);
   scen.moonMat.color.setHex(P.moon);
+  scen.starMat.color.setHex(P.moon);
   scen.setSky(P.skyTop, P.skyHorizon);
   scen.groundMat.color.setHex(P.ground);
   scen.mountainFaceMat.color.setHex(P.mountain);
@@ -2266,7 +2273,7 @@ if (demoMode) {
         settingRow.append(label);
         return select;
       };
-      const modeInput = makeSetting('MODE', [['ffa', 'FFA'], ['tdm', 'TDM']], lobby?.mode ?? mpMode);
+      const modeInput = makeSetting('MODE', [['ffa', 'FFA'], ['tdm', 'TDM'], ['coop', 'CO-OP']], lobby?.mode ?? mpMode);
       const mapInput = makeSetting(
         'MAP',
         [['battleground', 'BATTLEGROUND'], ['classic', 'FOREST'], ['maze', 'MAZE']],
@@ -2291,7 +2298,7 @@ if (demoMode) {
       apply.textContent = 'APPLY & RESTART LOBBY';
       apply.onclick = () => {
         mp?.rehost({
-          mode: modeInput.value === 'tdm' ? 'tdm' : 'ffa',
+          mode: modeInput.value === 'tdm' ? 'tdm' : modeInput.value === 'coop' ? 'coop' : 'ffa',
           map: mapInput.value === 'maze' ? 'maze' : mapInput.value === 'classic' ? 'classic' : 'battleground',
           ability: abilityInput.value as AbilityId,
           players: Number(playersInput.value),
@@ -2544,7 +2551,7 @@ function frame(now: number): void {
         mpPlayerMap = new Map(consumed.snapshot.players.map((p) => [p.id, p]));
         mpLocalPlayer = mpPlayerMap.get(localTankId) ?? null;
         const localColor = mpLocalPlayer?.color;
-        if (world.mode === 'tdm') {
+        if (world.mode !== 'ffa') {
           playerEdgeMat.color.setHex(tank.team === 0 ? 0x39ff6b : 0xff4433);
         } else if (localColor !== undefined) {
           playerEdgeMat.color.setHex(localColor);
@@ -2857,7 +2864,7 @@ function frame(now: number): void {
         const playerColor = mp && t.human ? mpPlayerMap.get(t.id)?.color : undefined;
         const bodyMat = mp
           ? (playerColor !== undefined ? mpPlayerMat(playerColor) : teamEnemyMat)
-          : (world.mode === 'tdm' ? (t.team === 0 ? teamAllyMat : teamEnemyMat) : edgeMat);
+          : (world.mode !== 'ffa' ? (t.team === 0 ? teamAllyMat : teamEnemyMat) : edgeMat);
         eb = { hull: makeBody(t.hull, bodyMat), turret: makeBody(t.turret, bodyMat) };
       }
       eb.turret.group.position.set(t.turretPivot.x, t.turretPivot.y, t.turretPivot.z);
@@ -2872,7 +2879,7 @@ function frame(now: number): void {
       // Bodies may be created before the first snapshot roster arrives, so
       // recolour them once the per-player colour is known.
       const playerColor = mp && t.human ? mpPlayerMap.get(t.id)?.color : undefined;
-      const desired = world.mode === 'tdm'
+      const desired = world.mode !== 'ffa' && !mp
         ? (t.team === tank.team ? teamAllyMat : teamEnemyMat)
         : mp
           ? (playerColor !== undefined ? mpPlayerMat(playerColor) : teamEnemyMat)
@@ -3265,6 +3272,8 @@ function frame(now: number): void {
     audio.event(ev, localTankId, tank.team, world.matchWinner, localAttached);
     if (ev.kind === 'superSpawn') hud.alert('SUPERTANK INBOUND');
     else if (ev.kind === 'bomberInbound') hud.alert('BOMBER RUN');
+    else if (ev.kind === 'waveStart') hud.alert(`WAVE ${ev.wave} — ${ev.enemies} HOSTILES`);
+    else if (ev.kind === 'waveCleared') hud.alert(`WAVE ${ev.wave} CLEARED`);
     else if (ev.kind === 'volcanoRumble') hud.alert('VOLCANO RUMBLING — ERUPTION IMMINENT');
     else if (ev.kind === 'volcanoErupt') hud.alert('ERUPTION');
     else if (ev.kind === 'matchEnd') hud.alert('MATCH COMPLETE');
@@ -3304,6 +3313,7 @@ function frame(now: number): void {
         : ev.order === 'capture' ? 'SQUAD: CAPTURE THE POINT' : 'SQUAD: DEFEND THE BASE');
     }
     else if (ev.kind === 'ionStorm') hud.alert('ION STORM — RADAR DOWN');
+    else if (ev.kind === 'radarDown') hud.alert('RADAR DISH DESTROYED — ENEMY AIM DEGRADED');
     else if (ev.kind === 'meteorInbound') hud.alert('METEOR INBOUND');
     else if (ev.kind === 'missileLock') { /* persistent HUD lock is state-driven */ }
     else if (ev.kind === 'selfDestructArmed' && ev.id === localTankId) hud.alert('SELF-DESTRUCT ARMED — 10s');
@@ -3661,7 +3671,7 @@ function frame(now: number): void {
   const abilityRemaining = runtime ? Math.max(0, runtime.cooldownUntil - world.tick) : 0;
   const abilityCooldown = runtime ? Math.max(1, abilityCooldownTicks(runtime.id)) : 1;
   const abilityLimited = runtime ? abilityUsesCharges(runtime.id) : false;
-  const allies = world.mode === 'tdm'
+  const allies = world.mode !== 'ffa'
     ? world.tanks
         .filter((t) => t.id !== localTankId && t.alive && t.team === tank.team)
         .map((t) => {
@@ -3696,7 +3706,9 @@ function frame(now: number): void {
     contactColors: mp
       ? new Map([...mpPlayerMap.values()]
         .filter((p) => p.id !== localTankId)
-        .map((p) => [p.id, world.mode === 'tdm' ? (tank.team === 0 ? 0xff4433 : 0x39ff6b) : p.color]))
+        .map((p) => [p.id, world.mode !== 'ffa'
+          ? (p.team === tank.team ? 0x39ff6b : 0xff4433)
+          : p.color]))
       : new Map(),
     tankHeadings,
     tankTurrets,
@@ -3723,9 +3735,12 @@ function frame(now: number): void {
     bomberBlip: world.bomber?.playerControlled === true || now - lastBombBlip < 3000,
     superIds,
     storm: world.stormUntil > world.tick,
+    hazard: world.hazard,
     score: mp ? (mpLocalPlayer?.score ?? 0) : world.score,
     lives: mp ? (mpLocalPlayer?.lives ?? 0) : world.lives,
     mode: world.mode,
+    wave: world.wave,
+    waveState: world.waveState,
     team: tank.team,
     teamScores: world.teamScores,
     allies,

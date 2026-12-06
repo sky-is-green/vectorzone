@@ -104,6 +104,28 @@ canvas {
   gap: 10px;
 }
 
+#panel .panel-section {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid currentColor;
+  opacity: 0.75;
+  letter-spacing: 0.12em;
+  font-size: 0.82em;
+}
+
+#panel .panel-capture-note {
+  margin: 0;
+  opacity: 0.9;
+  letter-spacing: 0.08em;
+  font-size: 0.82em;
+  animation: blink 0.8s steps(2, end) infinite;
+}
+
+#panel .bind-key {
+  min-width: 54px;
+  text-align: center;
+}
+
 #panel button {
   background: none;
   border: 1px solid currentColor;
@@ -148,6 +170,10 @@ canvas {
   letter-spacing: 2px;
   text-shadow: 0 0 8px currentColor;
   animation: alert-fade 4.2s forwards;
+}
+
+@keyframes blink {
+  50% { opacity: 0.25; }
 }
 
 @keyframes alert-fade {

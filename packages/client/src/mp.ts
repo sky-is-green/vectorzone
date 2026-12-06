@@ -38,7 +38,7 @@ export interface MpNetInfo {
 }
 
 export interface MpRehostSettings {
-  mode: 'ffa' | 'tdm';
+  mode: 'ffa' | 'tdm' | 'coop';
   map: MapId;
   ability: AbilityId;
   players: number;
@@ -149,6 +149,8 @@ export function applySnapshot(
   world.matchWinner = snap.matchWinner;
   world.stormUntil = snap.stormUntil;
   world.volcano.state = snap.volcanoState;
+  world.wave = snap.wave;
+  world.waveState = snap.waveState;
   world.captures = snap.captures.map((c) => ({ ...c }));
 
   const kinds = new Map<number, string>();
@@ -318,7 +320,7 @@ export abstract class MpSession {
   onLobby: ((lobby: LobbyState) => void) | null = null;
   onStarted: (() => void) | null = null;
   onRematch: (() => void) | null = null;
-  onRehost: ((settings: { mode: 'ffa' | 'tdm'; map: MapId; ability: AbilityId; players: number }) => void) | null = null;
+  onRehost: ((settings: { mode: 'ffa' | 'tdm' | 'coop'; map: MapId; ability: AbilityId; players: number }) => void) | null = null;
   onClose: ((willRetry: boolean) => void) | null = null;
   onError: ((message: string) => void) | null = null;
 

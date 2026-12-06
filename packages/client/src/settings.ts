@@ -2,9 +2,80 @@
  * Settings (NEW-ERA A4): persisted to localStorage, applied live.
  * A small vector-styled DOM panel; the full settings page arrives in M8.
  */
-import { ABILITY_IDS, MAP_IDS, PLAYABLE_ABILITY_IDS, type AbilityId, type MapId } from '@vectorzone/sim';
+import { ABILITY_IDS, MAP_IDS, PLAYABLE_ABILITY_IDS, POWERUP_KEYS, POWERUP_LABELS, type AbilityId, type MapId, type PowerupId } from '@vectorzone/sim';
 
-export type GameMode = 'ffa' | 'tdm';
+export type GameMode = 'ffa' | 'tdm' | 'coop';
+
+/** Every action that can be assigned a keyboard key. */
+export type BindAction =
+  | 'forward' | 'back' | 'left' | 'right'
+  | 'turretLeft' | 'turretRight' | 'pitchUp' | 'pitchDown'
+  | 'fire' | 'deploy' | 'selfDestruct'
+  | 'orderFollow' | 'orderCapture' | 'orderDefend'
+  | PowerupId;
+
+export type Bindings = Record<BindAction, string>;
+
+export const DEFAULT_BINDINGS: Bindings = {
+  forward: 'KeyW',
+  back: 'KeyS',
+  left: 'KeyA',
+  right: 'KeyD',
+  turretLeft: 'ArrowLeft',
+  turretRight: 'ArrowRight',
+  pitchUp: 'ArrowUp',
+  pitchDown: 'ArrowDown',
+  fire: 'Space',
+  deploy: 'KeyE',
+  selfDestruct: 'KeyB',
+  orderFollow: 'KeyF',
+  orderCapture: 'KeyG',
+  orderDefend: 'KeyH',
+  missile: `Digit${POWERUP_KEYS.missile}`,
+  supertank: `Digit${POWERUP_KEYS.supertank}`,
+  bomber: `Digit${POWERUP_KEYS.bomber}`,
+  artillery: `Digit${POWERUP_KEYS.artillery}`,
+};
+
+export const BINDING_ORDER: { id: BindAction; label: string }[] = [
+  { id: 'forward', label: 'forward' },
+  { id: 'back', label: 'reverse' },
+  { id: 'left', label: 'turn left' },
+  { id: 'right', label: 'turn right' },
+  { id: 'turretLeft', label: 'turret left' },
+  { id: 'turretRight', label: 'turret right' },
+  { id: 'pitchUp', label: 'gun up' },
+  { id: 'pitchDown', label: 'gun down' },
+  { id: 'fire', label: 'fire' },
+  { id: 'deploy', label: 'deploy ability' },
+  { id: 'selfDestruct', label: 'self-destruct' },
+  { id: 'orderFollow', label: 'squad: follow' },
+  { id: 'orderCapture', label: 'squad: capture' },
+  { id: 'orderDefend', label: 'squad: defend' },
+  ...(['missile', 'supertank', 'bomber', 'artillery'] as PowerupId[]).map((id) => ({
+    id, label: POWERUP_LABELS[id].toLowerCase(),
+  })),
+];
+
+/** Keys the game reserves for camera/menu/debug shortcuts. */
+export const RESERVED_KEYS = new Set([
+  'Escape', 'Tab', 'KeyV', 'KeyU', 'KeyC', 'KeyX', 'BracketLeft', 'BracketRight',
+  'F1', 'F2', 'F3', 'F4', 'F5', 'F11', 'F12',
+]);
+
+export function keyLabel(code: string): string {
+  if (!code) return '—';
+  const named: Record<string, string> = {
+    Space: 'SPACE', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓',
+    ShiftLeft: 'L-SHIFT', ShiftRight: 'R-SHIFT', ControlLeft: 'L-CTRL', ControlRight: 'R-CTRL',
+    AltLeft: 'L-ALT', AltRight: 'R-ALT', Enter: 'ENTER', Backspace: 'BKSP',
+  };
+  if (named[code]) return named[code];
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Numpad')) return `NUM ${code.slice(6)}`;
+  return code.toUpperCase();
+}
 
 export interface Settings {
   palette: number;
@@ -30,6 +101,8 @@ export interface Settings {
   /** Hard mode: closest-target attention, hazard avoidance, missile defense,
    * and no deliberate aim spread. */
   hardMode: boolean;
+  /** Rebindable keyboard controls. */
+  bindings: Bindings;
   volMaster: number;
   volSfx: number;
 }
@@ -54,6 +127,7 @@ export const DEFAULT_SETTINGS: Settings = {
   mouseAim: false,
   mouseSens: 1,
   hardMode: false,
+  bindings: { ...DEFAULT_BINDINGS },
   volMaster: 0.8,
   volSfx: 0.8,
 };
@@ -68,12 +142,20 @@ export function normaliseSettings(raw: Partial<Settings> | null): Settings {
   if (!PLAYABLE_ABILITY_IDS.includes(s.ability)) s.ability = DEFAULT_SETTINGS.ability;
   if (!MAP_IDS.includes(s.map)) s.map = DEFAULT_SETTINGS.map;
   if ((s.mode as string) === 'solo') s.mode = 'ffa';
-  if (s.mode !== 'ffa' && s.mode !== 'tdm') s.mode = 'ffa';
+  if (s.mode !== 'ffa' && s.mode !== 'tdm' && s.mode !== 'coop') s.mode = 'ffa';
   if (!Number.isFinite(s.mouseSens)) s.mouseSens = DEFAULT_SETTINGS.mouseSens;
   s.mouseSens = Math.max(0.4, Math.min(2, s.mouseSens));
   if (typeof s.startChase !== 'boolean') s.startChase = DEFAULT_SETTINGS.startChase;
   if (typeof s.hardMode !== 'boolean') {
     s.hardMode = (raw as { accurateAi?: unknown } | null)?.accurateAi === true;
+  }
+  const rawBindings = (raw as { bindings?: Partial<Record<BindAction, unknown>> } | null)?.bindings;
+  s.bindings = { ...DEFAULT_BINDINGS };
+  if (rawBindings && typeof rawBindings === 'object') {
+    for (const { id } of BINDING_ORDER) {
+      const v = rawBindings[id];
+      if (typeof v === 'string') s.bindings[id] = v;
+    }
   }
   return s;
 }
@@ -310,6 +392,74 @@ export function buildPanel(
     commit();
   };
   row('hard mode', hardMode);
+
+  const controlsHead = document.createElement('div');
+  controlsHead.className = 'panel-section';
+  controlsHead.textContent = 'CONTROLS';
+  el.append(controlsHead);
+  const captureNote = document.createElement('p');
+  captureNote.className = 'panel-capture-note';
+  captureNote.hidden = true;
+  el.append(captureNote);
+  const bindButtons = new Map<BindAction, HTMLButtonElement>();
+  let endCapture: (() => void) | null = null;
+  const refreshBinds = (): void => {
+    for (const [id, button] of bindButtons) button.textContent = keyLabel(s.bindings[id]);
+  };
+  for (const { id, label } of BINDING_ORDER) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'bind-key';
+    button.dataset.bind = id;
+    button.textContent = keyLabel(s.bindings[id]);
+    button.onclick = () => {
+      endCapture?.();
+      captureNote.hidden = false;
+      captureNote.textContent = `PRESS A KEY FOR ${label.toUpperCase()} · ESC CANCELS`;
+      button.textContent = '…';
+      const onKey = (e: KeyboardEvent): void => {
+        const code = e.code || (/^[a-z]$/i.test(e.key) ? `Key${e.key.toUpperCase()}`
+          : /^[0-9]$/.test(e.key) ? `Digit${e.key}`
+            : e.key === ' ' ? 'Space' : e.key);
+        if (code === 'Escape') {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          finish();
+          return;
+        }
+        if (!code || code === 'Unidentified') {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          return;
+        }
+        if (RESERVED_KEYS.has(code)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          captureNote.textContent = `${keyLabel(code)} IS RESERVED — TRY ANOTHER KEY`;
+          return;
+        }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        for (const other of BINDING_ORDER) {
+          if (other.id !== id && s.bindings[other.id] === code) s.bindings[other.id] = '';
+        }
+        s.bindings[id] = code;
+        refreshBinds();
+        finish();
+        commit();
+      };
+      const finish = (): void => {
+        window.removeEventListener('keydown', onKey, true);
+        captureNote.hidden = true;
+        endCapture = null;
+        refreshBinds();
+      };
+      window.addEventListener('keydown', onKey, true);
+      endCapture = finish;
+    };
+    bindButtons.set(id, button);
+    row(label, button);
+  }
 
   const vm = document.createElement('input');
   vm.type = 'range';

@@ -12,7 +12,7 @@ export function stepSky(w: World): void {
   const sky = w.sky;
   if (sky.storm && w.tick >= w.nextStormTick && w.stormUntil <= w.tick) {
     w.stormUntil = w.tick + STORM_TICKS;
-    w.nextStormTick = w.tick + 24000 + Math.floor(w.rng.next() * 12000);
+    w.nextStormTick = w.tick + 7200 + Math.floor(w.rng.next() * 4800);
     w.events.push({ kind: 'ionStorm' });
   }
   if (sky.meteors && w.tick >= w.nextMeteorTick) {

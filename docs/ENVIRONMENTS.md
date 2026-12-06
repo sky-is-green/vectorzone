@@ -58,12 +58,14 @@ DORMANT ──► RUMBLE ──► ERUPT ──► COOLDOWN ──► DORMANT
 ### 3.2 Mountain ring & moon
 
 - Procedural line-strip mountains, static silhouette, subtle parallax as you drive.
-- Crescent moon, faithful to 1980. Occasional slow-blinking satellite crossing the sky (one moving dot + trail — cheap, charming).
+- Crescent moon, faithful to 1980, over a static procedural star field. No satellite: a single moving dot did not read clearly at normal camera angles.
 
-### 3.3 Rare sky events (per-map profile, at most one major event active)
+### 3.3 Environmental hazard profile (seeded per match)
 
-- **Meteor shower**: streaks across the sky; rarely, one real meteorite lands with the same telegraph ring, depositing a destructible crystal/rock cluster and a small impact blast.
-- **Ion storm**: aurora-like waving line bands in the sky, horizon flicker, **radar static for 6–8 s** with an audio cue. No damage — an informational handicap that forces eyes-up play. Rare, and off by default in competitive deathmatch.
+- **One dominant hazard rolls from the match seed** on FOREST and BATTLEGROUND: **volcano** or **ion storm**. MAZE stays calm.
+- **Ion storm**: aurora-like waving line bands, horizon flicker, radar/AI static for **7 s**, storm audio, HUD alert. It fires at ~1 minute and repeats every 2–3 minutes on a storm map. No damage — an informational handicap that forces eyes-up play.
+- **Meteor shower** (secondary): streaks across the sky all match; rarely one real meteorite lands with the same telegraph ring, depositing a destructible rock cluster and a small impact blast.
+- Volcano keeps its final-two-minute eruption cycle on volcano maps. The two major hazards never share a match.
 
 ### 3.4 Ambient distant AA fire
 
@@ -110,13 +112,10 @@ Same block grid, same types where sensible (`hull`, `ammo`, `core`-like anchor c
 
 ### 4.2 Reactive props (destruction with consequences)
 
-- **Scan tower**: large **blue** reinforced objective (7×7 footprint, 11 high,
-  scanner blocks hp 6 / penetration cost 5). Its radar role makes it worth
-  finding and killing; the color/size make it unmistakable.
-- **Explosive depots**: rendered **red** so their chain-reaction role is visible
-  before the first shot.
-- **Radar dish / antenna**: idle rotation; shot off → topples via structural integrity, local AI accuracy drops for ~15 s.
-- **Beacon tower**: blinking light, pure atmosphere + tall collapse hazard.
+- **Scan tower**: a large **blue** vertical radar dish on a pedestal, built from reinforced scanner blocks (hp 6 / penetration cost 5). It pings enemies onto the team radar every 10 s while it stands.
+- **Radar dish destroyed**: the last block falling registers a **local AI gunnery outage** for 15 s within 80 m, giving the attackers a short window.
+- **Deployed scanner**: the player-built radar is the same dish shape at 5×5, so the map tower and the ability read as one family.
+- **Explosive depots**: rendered **red** so their chain-reaction role is visible before the first shot.
 
 ### 4.3 Energy fences
 
@@ -137,7 +136,7 @@ One sim system schedules everything:
 - **Seeded RNG** → identical events on host and all clients; no net traffic beyond normal snapshots.
 - **Phase machine** per event: `idle → telegraph → active → cooldown`. The telegraph phase is mandatory for anything that deals damage.
 - **At most one major event** (eruption / meteor / storm) active at a time; idle animations (smoke, dishes, beacons, fence shimmer, dust) run always and cost ~nothing.
-- **Per-map profiles** tune frequency and which events exist: Forest gets the faithful volcano; competitive deathmatch can disable storms; Stormfield cranks everything.
+- **Hazard profile** rolls once from the match seed: volcano or ion storm (plus secondary meteors) on hazard maps; MAZE stays calm. Co-op, FFA, and TDM all use the same roll.
 - Events emit sim events (`eruptionStart`, `bombImpact`, `collapse`, `fenceDown`, `scanPing`…) → renderer spawns particles, audio synth fires, HUD reacts. Same event bus as combat.
 
 **Balance rules:**
@@ -154,8 +153,8 @@ One sim system schedules everything:
 
 | Map | Character | Event profile |
 |---|---|---|
-| **FOREST** | Crafted pine battlefield; TDM concentrates trees in the centre and hazards on the outer ring | Volcano only |
-| **BATTLEGROUND** | No trees; open lanes, hard cover, dense neutral mine/caltrop fields | Volcano only |
+| **FOREST** | Crafted pine battlefield; TDM concentrates trees in the centre and hazards on the outer ring | Rolls volcano or ion storm; meteors secondary |
+| **BATTLEGROUND** | No trees; open lanes, hard cover, dense neutral mine/caltrop fields | Rolls volcano or ion storm; meteors secondary |
 | **MAZE** | Braided 7x7 indestructible CQB maze; no dead ends. FFA has twelve sealed spawn corridors; TDM is closed except two short connector runs into the T-base gates | None |
 
 The 2026-12-01 two-map pool gained MAZE as a pathfinding and close-quarters arena.

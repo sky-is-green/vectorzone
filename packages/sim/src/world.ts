@@ -84,7 +84,7 @@ import {
   type Mine,
 } from './abilities';
 import { fenceAlive, fenceHitT, fencePush, type Fence } from './fence';
-import { MAPS, type MapId, type MapSpawn, type SkyProfile } from './maps';
+import { MAPS, type HazardKind, type MapId, type MapSpawn, type SkyProfile } from './maps';
 import { stepSky } from './sky';
 import { MATCH_TICKS } from './combat';
 
@@ -213,7 +213,11 @@ export interface World {
   readonly spawns: MapSpawn[];
   /** Last squad order issued by a human on each TDM team. */
   teamOrders: Map<number, { order: AiOrder; sourceId: number; tick: number }>;
-  mode: 'ffa' | 'tdm';
+  mode: 'ffa' | 'tdm' | 'coop';
+  /** Co-op survival wave (1-based) and its intermission/active state. */
+  wave: number;
+  waveState: 'preparing' | 'active' | 'cleared';
+  nextWaveTick: number;
   tick: number;
   rng: Rng;
   arenaHalf: number;
@@ -262,12 +266,16 @@ export interface World {
   artilleryWatchUntil: number;
   telegraphs: Telegraph[];
   fences: Fence[];
+  /** Dominant hazard rolled for this match (calm for fixed mazes). */
+  hazard: HazardKind;
   sky: SkyProfile;
   nextStormTick: number;
   nextMeteorTick: number;
   volcano: Volcano;
   lavaPools: LavaPool[];
   stormUntil: number;
+  /** Local AI aim outage left by a destroyed map radar dish. */
+  scanOutages: { x: number; z: number; untilTick: number; radius: number }[];
   score: number;
   lives: number;
   teamScores: [number, number];
@@ -571,10 +579,10 @@ const BATTLEGROUND_FFA_CALTROP_FIELDS = [
 ] as const;
 
 /** Neutral mine clusters and permanent caltrop zones. */
-function addNeutralHazards(w: World, map: MapId, mode: 'ffa' | 'tdm'): void {
+function addNeutralHazards(w: World, map: MapId, mode: 'ffa' | 'tdm' | 'coop'): void {
   const battleground = map === 'battleground';
-  const ffaBattleground = battleground && mode === 'ffa';
-  const ffaForest = !battleground && mode === 'ffa';
+  const ffaBattleground = battleground && mode !== 'tdm';
+  const ffaForest = !battleground && mode !== 'tdm';
   const tdmForest = map === 'classic' && mode === 'tdm';
   const mineFields = ffaBattleground
     ? BATTLEGROUND_FFA_MINE_FIELDS
@@ -588,7 +596,7 @@ function addNeutralHazards(w: World, map: MapId, mode: 'ffa' | 'tdm'): void {
         : ffaForest ? FOREST_FFA_CALTROP_FIELDS : FOREST_CALTROP_FIELDS;
   const minesPerField = battleground ? 5 : 4;
   const clearOfSpawn = (x: number, z: number, pad: number): boolean =>
-    mode !== 'ffa' || FFA_SPAWNS.every((p) => Math.hypot(x - p.x, z - p.z) > pad);
+    mode === 'tdm' || FFA_SPAWNS.every((p) => Math.hypot(x - p.x, z - p.z) > pad);
   for (const field of mineFields) {
     if (!clearOfSpawn(field.x, field.z, 30)) continue;
     for (let n = 0; n < minesPerField; n++) {
@@ -637,20 +645,39 @@ function addDenseForest(w: World): void {
   }
 }
 
+/** Deterministic per-match hazard roll. A separate stream keeps the main RNG
+ * sequence stable while still varying the map's dominant environmental mood. */
+function rollHazard(seed: number, map: MapId): HazardKind {
+  let h = seed >>> 0;
+  for (let i = 0; i < map.length; i++) {
+    h = Math.imul(h ^ map.charCodeAt(i), 0x01000193) >>> 0;
+  }
+  return createRng((h ^ 0x9e3779b9) >>> 0).next() < 0.5 ? 'storm' : 'volcano';
+}
+
 export function createWorld(
   seed: number,
   map: MapId = 'classic',
   playerAbility: AbilityId = 'mines',
-  mode: 'ffa' | 'tdm' = 'ffa',
+  mode: 'ffa' | 'tdm' | 'coop' = 'ffa',
   options: {
     denseForest?: boolean;
     ffaEdgeSpawns?: boolean;
     humanCount?: number;
     matchTicks?: number;
+    /** Pin the match hazard (tests/replays); omit to use the map's roll. */
+    hazard?: HazardKind;
   } = {},
 ): World {
   const def = MAPS[map];
   const matchTicks = Math.max(60, Math.floor(options.matchTicks ?? MATCH_TICKS));
+  const hazard: HazardKind = options.hazard ??
+    (def.hazard === 'roll' ? rollHazard(seed, map) : 'calm');
+  const sky: SkyProfile = {
+    storm: hazard === 'storm',
+    volcano: hazard === 'volcano',
+    meteors: hazard !== 'calm',
+  };
   const mapSpawns: MapSpawn[] = def.spawns ?? FFA_SPAWNS.map((p) => ({
     x: p.x,
     z: p.z,
@@ -659,8 +686,8 @@ export function createWorld(
   const humanCount = Math.max(1, Math.min(mapSpawns.length, Math.floor(options.humanCount ?? 1)));
   const multiplayer = humanCount > 1;
   const forestTdm = mode === 'tdm' && map === 'classic';
-  const ffaEdgeSpawns = mode === 'ffa' &&
-    (map === 'battleground' || map === 'maze' || options.ffaEdgeSpawns === true || multiplayer);
+  const ffaEdgeSpawns = mode === 'coop' || (mode === 'ffa' &&
+    (map === 'battleground' || map === 'maze' || options.ffaEdgeSpawns === true || multiplayer));
   // Forest TDM keeps only trees from the map; fixed bases and neutral mines
   // are added separately. MAZE TDM uses its closed two-entrance layout so the
   // bases remain the only outside spawn rooms.
@@ -681,6 +708,9 @@ export function createWorld(
     spawns: mapSpawns,
     teamOrders: new Map(),
     mode,
+    wave: 0,
+    waveState: 'preparing',
+    nextWaveTick: 0,
     tick: 0,
     rng: createRng(seed),
     arenaHalf: 200,
@@ -736,14 +766,16 @@ export function createWorld(
     artilleryWatchUntil: 0,
     telegraphs: [],
     fences: forestTdm ? [] : def.fences.map((f) => ({ ...f })),
-    sky: def.sky,
-    nextStormTick: 15000,
-    nextMeteorTick: 6000,
+    hazard,
+    sky,
+    nextStormTick: sky.storm ? 3600 : 1e9,
+    nextMeteorTick: sky.meteors ? 6000 : 1e9,
     volcano: createVolcano(matchTicks),
     lavaPools: [],
     stormUntil: 0,
+    scanOutages: [],
     score: 0,
-    lives: 3,
+    lives: mode === 'coop' ? 5 : 3,
     teamScores: [0, 0],
     aiDeaths: [0, 0],
     aiRespawnTick: [0, 0],
@@ -752,12 +784,12 @@ export function createWorld(
     captures: bases.map((b) => ({ baseTeam: b.team, stage: 0, progress: 0, attackers: 0, defenders: 0 })),
     matchWinner: null,
     phase: 'play',
-    nextSpawnTick: mode === 'tdm' ? 1 : 120,
-    nextSuperTick: mode === 'tdm' ? 1e9 : 9000,
-    nextMissileTick: mode === 'tdm' ? 1e9 : 1800,
+    nextSpawnTick: mode === 'ffa' ? 120 : 1e9,
+    nextSuperTick: mode === 'ffa' ? 9000 : 1e9,
+    nextMissileTick: mode === 'ffa' ? 1800 : 1e9,
     nextBomberVolleyTick: 1e9,
     nextSuperVolleyTick: 1e9,
-    nextBomberTick: mode === 'tdm' ? 1e9 : BOMBER_PERIOD,
+    nextBomberTick: mode === 'ffa' ? BOMBER_PERIOD : 1e9,
     respawnTick: 0,
     nextLifeAt: 10000,
     lastHitBy: new Map(),
@@ -769,7 +801,7 @@ export function createWorld(
       tankId: tank.id,
       human: true,
       score: 0,
-      lives: 3,
+      lives: mode === 'coop' ? 5 : 3,
       streak: 0,
       powerups: tank.id === 0 ? w.powerups : emptyPowerups(),
       respawnTick: 0,
@@ -782,7 +814,7 @@ export function createWorld(
   }
   if (mode === 'tdm') setupTdmBases(w);
   if (options.denseForest && map === 'classic') addDenseForest(w);
-  if (map !== 'maze' && (forestTdm || map === 'battleground' || (mode === 'ffa' && ffaEdgeSpawns))) addNeutralHazards(w, map, mode);
+  if (map !== 'maze' && (forestTdm || map === 'battleground' || (mode !== 'tdm' && ffaEdgeSpawns))) addNeutralHazards(w, map, mode);
   return w;
 }
 
@@ -1042,6 +1074,7 @@ function cellSurface(ctx: GridCtx): 'tank' | 'structure' | 'ground' {
 function destroyCell(w: World, ctx: GridCtx, c: V3, damaged: Damaged, by: number | null, source: 'shell' | Blast['source'] = 'shell'): void {
   const b = getCell(ctx.g, c[0], c[1], c[2]);
   if (!b) return;
+  if (ctx.structure && by !== null) ctx.structure.lastHitBy = by;
   const wp = cellWorld(ctx, c);
   setCell(ctx.g, c[0], c[1], c[2], null);
   damaged.set(ctx.g, ctx);
@@ -1074,6 +1107,7 @@ function damageCell(w: World, ctx: GridCtx, c: V3, dmg: number, damaged: Damaged
   if (ctx.tank && isPilotingBomber(w, ctx.tank)) return;
   const b = getCell(ctx.g, c[0], c[1], c[2]);
   if (!b) return;
+  if (ctx.structure && by !== null) ctx.structure.lastHitBy = by;
   b.hp -= dmg * (ctx.tank?.stats.damageTakenMul ?? 1);
   if (ctx.tank) ctx.tank.systems = undefined;
   if (ctx.tank) {
@@ -1314,6 +1348,15 @@ function spawnChunk(w: World, ctx: GridCtx, cells: V3[], types: BlockType[]): vo
   };
   w.chunks.push(chunk);
   w.events.push({ kind: 'chunkDetached', id: chunk.id, pos: [...cen], material: cellMaterial(ctx) });
+  // Heavy pieces from a collapsing structure telegraph their landing: anything
+  // under the ring takes crush damage, credited to the structure's last attacker.
+  if (ctx.structure && cells.length >= 8 && cen[1] >= 4) {
+    const radius = Math.min(5, 1.2 + Math.sqrt(cells.length) * 0.5);
+    w.telegraphs.push({
+      x: cen[0], z: cen[2], impactTick: chunk.settleTick, radius, kind: 'crush',
+      ownerId: ctx.structure.lastHitBy ?? undefined,
+    });
+  }
 }
 
 function stepIntegrity(w: World, damaged: Damaged): void {
@@ -1350,6 +1393,13 @@ function stepIntegrity(w: World, damaged: Damaged): void {
     } else {
       const det = detachDisconnected(g, anchors, types, CHUNK_CELL_CAP);
       if (det.length) spawnChunk(w, ctx, det, types);
+    }
+    // Map radar dish: once every block is gone, local AI gunnery degrades.
+    if (ctx.structure?.kind === 'scan' && ctx.structure.downAt === undefined &&
+        !g.cells.some(Boolean)) {
+      ctx.structure.downAt = w.tick;
+      w.scanOutages.push({ x: ctx.structure.x, z: ctx.structure.z, untilTick: w.tick + 900, radius: 80 });
+      w.events.push({ kind: 'radarDown', pos: [ctx.structure.x, 1.2, ctx.structure.z], by: null });
     }
   }
 }
@@ -1654,6 +1704,18 @@ function markPlayerDeath(w: World, t: Tank): void {
   setPlayerStreak(w, t.id, 0);
   setPlayerArtilleryAim(w, t.id, null);
   setPlayerArtilleryWatch(w, t.id, 0);
+  if (w.mode === 'coop') {
+    // Shared co-op life pool: every human death spends one team life.
+    w.lives = Math.max(0, w.lives - 1);
+    for (const ally of w.players.values()) ally.lives = w.lives;
+    if (w.lives <= 0) {
+      w.phase = 'over';
+      w.matchWinner = 1;
+    } else {
+      setPlayerRespawnTick(w, t.id, w.tick + respawnDelayTicks(p.deaths));
+    }
+    return;
+  }
   if (w.mode === 'tdm' || w.multiplayer) {
     setPlayerRespawnTick(w, t.id, w.tick + respawnDelayTicks(p.deaths));
     return;
@@ -1778,7 +1840,7 @@ function stepCaltrops(w: World, damaged: Damaged): void {
     const owner = w.tanks.find((x) => x.id === f.owner);
     for (const t of w.tanks) {
       if (!t.alive || Math.hypot(t.x - f.x, t.z - f.z) > f.radius) continue;
-      if (w.mode === 'tdm' && owner && t.team === owner.team) continue;
+      if (w.mode !== 'ffa' && owner && t.team === owner.team) continue;
       t.speed *= CALTROPS_SLOW;
       if (!damageTick) continue;
       const treads: V3[] = [];
@@ -1808,7 +1870,7 @@ function stepMines(w: World): void {
       const owner = w.tanks.find((x) => x.id === mine.owner);
       for (const t of w.tanks) {
         if (!t.alive || t.id === mine.owner || !targetable(w, t)) continue;
-        if (w.mode === 'tdm' && owner && t.team === owner.team) continue;
+        if (w.mode !== 'ffa' && owner && t.team === owner.team) continue;
         if (Math.hypot(t.x - mine.x, t.z - mine.z) <= MINE_TRIGGER_RADIUS) {
           triggered = true;
           break;
@@ -2207,7 +2269,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
       const respawnTick = playerRespawnTick(w, t.id);
       if (respawnTick <= 0 || w.tick < respawnTick) continue;
       const cmd = commands[t.id];
-      if (w.mode !== 'tdm' && !cmd?.firePressed) continue;
+      if (w.mode === 'ffa' && !cmd?.firePressed) continue;
       let x: number;
       let z: number;
       let heading: number;
@@ -2314,6 +2376,9 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
   stepDirector(w);
   stepVolcano(w);
   stepSky(w);
+  if (w.scanOutages.length && w.tick % 60 === 0) {
+    w.scanOutages = w.scanOutages.filter((o) => o.untilTick > w.tick);
+  }
   stepAiAbilities(w);
   stepAiRewards(w);
   stepMines(w);
@@ -2448,9 +2513,14 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
   for (const t of w.tanks) {
     if (!t.human) continue;
     while (playerScore(w, t.id) >= playerNextLifeAt(w, t.id)) {
-      const p = w.players.get(t.id);
-      if (p) p.lives++;
-      if (t.id === 0) w.lives++;
+      if (w.mode === 'coop') {
+        w.lives++;
+        for (const ally of w.players.values()) ally.lives = w.lives;
+      } else {
+        const p = w.players.get(t.id);
+        if (p) p.lives++;
+        if (t.id === 0) w.lives++;
+      }
       setPlayerNextLifeAt(w, t.id, playerNextLifeAt(w, t.id) + 10000);
     }
   }
@@ -2466,7 +2536,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
 
 /** Stable hash of world state — the determinism gate compares these. */
 export function hashWorld(w: World): string {
-  const parts: string[] = [`${w.seed}|${w.mode}|${w.multiplayer ? 1 : 0}|${w.hardMode ? 1 : 0}|${w.tick}|${w.rng.state()}|${w.score}|${w.lives}|${w.teamScores[0]}:${w.teamScores[1]}|${w.aiDeaths[0]}:${w.aiDeaths[1]}|${w.aiRespawnTick[0]}:${w.aiRespawnTick[1]}|${w.playerStreak}|${w.powerups.missile ? 1 : 0}${w.powerups.supertank ? 1 : 0}${w.powerups.bomber ? 1 : 0}${w.powerups.artillery ? 1 : 0}|${w.artilleryUsed ? 1 : 0}|${w.artilleryAim ? `${w.artilleryAim.x.toFixed(3)},${w.artilleryAim.z.toFixed(3)}` : '-'}|${w.artilleryWatchUntil}|${w.matchWinner ?? -1}|${w.captures.map((c) => `${c.baseTeam}:${c.stage}:${c.progress.toFixed(4)}`).join(',')}|${w.drones.filter((d) => d.active && d.alive).length}|${w.droneShots.length}|${w.phase}`];
+  const parts: string[] = [`${w.seed}|${w.mode}|${w.wave}:${w.waveState}|${w.multiplayer ? 1 : 0}|${w.hardMode ? 1 : 0}|${w.tick}|${w.rng.state()}|${w.score}|${w.lives}|${w.teamScores[0]}:${w.teamScores[1]}|${w.aiDeaths[0]}:${w.aiDeaths[1]}|${w.aiRespawnTick[0]}:${w.aiRespawnTick[1]}|${w.playerStreak}|${w.powerups.missile ? 1 : 0}${w.powerups.supertank ? 1 : 0}${w.powerups.bomber ? 1 : 0}${w.powerups.artillery ? 1 : 0}|${w.artilleryUsed ? 1 : 0}|${w.artilleryAim ? `${w.artilleryAim.x.toFixed(3)},${w.artilleryAim.z.toFixed(3)}` : '-'}|${w.artilleryWatchUntil}|${w.matchWinner ?? -1}|${w.captures.map((c) => `${c.baseTeam}:${c.stage}:${c.progress.toFixed(4)}`).join(',')}|${w.drones.filter((d) => d.active && d.alive).length}|${w.droneShots.length}|${w.phase}`];
   for (const t of w.tanks) {
     parts.push(
       [t.id, t.team, t.human ? 1 : 0, t.x, t.z, t.heading, t.speed, t.turretYaw, t.gunPitch, t.hull.rev, t.turret.rev, t.alive ? 1 : 0, t.selfDestructTick ?? -1, t.selfDestructBy ?? -1]
@@ -2505,6 +2575,7 @@ export function hashWorld(w: World): string {
     `tel${w.telegraphs.length}`,
     `vol${w.volcano.state}`,
     `lava${w.lavaPools.length}`,
+    `radar${w.scanOutages.filter((o) => o.untilTick > w.tick).map((o) => `${o.x.toFixed(3)}:${o.z.toFixed(3)}:${o.untilTick}`).join(',')}`,
     `fen${w.fences.filter((f) => fenceAlive(w, f)).length}`,
     `threat${[...w.threats.entries()].sort((a, b) => a[0] - b[0]).map(([id, v]) => `${id}:${v.tick}:${v.from}`).join(',')}`,
     `incoming${[...w.incomingFire.entries()].sort((a, b) => a[0] - b[0]).map(([id, attackers]) => `${id}:${[...attackers.entries()].sort((a, b) => a[0] - b[0]).map(([from, tick]) => `${from}.${tick}`).join(',')}`).join(',')}`,

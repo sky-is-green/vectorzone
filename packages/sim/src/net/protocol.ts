@@ -11,7 +11,7 @@ import type { PowerupId } from '../powerups';
 import type { BlockType } from '../grid';
 import type { StructureKind } from '../structure';
 
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 /** Stable room seed: everyone who joins the same code gets the same world. */
 export function roomSeed(code: string): number {
@@ -43,7 +43,7 @@ export interface LobbyState {
   capacity: number;
   /** Wall-clock epoch ms when the countdown ends, or null while waiting. */
   countdownEndsAt: number | null;
-  mode: 'ffa' | 'tdm';
+  mode: 'ffa' | 'tdm' | 'coop';
   map: MapId;
   ability: AbilityId;
   /** Player ids that are ready. */
@@ -55,7 +55,7 @@ export interface RoomConfig {
   seed: number;
   map: MapId;
   ability: AbilityId;
-  mode: 'ffa' | 'tdm';
+  mode: 'ffa' | 'tdm' | 'coop';
   /** Number of human slots created when the room starts (2–8). */
   playerCount: number;
 }
@@ -182,7 +182,7 @@ export interface TelegraphSnapshot {
   z: number;
   impactTick: number;
   radius: number;
-  kind: 'bomb' | 'volcano' | 'meteor' | 'artillery';
+  kind: 'bomb' | 'volcano' | 'meteor' | 'artillery' | 'crush';
   ownerId?: number;
   sx?: number;
   sy?: number;
@@ -261,6 +261,8 @@ export interface Snapshot {
   captures: CaptureSnapshot[];
   stormUntil: number;
   volcanoState: 'dormant' | 'rumble' | 'erupt' | 'cooldown';
+  wave: number;
+  waveState: 'preparing' | 'active' | 'cleared';
   teamScores: [number, number];
   matchWinner: number | null;
   /** Highest command sequence applied for each player this snapshot. */
@@ -282,7 +284,7 @@ export type ServerMessage =
   | { type: 'lobby'; lobby: LobbyState }
   | { type: 'started'; tick: number }
   | { type: 'rematch' }
-  | { type: 'rehost'; mode: 'ffa' | 'tdm'; map: MapId; ability: AbilityId; players: number }
+  | { type: 'rehost'; mode: 'ffa' | 'tdm' | 'coop'; map: MapId; ability: AbilityId; players: number }
   | { type: 'snapshot'; snapshot: Snapshot }
   | { type: 'matchEnd'; winner: number | null }
   | { type: 'error'; message: string };

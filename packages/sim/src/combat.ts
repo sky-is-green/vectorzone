@@ -50,7 +50,7 @@ export interface Blast {
   pos: V3;
   radius: number;
   damage: number;
-  source: 'ammo' | 'missile' | 'bomb' | 'volcano' | 'meteor' | 'artillery' | 'selfDestruct' | 'mine' | 'caltrops' | 'drone';
+  source: 'ammo' | 'missile' | 'bomb' | 'volcano' | 'meteor' | 'artillery' | 'selfDestruct' | 'mine' | 'caltrops' | 'drone' | 'crush';
   by?: number | null;
 }
 
@@ -94,11 +94,14 @@ export type SimEvent =
   | { kind: 'selfDestructArmed'; id: number; pos: V3; seconds: number }
   | { kind: 'kill'; id: number; what: 'missile' | 'bomber'; by: number | null }
   | { kind: 'scanPing'; owner?: number; pos?: V3 }
+  | { kind: 'radarDown'; pos: V3; by: number | null }
   | { kind: 'bomberInbound'; pos: V3 }
   | { kind: 'superSpawn'; pos: V3 }
   | { kind: 'volcanoRumble' }
   | { kind: 'volcanoErupt' }
   | { kind: 'ionStorm' }
+  | { kind: 'waveStart'; wave: number; enemies: number }
+  | { kind: 'waveCleared'; wave: number }
   | { kind: 'meteorInbound'; pos: V3 }
   | { kind: 'missileLock'; id: number; pos: V3; targetId?: number }
   | { kind: 'matchEnd' }

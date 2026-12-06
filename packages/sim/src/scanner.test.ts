@@ -105,6 +105,22 @@ describe('scanner beacon', () => {
     expect(beacon.grid.cells.some((c) => c)).toBe(false);
   });
 
+  it('destroying the map radar dish degrades local AI gunnery', () => {
+    const w = quietWorld();
+    const scan = w.structures.find((s) => s.kind === 'scan')!;
+    w.pendingExplosions.push({
+      pos: [scan.x, scan.grid.size.y * 0.5, scan.z],
+      radius: 30,
+      damage: 999,
+      source: 'ammo',
+    });
+    stepWorld(w, [neutralCommand()]);
+    expect(scan.grid.cells.some(Boolean)).toBe(false);
+    expect(w.scanOutages).toHaveLength(1);
+    expect(w.scanOutages[0].untilTick).toBeGreaterThan(w.tick);
+    expect(w.events.some((e) => e.kind === 'radarDown')).toBe(true);
+  });
+
   it('lets an advancing AI tank deploy a scanner before contact', () => {
     const w = quietWorld();
     w.nextSpawnTick = 1;

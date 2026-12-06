@@ -22,7 +22,7 @@ export interface WebRtcOptions {
   players: number;
   map: MapId;
   ability: AbilityId;
-  mode: 'ffa' | 'tdm';
+  mode: 'ffa' | 'tdm' | 'coop';
   seed: number;
   /** Force TURN relay; useful for VPN/NAT diagnostics. */
   relayOnly?: boolean;
@@ -214,7 +214,7 @@ export class HostSession extends MpSession {
     setTimeout(() => window.location.reload(), 300);
   }
 
-  rehost(settings: { mode: 'ffa' | 'tdm'; map: MapId; ability: AbilityId; players: number }): void {
+  rehost(settings: { mode: 'ffa' | 'tdm' | 'coop'; map: MapId; ability: AbilityId; players: number }): void {
     if (this.started) return;
     this.broadcast({ type: 'rehost', ...settings });
     setTimeout(() => {

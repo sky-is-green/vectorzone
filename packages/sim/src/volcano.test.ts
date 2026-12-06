@@ -7,7 +7,7 @@ import type { TankCommand } from './tank';
 const N: TankCommand = { throttle: 0, turn: 0, turretYaw: 0, gunPitch: 0, fire: false };
 
 function idleWorld() {
-  const w = createWorld(3);
+  const w = createWorld(3, 'classic', 'mines', 'ffa', { hazard: 'volcano' });
   w.nextSpawnTick = 1e9;
   w.nextSuperTick = 1e9;
   w.nextMissileTick = 1e9;

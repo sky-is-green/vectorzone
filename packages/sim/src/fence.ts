@@ -27,10 +27,6 @@ export interface Fence {
   kind?: 'shield' | 'gate';
 }
 
-export const CLASSIC_FENCES: Fence[] = [
-  { id: 300, ax: -6, az: 70, bx: 6, bz: 70, pylonA: 106, pylonB: 107, height: 2.4 },
-];
-
 export function fenceAlive(w: World, f: Fence): boolean {
   if (f.untilTick !== undefined && w.tick >= f.untilTick) return false;
   if (f.charges !== undefined && f.charges <= 0) return false;

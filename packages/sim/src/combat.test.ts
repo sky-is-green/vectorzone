@@ -217,6 +217,28 @@ describe('rubble', () => {
     expect(w.chunks.length).toBe(0);
     expect(w.rubble.length).toBeGreaterThan(0);
   });
+
+  it('tall collapsing cover telegraphs a crush ring under its mass', () => {
+    const w = createWorld(1);
+    w.structures.push(makeStructure(510, 'pine', 0, 60));
+    w.pendingExplosions.push({ pos: [0, 0.3, 60], radius: 3.5, damage: 999, source: 'ammo' });
+    stepWorld(w);
+    expect(w.chunks.some((ch) => ch.cells.length >= 8 && ch.pos[1] >= 4)).toBe(true);
+    expect(w.telegraphs.some((t) => t.kind === 'crush')).toBe(true);
+  });
+
+  it('a crush landing damages and kills what is beneath it', () => {
+    const w = createWorld(1);
+    w.nextSpawnTick = 1e9;
+    w.nextBomberTick = 1e9;
+    const t = w.tanks[0];
+    t.x = 0;
+    t.z = 0;
+    w.telegraphs.push({ x: 0, z: 0, impactTick: w.tick + 1, radius: 3, kind: 'crush' });
+    stepWorld(w);
+    expect(w.events.some((e) => e.kind === 'explosion' && e.source === 'crush')).toBe(true);
+    expect(w.events.some((e) => e.kind === 'tankKilled' && e.id === t.id && e.source === 'crush')).toBe(true);
+  });
 });
 
 describe('firing & determinism with combat', () => {

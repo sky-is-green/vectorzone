@@ -41,7 +41,7 @@ export class Room {
     this.config = { ...config };
     this.world = createWorld(config.seed, config.map, config.ability, config.mode, {
       humanCount: config.playerCount,
-      ffaEdgeSpawns: config.mode === 'ffa',
+      ffaEdgeSpawns: config.mode !== 'tdm',
     });
     this.initialStructures = new Set(this.world.structures.map((s) => s.id));
   }
@@ -340,6 +340,8 @@ export class Room {
       })),
       stormUntil: w.stormUntil,
       volcanoState: w.volcano.state,
+      wave: w.wave,
+      waveState: w.waveState,
       bomber: w.bomber
         ? {
             id: w.bomber.id, x: w.bomber.pos[0], y: w.bomber.pos[1], z: w.bomber.pos[2],

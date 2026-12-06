@@ -36,4 +36,16 @@ describe('settings migration', () => {
   it('keeps TDM mode', () => {
     expect(normaliseSettings({ mode: 'tdm' }).mode).toBe('tdm');
   });
+
+  it('migrates missing bindings and keeps custom keys', () => {
+    const old = normaliseSettings({ palette: 1 });
+    expect(old.bindings.forward).toBe('KeyW');
+    expect(old.bindings.fire).toBe('Space');
+    const custom = normaliseSettings({
+      bindings: { forward: 'KeyI', fire: 'Enter' } as never,
+    });
+    expect(custom.bindings.forward).toBe('KeyI');
+    expect(custom.bindings.fire).toBe('Enter');
+    expect(custom.bindings.deploy).toBe(DEFAULT_SETTINGS.bindings.deploy);
+  });
 });
