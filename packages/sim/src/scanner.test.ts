@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createWorld, stepWorld } from './world';
 import { createTank, neutralCommand } from './tank';
-import { makeStructure } from './structure';
+import { makeStructure, radarDishActive } from './structure';
+import { setCell } from './grid';
 import {
   SCANNER_COOLDOWN_TICKS,
   SCANNER_LIFE_TICKS,
@@ -103,6 +104,26 @@ describe('scanner beacon', () => {
     const beacon = w.structures.find((s) => s.kind === 'beacon')!;
     for (let i = 0; i < SCANNER_LIFE_TICKS + 2; i++) stepWorld(w, [neutralCommand()]);
     expect(beacon.grid.cells.some((c) => c)).toBe(false);
+  });
+
+  it('goes offline when the dish is severed from its pedestal', () => {
+    const w = quietWorld();
+    const scan = w.structures.find((s) => s.kind === 'scan')!;
+    const g = scan.grid;
+    const from = Math.floor(g.size.y * 0.5);
+    for (let y = from; y < g.size.y; y++) {
+      for (let z = 0; z < g.size.z; z++) {
+        for (let x = 0; x < g.size.x; x++) setCell(g, x, y, z, null);
+      }
+    }
+    g.rev++;
+    expect(radarDishActive(scan)).toBe(false);
+    let pings = 0;
+    for (let i = 0; i < 1200; i++) {
+      stepWorld(w, [neutralCommand()]);
+      pings += w.events.filter((e) => e.kind === 'scanPing' && e.owner === undefined).length;
+    }
+    expect(pings).toBe(0);
   });
 
   it('destroying the map radar dish degrades local AI gunnery', () => {

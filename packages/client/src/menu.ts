@@ -33,7 +33,7 @@ export function createStartMenu(
   const coop = document.createElement('button');
   coop.type = 'button';
   coop.className = 'mode-card';
-  coop.textContent = 'CO-OP';
+  coop.textContent = 'CO-OP SURVIVAL';
   const syncModes = () => {
     ffa.classList.toggle('active', settings.mode === 'ffa');
     tdm.classList.toggle('active', settings.mode === 'tdm');
@@ -177,7 +177,7 @@ export function createStartMenu(
     settingsRow.append(label);
     return select;
   };
-  const modeSelect = selectField('MODE', [['ffa', 'FFA'], ['tdm', 'TDM'], ['coop', 'CO-OP']], 'ffa');
+  const modeSelect = selectField('MODE', [['ffa', 'FFA'], ['tdm', 'TDM'], ['coop', 'CO-OP SURVIVAL']], 'ffa');
   const mapSelect = selectField('MAP', [['battleground', 'BATTLEGROUND'], ['classic', 'FOREST'], ['maze', 'MAZE']], 'battleground');
   const abilitySelect = selectField(
     'ABILITY',
@@ -284,7 +284,7 @@ export function createStartMenu(
   const footer = document.createElement('div');
   footer.className = 'menu-footer';
   const meta = document.createElement('span');
-  meta.textContent = `MODE: ${settings.mode.toUpperCase()} · MAP: ${MAPS[settings.map].label}`;
+  meta.textContent = `MODE: ${settings.mode === 'coop' ? 'CO-OP SURVIVAL' : settings.mode.toUpperCase()} · MAP: ${MAPS[settings.map].label}`;
   const start = document.createElement('button');
   start.type = 'button';
   start.id = 'start-match';

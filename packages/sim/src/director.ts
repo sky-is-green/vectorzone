@@ -239,6 +239,7 @@ interface MissileSpawnOptions {
 }
 
 export function spawnMissile(w: World, options: MissileSpawnOptions = {}): void {
+  if (w.stormUntil > w.tick) return;
   const targets = missileTargets(w);
   if (!targets.length && !options.target) return;
   const humans = targets.filter(
@@ -354,6 +355,21 @@ function coopWaveSize(w: World, wave: number): number {
   return Math.min(9, base + Math.floor((wave - 1) * 0.7));
 }
 
+/** Spawn the co-op wingman just behind and beside the lead human. */
+function spawnCoopWingman(w: World): void {
+  const leader = w.tanks.find((t) => t.human && t.alive) ?? w.tanks.find((t) => t.human) ?? w.tanks[0];
+  if (!leader) return;
+  const side = leader.heading + Math.PI / 2;
+  const back = leader.heading + Math.PI;
+  const x = Math.max(-190, Math.min(190, leader.x + Math.sin(side) * 5 + Math.sin(back) * 4));
+  const z = Math.max(-190, Math.min(190, leader.z + Math.cos(side) * 5 + Math.cos(back) * 4));
+  spawnTank(w, 'slow', 0, { x, z, heading: leader.heading });
+  const ally = w.tanks[w.tanks.length - 1];
+  w.coopWingmanId = ally.id;
+  w.coopWingmanRespawnTick = w.tick + 480;
+  w.events.push({ kind: 'coopWingman', pos: [x, 1, z] });
+}
+
 /** Co-op survival: escalating waves of team-1 AI against the human team. */
 function stepCoopDirector(w: World): void {
   if (w.phase !== 'play') return;
@@ -361,8 +377,13 @@ function stepCoopDirector(w: World): void {
     w.wave = 0;
     w.waveState = 'preparing';
     w.nextWaveTick = w.tick + COOP_WAVE_PREP_TICKS;
-    if (w.players.size === 1) spawnTank(w, 'slow', 0);
+    if (w.players.size === 1) spawnCoopWingman(w);
     return;
+  }
+  const wingmanAlive = w.coopWingmanId !== null &&
+    w.tanks.some((t) => t.id === w.coopWingmanId && t.alive);
+  if (w.players.size === 1 && !wingmanAlive && w.tick >= w.coopWingmanRespawnTick) {
+    spawnCoopWingman(w);
   }
   if (w.tick < w.nextWaveTick) return;
   if (w.waveState === 'active') {
@@ -377,16 +398,45 @@ function stepCoopDirector(w: World): void {
   else w.wave = 1;
   const size = coopWaveSize(w, w.wave);
   const superWave = w.wave % 3 === 0;
-  if (w.players.size === 1 && !w.tanks.some((t) => !t.human && t.alive && t.team === 0)) {
-    spawnTank(w, 'slow', 0);
-  }
   for (let i = 0; i < size; i++) spawnTank(w, 'slow', 1);
   if (superWave) spawnTank(w, 'super', 1);
   w.waveState = 'active';
   w.events.push({ kind: 'waveStart', wave: w.wave, enemies: size + (superWave ? 1 : 0) });
 }
 
+/** Ion storms fry anything airborne: missiles drop, the bomber crashes. */
+function crashAirDuringStorm(w: World): void {
+  if (w.stormUntil <= w.tick) return;
+  for (const m of w.missiles) {
+    if (!m.alive) continue;
+    m.alive = false;
+    w.pendingExplosions.push({
+      pos: [m.pos[0], 0.5, m.pos[2]],
+      radius: 3,
+      damage: 3,
+      source: 'missile',
+      by: m.owner ?? null,
+    });
+  }
+  w.defenseShots.length = 0;
+  const b = w.bomber;
+  if (b?.alive) {
+    w.pendingExplosions.push({
+      pos: [b.pos[0], 0.5, b.pos[2]],
+      radius: 4,
+      damage: 4,
+      source: 'bomb',
+    });
+    w.events.push({ kind: 'kill', id: b.id, what: 'bomber', by: null });
+    b.alive = false;
+    w.bomber = null;
+    w.bomberAim = null;
+    w.bomberCommand = null;
+  }
+}
+
 export function stepDirector(w: World): void {
+  crashAirDuringStorm(w);
   if (w.mode === 'coop') {
     stepCoopDirector(w);
     stepMissiles(w);
@@ -421,11 +471,11 @@ export function stepDirector(w: World): void {
     // Normal player-pressure missiles keep their own three-active cap; small
     // point-defense volleys do not consume those slots.
     const normalMissiles = w.missiles.filter((m) => m.alive && m.scale >= 1).length;
-    if (w.tick >= w.nextMissileTick && normalMissiles < 3 && w.missiles.length < 12) {
+    if (w.tick >= w.nextMissileTick && w.stormUntil <= w.tick && normalMissiles < 3 && w.missiles.length < 12) {
       spawnMissile(w);
       w.nextMissileTick = w.tick + 1500 + Math.floor(w.rng.next() * 1800); // 25–55 s
     }
-    if (!w.bomber && w.tick >= w.nextBomberTick) {
+    if (!w.bomber && w.stormUntil <= w.tick && w.tick >= w.nextBomberTick) {
       const target = pickHuman(w) ?? w.tanks.find((t) => t.alive) ?? w.tanks[0];
       const dx = target.x;
       const dz = target.z;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getCell, countType } from './grid';
+import { getCell, countType, setCell } from './grid';
 import { createWorld, stepWorld, hashWorld } from './world';
 import { createEnemyTank, hullToWorld, type TankCommand } from './tank';
 import { makeStructure } from './structure';
@@ -55,6 +55,26 @@ describe('penetration & blow-through', () => {
 });
 
 describe('kill attribution', () => {
+  it('drops the turret and arms self-destruct when its hull ring is severed', () => {
+    const w = createWorld(1);
+    const t = w.tanks[0];
+    const g = t.hull;
+    const top = g.size.y - 1;
+    const cx = (g.size.x - 1) / 2;
+    const cz = (g.size.z - 1) / 2;
+    for (let z = Math.floor(cz - 2); z <= Math.ceil(cz + 2); z++) {
+      for (let x = Math.floor(cx - 2); x <= Math.ceil(cx + 2); x++) {
+        setCell(g, x, top, z, null);
+      }
+    }
+    g.rev++;
+    stepWorld(w);
+    expect(t.selfDestructTick).not.toBeNull();
+    expect(t.turret.cells.some(Boolean)).toBe(false);
+    expect(w.chunks.length).toBeGreaterThan(0);
+    expect(w.events.some((e) => e.kind === 'selfDestructArmed' && e.id === t.id)).toBe(true);
+  });
+
   it('credits the turret destroyer when gun loss forces self-destruct', () => {
     const w = createWorld(1);
     const player = w.tanks[0];

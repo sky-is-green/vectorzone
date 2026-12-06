@@ -102,6 +102,7 @@ export type SimEvent =
   | { kind: 'ionStorm' }
   | { kind: 'waveStart'; wave: number; enemies: number }
   | { kind: 'waveCleared'; wave: number }
+  | { kind: 'coopWingman'; pos: V3 }
   | { kind: 'meteorInbound'; pos: V3 }
   | { kind: 'missileLock'; id: number; pos: V3; targetId?: number }
   | { kind: 'matchEnd' }

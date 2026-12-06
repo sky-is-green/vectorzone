@@ -12,6 +12,7 @@ function idleWorld() {
   w.nextSuperTick = 1e9;
   w.nextMissileTick = 1e9;
   w.nextBomberTick = 1e9;
+  w.nextMeteorTick = 1e9;
   return w;
 }
 

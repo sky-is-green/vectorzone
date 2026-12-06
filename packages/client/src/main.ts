@@ -24,6 +24,7 @@ import {
   createBrain,
   createWorld,
   neutralCommand,
+  radarDishActive,
   stepTank,
   stepWorld,
   thinkBrain,
@@ -133,6 +134,7 @@ const missileEdgeMat = makeLineMaterial(0xffaa33, 2.8, { fog: false });
 const missileCoreMat = new THREE.MeshBasicMaterial({ color: 0xff6b2b, fog: false, depthWrite: false });
 const depotEdgeMat = makeLineMaterial(0xff4433, 2.0);
 const scanEdgeMat = makeLineMaterial(0x35e0ff, 2.0);
+const scanDimMat = makeLineMaterial(0x1d5a6a, 1.4, { transparent: true, opacity: 0.55 });
 
 // --- sim + tank visuals ----------------------------------------------------
 const settings = loadSettings();
@@ -966,6 +968,9 @@ const BOMB_GEOMETRY = new Float32Array([
 ]);
 const bombMat = makeLineMaterial(0xffaa33, 2.2, { fog: false });
 const bombGroups = new Map<string, LineSegments2>();
+const METEOR_STREAK_GEOMETRY = new Float32Array([0, 0, 0, 0, 0, -1]);
+const meteorMat = makeLineMaterial(0xffb347, 3.2, { fog: false });
+const meteorGroups = new Map<string, LineSegments2>();
 
 // --- final kill-streak: top-down artillery target reticle -------------------
 const ARTILLERY_ZONE_RADIUS = ARTILLERY_SPREAD + ARTILLERY_BLAST_RADIUS;
@@ -2172,7 +2177,7 @@ if (demoMode) {
     const map = lobby?.map ?? mpMap;
     const ability = lobby?.ability ?? mpAbility;
     const capacity = lobby?.capacity ?? mpPlayers;
-    sub.textContent = `${capacity} PLAYER ${mode.toUpperCase()} · ${map.toUpperCase()} · ${ability.toUpperCase()}`;
+    sub.textContent = `${capacity} PLAYER ${mode === 'coop' ? 'CO-OP SURVIVAL' : mode.toUpperCase()} · ${map.toUpperCase()} · ${ability.toUpperCase()}`;
     const list = document.createElement('ul');
     list.className = 'mp-lobby-list';
     if (lobby?.players.length) {
@@ -2273,7 +2278,7 @@ if (demoMode) {
         settingRow.append(label);
         return select;
       };
-      const modeInput = makeSetting('MODE', [['ffa', 'FFA'], ['tdm', 'TDM'], ['coop', 'CO-OP']], lobby?.mode ?? mpMode);
+      const modeInput = makeSetting('MODE', [['ffa', 'FFA'], ['tdm', 'TDM'], ['coop', 'CO-OP SURVIVAL']], lobby?.mode ?? mpMode);
       const mapInput = makeSetting(
         'MAP',
         [['battleground', 'BATTLEGROUND'], ['classic', 'FOREST'], ['maze', 'MAZE']],
@@ -2756,6 +2761,12 @@ function frame(now: number): void {
       structureBodies.set(s.id, b);
     }
     refreshStructureBody(b, s.grid, `${s.kind}#${s.id}`);
+    if (s.kind === 'scan' || s.kind === 'beacon') {
+      const mat = radarDishActive(s) ? scanEdgeMat : scanDimMat;
+      for (const chunk of b.chunks) {
+        if (chunk.lines.material !== mat) chunk.lines.material = mat;
+      }
+    }
     const sdist = Math.hypot(s.x - viewX, s.z - viewZ);
     const shown = b.shown ?? false;
     b.shown = shown ? sdist < structureExit : sdist < structureCull;
@@ -3018,6 +3029,9 @@ function frame(now: number): void {
   }
   // telegraph rings pulse while a bomb is inbound (>= 1.5 s warning)
   const bombs = new Set<string>();
+  const meteors = new Set<string>();
+  const meteorDir = new THREE.Vector3();
+  const meteorAxis = new THREE.Vector3(0, 0, 1);
   for (const tg of world.telegraphs) {
     const pulse = 0.5 + 0.5 * Math.sin(now / 90);
     const ringSegments = tg.kind === 'volcano' ? 32 : tg.kind === 'artillery' ? 24 : 16;
@@ -3031,7 +3045,40 @@ function frame(now: number): void {
       );
     }
     // visible falling projectile: volcanic bombs arc down from high above
-    if (tg.kind === 'volcano' || tg.kind === 'meteor' || tg.kind === 'artillery') {
+    if (tg.kind === 'meteor' && tg.sx !== undefined && tg.sz !== undefined) {
+      const startTick = tg.startTick ?? tg.impactTick - 90;
+      const span = Math.max(1, tg.impactTick - startTick);
+      const k = Math.max(0, Math.min(1, (world.tick - startTick) / span));
+      const sy = tg.sy ?? 65;
+      const dx = tg.x - tg.sx;
+      const dy = 1 - sy;
+      const dz = tg.z - tg.sz;
+      const hx = tg.sx + dx * k;
+      const hy = sy + dy * k * k;
+      const hz = tg.sz + dz * k;
+      const key = `${tg.impactTick}:${tg.x.toFixed(2)}:${tg.z.toFixed(2)}`;
+      meteors.add(key);
+      let g = meteorGroups.get(key);
+      if (!g) {
+        g = makeFatLinesFromPositions(METEOR_STREAK_GEOMETRY, meteorMat);
+        scene.add(g);
+        meteorGroups.set(key, g);
+      }
+      g.position.set(hx, hy, hz);
+      g.quaternion.setFromUnitVectors(meteorAxis, meteorDir.set(dx, dy, dz).normalize());
+      g.scale.set(1, 1, 9);
+      for (let j = 0; j < 14; j++) {
+        const kk = Math.max(0, k - j * 0.032);
+        const x = tg.sx + dx * kk;
+        const y = sy + dy * kk * kk;
+        const z = tg.sz + dz * kk;
+        smoke.spawn(
+          x, y, z,
+          dx * 0.05, dy * 0.05, dz * 0.05,
+          0.46, tint.hazard[0], tint.hazard[1], tint.hazard[2], j === 0 ? 3.4 : 2.2,
+        );
+      }
+    } else if (tg.kind === 'volcano' || tg.kind === 'artillery') {
       const remain = Math.max(0, tg.impactTick - world.tick);
       const fall = 1 - remain / 90;
       const y = 85 * (1 - fall) * (1 - fall) + 1;
@@ -3079,6 +3126,12 @@ function frame(now: number): void {
     scene.remove(g);
     g.geometry.dispose();
     bombGroups.delete(key);
+  }
+  for (const [key, g] of meteorGroups) {
+    if (meteors.has(key)) continue;
+    scene.remove(g);
+    g.geometry.dispose();
+    meteorGroups.delete(key);
   }
   // energy fence curtains: shimmering vertical dashes between live pylons
   for (const f of world.fences) {
@@ -3314,7 +3367,8 @@ function frame(now: number): void {
     }
     else if (ev.kind === 'ionStorm') hud.alert('ION STORM — RADAR DOWN');
     else if (ev.kind === 'radarDown') hud.alert('RADAR DISH DESTROYED — ENEMY AIM DEGRADED');
-    else if (ev.kind === 'meteorInbound') hud.alert('METEOR INBOUND');
+    else if (ev.kind === 'coopWingman') hud.alert('WINGMAN DEPLOYED');
+    else if (ev.kind === 'meteorInbound') hud.alert('METEOR SHOWER INBOUND');
     else if (ev.kind === 'missileLock') { /* persistent HUD lock is state-driven */ }
     else if (ev.kind === 'selfDestructArmed' && ev.id === localTankId) hud.alert('SELF-DESTRUCT ARMED — 10s');
     else if (ev.kind === 'bombTelegraph') lastBombBlip = now;
@@ -3658,7 +3712,7 @@ function frame(now: number): void {
     if (b?.kind === 'super' || t.variant === 'super') superIds.add(t.id);
   }
   const scanners = world.structures
-    .filter((s) => (s.kind === 'scan' || (s.kind === 'beacon' && s.owner === localTankId)) && s.grid.cells.some((c) => c))
+    .filter((s) => (s.kind === 'scan' || (s.kind === 'beacon' && s.owner === localTankId)) && radarDishActive(s))
     .map((s) => ({ x: s.x, z: s.z }));
   while (scanPulses.length && now - scanPulses[0].born >= 1200) scanPulses.shift();
   const scanRings = scanPulses
@@ -3735,6 +3789,7 @@ function frame(now: number): void {
     bomberBlip: world.bomber?.playerControlled === true || now - lastBombBlip < 3000,
     superIds,
     storm: world.stormUntil > world.tick,
+    stormSeconds: Math.max(0, (world.stormUntil - world.tick) / 60),
     hazard: world.hazard,
     score: mp ? (mpLocalPlayer?.score ?? 0) : world.score,
     lives: mp ? (mpLocalPlayer?.lives ?? 0) : world.lives,

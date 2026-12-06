@@ -63,8 +63,8 @@ DORMANT ──► RUMBLE ──► ERUPT ──► COOLDOWN ──► DORMANT
 ### 3.3 Environmental hazard profile (seeded per match)
 
 - **One dominant hazard rolls from the match seed** on FOREST and BATTLEGROUND: **volcano** or **ion storm**. MAZE stays calm.
-- **Ion storm**: aurora-like waving line bands, horizon flicker, radar/AI static for **7 s**, storm audio, HUD alert. It fires at ~1 minute and repeats every 2–3 minutes on a storm map. No damage — an informational handicap that forces eyes-up play.
-- **Meteor shower** (secondary): streaks across the sky all match; rarely one real meteorite lands with the same telegraph ring, depositing a destructible rock cluster and a small impact blast.
+- **Ion storm**: aurora bands, horizon flicker, 30-second radar/AI blackout, HUD static and a persistent flashing banner, no reticle, scrambled minimap, and halved drive/turret response. It rolls at 20% on each 45-second check and adds 20% per failure; after firing it resets and waits ~1 minute. Missiles and bombers in flight crash immediately, and airborne rewards cannot launch.
+- **Meteor shower** (secondary): a 12-projectile wave sweeps diagonally across the arena in ~8 seconds. Each angled meteorite has its own ground ring, small blast, short-lived lava splash, and occasional rock-cover deposit.
 - Volcano keeps its final-two-minute eruption cycle on volcano maps. The two major hazards never share a match.
 
 ### 3.4 Ambient distant AA fire
@@ -108,12 +108,13 @@ Same block grid, same types where sensible (`hull`, `ammo`, `core`-like anchor c
   15% per contact tick. This applies to all structures, including trees.
 - **Bunkers & buildings**: hollow interiors — blow through a wall and see the room inside; fight through rooms.
 - **Towers**: tall, top-heavy. Lose base blocks → **floor-by-floor collapse**. Falling chunks deal **crush damage** to anything beneath (telegraphed by a ground ring under the falling mass). A tower falling on a tank is a kill credit to whoever shot the base.
+- **Tank turrets**: losing the gun or the top-deck ring under the basket physically drops the turret as a tumbling chunk and arms the 10 s self-destruct; the killer is credited.
 - **Explosive sites**: one `ammo` cell detonating damages neighbors, which detonate… **chain reactions** are the showcase moment. Ramming or shooting an ammo cell detonates it; depot placement becomes a map-design lever: risky cover near a depot is cover that can delete you.
 
 ### 4.2 Reactive props (destruction with consequences)
 
-- **Scan tower**: a large **blue** vertical radar dish on a pedestal, built from reinforced scanner blocks (hp 6 / penetration cost 5). It pings enemies onto the team radar every 10 s while it stands.
-- **Radar dish destroyed**: the last block falling registers a **local AI gunnery outage** for 15 s within 80 m, giving the attackers a short window.
+- **Scan tower**: a large **blue** vertical radar dish on a pedestal, built from reinforced scanner blocks (hp 6 / penetration cost 5). It pings enemies onto the team radar every 10 s while its upper dish survives.
+- **Radar dish severed**: losing the upper plate/feed cuts the dish offline even if the pedestal remains. Its blue lines fade like an inactive turret, scan pings stop, and the last block falling registers a **local AI gunnery outage** for 15 s within 80 m.
 - **Deployed scanner**: the player-built radar is the same dish shape at 5×5, so the map tower and the ability read as one family.
 - **Explosive depots**: rendered **red** so their chain-reaction role is visible before the first shot.
 

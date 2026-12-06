@@ -141,6 +141,7 @@ export {
 export {
   structureGrid,
   makeStructure,
+  radarDishActive,
   anchorCells,
   detachDisconnected,
   type Structure,

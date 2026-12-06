@@ -903,6 +903,21 @@ export function thinkBrain(w: World, brain: AiBrain, t: Tank): TankCommand {
   }
 
   brain.objective = brain.kind === 'turret' ? null : tdmObjective(w, t);
+  const coopWingman = w.mode === 'coop' && !t.human && t.team === 0 &&
+    t.id === w.coopWingmanId;
+  if (coopWingman) {
+    const leader = w.tanks.find((x) => x.human && x.alive) ?? w.tanks.find((x) => x.human);
+    if (leader) {
+      const lane = aiLane(t) * 0.8;
+      brain.objective = {
+        x: clamp(leader.x - Math.sin(leader.heading) * 8 + Math.cos(leader.heading) * lane, -190, 190),
+        z: clamp(leader.z - Math.cos(leader.heading) * 8 - Math.sin(leader.heading) * lane, -190, 190),
+        holdRadius: 4,
+        siegeId: null,
+        aim: null,
+      };
+    }
+  }
 
   // A dead target is cleared immediately; the loop repeats from patrol or
   // another known contact instead of staring at a wreck.
@@ -1093,11 +1108,16 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
   // Squad orders persist through contact. "Follow me" and "defend" leash the
   // hull back toward its commander/base even while the turret keeps firing;
   // the capture order still uses normal tactical combat until the fight ends.
+  const coopFollow = w.mode === 'coop' && !t.human && t.team === 0 &&
+    t.id === w.coopWingmanId;
   const order = w.mode === 'tdm' ? w.teamOrders.get(t.team)?.order : undefined;
-  const leash = (order === 'follow' || order === 'defend') && brain.mode === 'engage'
+  const leash = coopFollow
     ? brain.objective
-    : null;
-  const leashActive = !!leash && dist2(t, leash) > (order === 'follow' ? 20 : 18);
+    : (order === 'follow' || order === 'defend') && brain.mode === 'engage'
+      ? brain.objective
+      : null;
+  const leashActive = !!leash &&
+    dist2(t, leash) > (coopFollow ? 10 : order === 'follow' ? 20 : 18);
   brain.debug.leash = leashActive;
 
   if (turretDead) {
@@ -1289,9 +1309,10 @@ function executeInner(w: World, brain: AiBrain, t: Tank, cmd: TankCommand): Tank
       // with no deliberate aim cone.
       const outage = w.scanOutages.find((o) =>
         o.untilTick > w.tick && Math.hypot(t.x - o.x, t.z - o.z) < o.radius);
+      const interference = (outage ? 0.12 : 0) + (w.stormUntil > w.tick ? 0.2 : 0);
       const err = w.hardMode
-        ? (outage ? 0.12 : 0)
-        : (siege ? K.err * 0.2 : K.err * widening * ranging) + (outage ? 0.12 : 0);
+        ? interference
+        : (siege ? K.err * 0.2 : K.err * widening * ranging) + interference;
       brain.debug.err = err;
       if (err > 0) t.turretYaw += (w.rng.next() - 0.5) * 2 * err;
       cmd.fire = true;

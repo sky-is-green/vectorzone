@@ -90,8 +90,19 @@ export function bombAftermath(w: World, x: number, z: number, kind: 'volcano' | 
       w.structures.push(makeStructure(w.nextId++, 'rocks', rx, rz));
     }
   } else {
-    const rx = Math.max(-190, Math.min(190, x + 3.5));
-    const rz = Math.max(-190, Math.min(190, z + 3.5));
-    w.structures.push(makeStructure(w.nextId++, 'rocks', rx, rz));
+    // Small meteorites leave a short-lived lava splash; some also throw up
+    // destructible rock cover beside the crater.
+    w.lavaPools.push({
+      x,
+      z,
+      radius: 2.2 + w.rng.next() * 0.8,
+      markerRadius: 4,
+      untilTick: w.tick + 600,
+    });
+    if (w.rng.next() < 0.6) {
+      const rx = Math.max(-190, Math.min(190, x + 6.5));
+      const rz = Math.max(-190, Math.min(190, z + 6.5));
+      w.structures.push(makeStructure(w.nextId++, 'rocks', rx, rz));
+    }
   }
 }

@@ -10,8 +10,22 @@ describe('co-op survival waves', () => {
     expect(w.mode).toBe('coop');
     expect(w.lives).toBe(5);
     expect(w.tanks[0].team).toBe(0);
-    for (let i = 0; i < 160; i++) stepWorld(w, [N]);
+    stepWorld(w, [N]);
+    const ally = w.tanks.find((t) => !t.human && t.alive && t.team === 0)!;
+    expect(ally).toBeTruthy();
+    expect(w.coopWingmanId).toBe(ally.id);
+    expect(Math.hypot(ally.x - w.tanks[0].x, ally.z - w.tanks[0].z)).toBeLessThan(12);
+    for (let i = 0; i < 159; i++) stepWorld(w, [N]);
     expect(w.tanks.some((t) => !t.human && t.alive && t.team === 0)).toBe(true);
+  });
+
+  it('keeps the wingman leashed to the player', () => {
+    const w = createWorld(42, 'battleground', 'mines', 'coop');
+    for (let i = 0; i < 200; i++) stepWorld(w, [N]);
+    const leader = w.tanks[0];
+    const brain = w.brains.get(w.coopWingmanId!)!;
+    expect(brain.objective).toBeTruthy();
+    expect(Math.hypot(brain.objective!.x - leader.x, brain.objective!.z - leader.z)).toBeLessThan(20);
   });
 
   it('spawns wave one, clears it, then opens the next wave', () => {

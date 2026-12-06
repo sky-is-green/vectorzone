@@ -195,7 +195,9 @@ supertanks.
 
 ### Co-op waves (implemented)
 
-- All humans share team green, one five-life pool, and one AI wingman when solo.
+- All humans share team green, one five-life pool, and an AI wingman when solo.
+- The wingman spawns beside the lead human, leashes to them during and between
+  fights, and redeploys beside them 8 seconds after being destroyed.
 - Waves spawn on the arena edge: `3 + floor((humans−1)/2)` enemies, growing by
   roughly one every wave and capped at nine. Every third wave includes a
   supertank.
@@ -203,6 +205,8 @@ supertanks.
   wave. A team wipe at zero shared lives ends the run.
 - Reward streaks, hard-mode gunnery, and the dynamic hazard profile all apply
   inside co-op without separate AI code.
+- Ion storms blind awareness and add a large aim cone even in hard mode, on top
+  of halved drive/turret command response.
 
 ---
 

@@ -11,15 +11,15 @@ asset downloads.
 
 - **Destructible block tanks.** Shoot a hole clean through a hull, detach
   chunks, collapse walls, and leave persistent rubble.
-- **Three modes.** FFA deathmatch, a three-stage TDM base assault, and co-op
-  survival waves with a shared life pool and an AI wingman.
-- **Online FFA, TDM, and co-op.** Host a WebRTC room for 2–8 players from the
+- **Three modes.** FFA deathmatch, a three-stage TDM base assault, and
+  **CO-OP SURVIVAL** waves with a shared life pool and a following AI wingman.
+- **Online FFA, TDM, and co-op survival.** Host a WebRTC room for 2–8 players from the
   game tab and share a short join code; peers connect across networks with no
   port forwarding.
 - **Three maps.** FOREST's dense pines, BATTLEGROUND's open hazard field, and
   MAZE's braided indestructible corridors and twelve sealed spawn corridors.
 - **A living arena.** Each non-maze match rolls a dominant hazard — volcano or
-  ion storm — and adds rare meteor strikes, lava, neutral mines, caltrops,
+  ion storm — and adds meteor showers, lava, neutral mines, caltrops,
   collapsing structures, crush damage, and persistent debris.
 - **Information-limited combat.** Radar contacts come from gunfire, proximity,
   scanners, and scan pings; AI and the player share the same visibility rules.
@@ -40,7 +40,7 @@ asset downloads.
   shell flybys, Doppler missiles, and a synthesized arena reverb place the
   fight in space. No audio files.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
-  and covered by 369 tests.
+  and covered by 376 tests.
 
 ## Play
 
@@ -58,7 +58,7 @@ The host starts the room from the game itself — no server setup, no port
 forwarding:
 
 1. Open the game and click **HOST ONLINE** in the start menu. Choose **FFA**,
-   **TDM**, or **CO-OP**, map, ability, and player capacity.
+   **TDM**, or **CO-OP SURVIVAL**, map, ability, and player capacity.
 2. The lobby shows a short **JOIN CODE** and a scannable QR. Each player marks
    **READY**; when everyone connected is ready, a 3-second countdown starts.
 3. A friend opens the game, enters that code under **JOIN ONLINE** (or scans
@@ -102,9 +102,10 @@ clipboard is unavailable), `COPY LINK` copies the join URL, and the code is
 also shown for manual entry.
 
 Multiplayer supports FFA, TDM, and co-op survival, with a pre-match lobby and
-countdown. In co-op every human joins team green, shares the life pool, and
-faces escalating AI waves alongside an AI wingman. Remote tanks, shells,
-missiles, and the bomber are interpolated between snapshots. The local tank is predicted from input and reconciled against host
+countdown. In co-op every human joins team green and shares the life pool; an
+AI wingman spawns next to the lead player, follows them, and redeploys after a
+short delay if destroyed. Remote tanks, shells, missiles, and the bomber are
+interpolated between snapshots. The local tank is predicted from input and reconciled against host
 snapshots, so driving and aiming stay responsive. Tank damage and structure
 destruction are synced as grid deltas, and each human has a distinct colour,
 name, radar contact, killfeed entry, and scoreboard row.
@@ -115,12 +116,15 @@ name, radar contact, killfeed entry, and scoreboard row.
 |---|---|
 | **FFA** | 3 lives, 10-minute clock. Score kills, blocks, missiles, and bombers; every 10,000 points grants an extra life. The map's rolled hazard (volcano or ion storm) runs the arena; meteors can strike either. |
 | **TDM** | Two mirrored T-shaped base compounds with gates, staged turrets, drones, repair pads, and three capture stages. Single-player is you + 3 green AI allies vs 4 red AI enemies; multiplayer assigns human teams by slot and spawns each team at its base. Highest team score at 10 minutes, or a final base capture, wins. |
-| **CO-OP** | You and any online friends share one green team, 5 shared lives, and an AI wingman. Escalating AI waves spawn on the arena edge; every third wave adds a supertank. Clear a wave, get a five-second breather, then face a larger one. |
+| **CO-OP SURVIVAL** | You and any online friends share one green team and 5 shared lives. An AI wingman spawns beside you, follows you, and redeploys after 8 seconds if destroyed. Escalating AI waves spawn on the arena edge; every third wave adds a supertank. Clear a wave, get a five-second breather, then face a larger one. |
 
 Each FOREST or BATTLEGROUND match rolls **volcano** or **ion storm** from the
-seed. Ion storms blind radar and AI for 7 seconds; volcano eruptions arrive in
-the final two minutes. Meteor showers are a rarer secondary event that leaves
-destructible rock cover.
+seed. Ion storms last 30 seconds, start at a 20% chance and add 20% for every
+failed roll, blind radar/AI, hide the reticle, scramble the minimap, halve drive
+and turret speed, and crash every missile and bomber in the air. Volcano
+eruptions arrive in the final two minutes. Meteor showers are a secondary event:
+a diagonal wave of small angled meteorites that leaves short-lived lava
+splashes and occasional rock cover.
 
 ## Maps
 
@@ -308,8 +312,8 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **369** |
-| Client size | **268.3 KB gzipped total** (game 213.1 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.3 KB; budget 300 KB) |
+| Tests | **376** |
+| Client size | **270.0 KB gzipped total** (game 214.8 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.3 KB; budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

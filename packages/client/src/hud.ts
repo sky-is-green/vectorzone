@@ -38,6 +38,7 @@ export interface HudState {
   bomberBlip: boolean;
   superIds: Set<number>;
   storm: boolean;
+  stormSeconds: number;
   hazard: 'storm' | 'volcano' | 'calm';
   score: number;
   lives: number;
@@ -334,12 +335,40 @@ export function createHud(): {
         triangle(p.x, p.y, radarDirectionYaw(s.bomber.heading, viewHeading), 8, s.bomberRun ? P.worldCss : '#ff4433');
       }
     } else {
-      ctx.fillStyle = hud + '66';
-      for (let i = 0; i < 60; i++) {
+      ctx.fillStyle = hud + '99';
+      for (let i = 0; i < 130; i++) {
         const a = Math.random() * Math.PI * 2;
         const r = Math.random() * RADAR_R;
-        ctx.fillRect(cx + Math.sin(a) * r, cy - Math.cos(a) * r, 1.5, 1.5);
+        ctx.fillRect(cx + Math.sin(a) * r, cy - Math.cos(a) * r, 2.2, 2.2);
       }
+      // rolling interference bands make the scramble read at a glance
+      ctx.strokeStyle = hud + '44';
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 5; i++) {
+        const gy = cy - RADAR_R + Math.random() * RADAR_R * 2;
+        const half = Math.sqrt(Math.max(0, RADAR_R * RADAR_R - (gy - cy) ** 2));
+        ctx.beginPath();
+        ctx.moveTo(cx - half, gy);
+        ctx.lineTo(cx + half, gy);
+        ctx.stroke();
+      }
+    }
+
+    // Ion-storm banner stays on screen and flashes for the full 30 seconds.
+    if (s.storm) {
+      const flash = Math.floor(s.now / 280) % 2 === 0;
+      ctx.font = 'bold 15px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = flash ? '#ff4433' : '#ffaa33';
+      ctx.fillText('ION STORM — ELECTRONICS SCRAMBLED', w / 2, 192);
+      ctx.font = '10px monospace';
+      ctx.fillStyle = hud + 'cc';
+      ctx.fillText(
+        `RADAR + AIM OFFLINE · ${Math.max(0, Math.ceil(s.stormSeconds))}s`,
+        w / 2,
+        208,
+      );
+      ctx.textAlign = 'left';
     }
 
     // incoming-damage bearing: points at the shooter, not the impact
@@ -437,7 +466,7 @@ export function createHud(): {
     if (alerts.style.top !== alertTop) alerts.style.top = alertTop;
 
     // reticle + reload + elevation
-    if (s.alive && !s.bomberRun && !s.directorFree) {
+    if (s.alive && !s.bomberRun && !s.directorFree && !s.storm) {
       const rx = s.aim ? Math.max(24, Math.min(w - 24, s.aim.x * w)) : w / 2;
       const ry = s.aim ? Math.max(24, Math.min(h - 54, s.aim.y * h)) : h / 2;
       ctx.strokeStyle = P.worldCss + 'cc';

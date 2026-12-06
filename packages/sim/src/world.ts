@@ -15,7 +15,7 @@ import {
   type TankCommand,
   type AiOrder,
 } from './tank';
-import { anchorCells, detachDisconnected, makeStructure, type Structure } from './structure';
+import { anchorCells, detachDisconnected, makeStructure, radarDishActive, type Structure } from './structure';
 import { raycastGrid, type V3 } from './raycast';
 import {
   ARTILLERY_BLAST_RADIUS,
@@ -274,6 +274,24 @@ export interface World {
   volcano: Volcano;
   lavaPools: LavaPool[];
   stormUntil: number;
+  /** Probability of the next ion-storm roll; rises each time it fails. */
+  stormChance: number;
+  /** Active meteor shower sweeping a diagonal line across the arena. */
+  meteorShower: {
+    untilTick: number;
+    nextSpawnTick: number;
+    spawned: number;
+    count: number;
+    ax: number;
+    az: number;
+    bx: number;
+    bz: number;
+    dirX: number;
+    dirZ: number;
+  } | null;
+  /** Co-op only: the AI wingman that follows the human. */
+  coopWingmanId: number | null;
+  coopWingmanRespawnTick: number;
   /** Local AI aim outage left by a destroyed map radar dish. */
   scanOutages: { x: number; z: number; untilTick: number; radius: number }[];
   score: number;
@@ -773,6 +791,10 @@ export function createWorld(
     volcano: createVolcano(matchTicks),
     lavaPools: [],
     stormUntil: 0,
+    stormChance: sky.storm ? 0.2 : 0,
+    meteorShower: null,
+    coopWingmanId: null,
+    coopWingmanRespawnTick: 0,
     scanOutages: [],
     score: 0,
     lives: mode === 'coop' ? 5 : 3,
@@ -1394,9 +1416,10 @@ function stepIntegrity(w: World, damaged: Damaged): void {
       const det = detachDisconnected(g, anchors, types, CHUNK_CELL_CAP);
       if (det.length) spawnChunk(w, ctx, det, types);
     }
-    // Map radar dish: once every block is gone, local AI gunnery degrades.
+    // Map radar dish: once the dish/feed is severed, local AI gunnery degrades
+    // even if the pedestal base still stands.
     if (ctx.structure?.kind === 'scan' && ctx.structure.downAt === undefined &&
-        !g.cells.some(Boolean)) {
+        !radarDishActive(ctx.structure)) {
       ctx.structure.downAt = w.tick;
       w.scanOutages.push({ x: ctx.structure.x, z: ctx.structure.z, untilTick: w.tick + 900, radius: 80 });
       w.events.push({ kind: 'radarDown', pos: [ctx.structure.x, 1.2, ctx.structure.z], by: null });
@@ -1404,15 +1427,39 @@ function stepIntegrity(w: World, damaged: Damaged): void {
   }
 }
 
+/** Turret ring: the top hull deck under the basket must still exist. */
+function turretMounted(t: Tank): boolean {
+  if (t.stationary) return true;
+  const g = t.hull;
+  const top = g.size.y - 1;
+  const cx = (g.size.x - 1) / 2;
+  const cz = (g.size.z - 1) / 2;
+  for (let z = Math.floor(cz - 2); z <= Math.ceil(cz + 2); z++) {
+    for (let x = Math.floor(cx - 2); x <= Math.ceil(cx + 2); x++) {
+      if (getCell(g, x, top, z)) return true;
+    }
+  }
+  return false;
+}
+
 function stepSelfDestruct(w: World, damaged: Damaged): void {
   for (const t of w.tanks) {
     if (!t.alive) continue;
     if (t.selfDestructTick === null) {
-      // Gun loss auto-arms; a drive-zero manual arming is already counted
-      // below even if the gun survived.
-      if (countType(t.turret, 'gun') > 0) continue;
+      // Gun loss or a severed turret ring auto-arms. A drive-zero manual arming
+      // is already counted below even if the gun survived.
+      if (countType(t.turret, 'gun') > 0 && turretMounted(t)) continue;
       t.selfDestructBy = w.lastHitBy.get(t.id) ?? null;
       t.selfDestructTick = w.tick + SELF_DESTRUCT_TICKS;
+      // The turret is physically gone now: drop its blocks as a tumbling chunk
+      // instead of leaving a floating gun for the countdown.
+      if (t.turret.cells.some(Boolean)) {
+        const ctx: GridCtx = { g: t.turret, tank: t, part: 'turret' };
+        const types: BlockType[] = [];
+        const cells = detachDisconnected(t.turret, [], types, CHUNK_CELL_CAP);
+        spawnChunk(w, ctx, cells, types);
+        damaged.set(t.turret, ctx);
+      }
       w.events.push({ kind: 'selfDestructArmed', id: t.id, pos: [t.x, 1, t.z], seconds: 10 });
       continue;
     }
@@ -1506,7 +1553,7 @@ function stepAiAbilities(w: World): void {
     // never in the middle of a confirmed close-range brawl.
     if (ability.id === 'scanner') {
       const live = w.structures.some(
-        (s) => s.kind === 'beacon' && s.owner === t.id && s.grid.cells.some(Boolean),
+        (s) => s.kind === 'beacon' && s.owner === t.id && radarDishActive(s),
       );
       if (live || (brain.mode === 'engage' && brain.debug.los)) continue;
       if (w.tick % 600 !== 0) continue;
@@ -1585,7 +1632,7 @@ function deployScanner(w: World, t: Tank): void {
   if (!ability || ability.id !== 'scanner') return;
   if (w.tick < ability.cooldownUntil) return;
   const live = w.structures.filter(
-    (s) => s.kind === 'beacon' && s.owner === t.id && s.grid.cells.some(Boolean),
+    (s) => s.kind === 'beacon' && s.owner === t.id && radarDishActive(s),
   ).length;
   if (live >= 2) return;
   ability.cooldownUntil = w.tick + SCANNER_COOLDOWN_TICKS;
@@ -1728,6 +1775,7 @@ function markPlayerDeath(w: World, t: Tank): void {
 
 /** Consume an earned reward. Returns false when nothing was available. */
 function usePowerup(w: World, t: Tank, id: PowerupId): boolean {
+  if (w.stormUntil > w.tick && (id === 'missile' || id === 'bomber' || id === 'artillery')) return false;
   const powerups = playerPowerups(w, t.id);
   if (!powerups || !powerups[id] || !t.alive) return false;
   const enemies = w.tanks.filter(
@@ -2321,6 +2369,10 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     const aim = playerArtilleryAim(w, t.id);
     if (!aim) continue;
     const cmd = commands[t.id] ?? neutralCommand();
+    if (w.stormUntil > w.tick) {
+      setPlayerArtilleryAim(w, t.id, null);
+      continue;
+    }
     if (!t.alive || cmd.artilleryCancel) {
       setPlayerArtilleryAim(w, t.id, null);
       continue;
@@ -2338,15 +2390,26 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
   const bomberOwner = w.bomber?.playerControlled === true ? w.bomber.owner : undefined;
   w.bomberCommand = bomberOwner !== undefined ? (commands[bomberOwner] ?? neutralCommand()) : null;
 
+  const storming = w.stormUntil > w.tick;
   for (let i = 0; i < w.tanks.length; i++) {
     const t = w.tanks[i];
     if (!t.alive || t.dormant || (t.warmupUntil !== undefined && w.tick < t.warmupUntil)) continue;
     const brain = w.brains.get(t.id);
     const piloting = w.bomber?.playerControlled === true && w.bomber.owner === t.id;
     const busy = playerArtilleryAim(w, t.id) !== null || w.tick < playerArtilleryWatch(w, t.id);
-    const cmd = t.human
+    let cmd = t.human
       ? (piloting || busy ? neutralCommand() : (commands[t.id] ?? neutralCommand()))
       : brain ? thinkBrain(w, brain, t) : neutralCommand();
+    if (storming) {
+      // Ion interference: drive and turret servos run at roughly half rate.
+      cmd = {
+        ...cmd,
+        throttle: cmd.throttle * 0.45,
+        turn: cmd.turn * 0.5,
+        turretYaw: cmd.turretYaw * 0.4,
+        gunPitch: cmd.gunPitch * 0.4,
+      };
+    }
     if (t.human && cmd.selfDestruct && t.selfDestructTick === null && tankEffectiveness(t).drive <= 0) {
       t.selfDestructTick = w.tick + SELF_DESTRUCT_TICKS;
       w.events.push({ kind: 'selfDestructArmed', id: t.id, pos: [t.x, 1, t.z], seconds: 10 });
@@ -2385,7 +2448,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
   // scan towers ping everyone onto every radar while they stand
   if (w.tick % 600 === 0) {
     for (const s of w.structures) {
-      if (s.kind === 'scan' && s.grid.cells.some((c) => c)) {
+      if (s.kind === 'scan' && radarDishActive(s)) {
         w.events.push({ kind: 'scanPing', pos: [s.x, 0.5, s.z] });
         break;
       }
@@ -2575,6 +2638,7 @@ export function hashWorld(w: World): string {
     `tel${w.telegraphs.length}`,
     `vol${w.volcano.state}`,
     `lava${w.lavaPools.length}`,
+    `sky${w.stormChance.toFixed(3)}:${w.meteorShower ? w.meteorShower.spawned : -1}:${w.coopWingmanId ?? -1}:${w.coopWingmanRespawnTick}`,
     `radar${w.scanOutages.filter((o) => o.untilTick > w.tick).map((o) => `${o.x.toFixed(3)}:${o.z.toFixed(3)}:${o.untilTick}`).join(',')}`,
     `fen${w.fences.filter((f) => fenceAlive(w, f)).length}`,
     `threat${[...w.threats.entries()].sort((a, b) => a[0] - b[0]).map(([id, v]) => `${id}:${v.tick}:${v.from}`).join(',')}`,

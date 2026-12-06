@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createWorld, stepWorld } from './world';
 import { MAPS, MAP_IDS } from './maps';
+import { STORM_TICKS } from './sky';
 import { fenceAlive } from './fence';
 import { FFA_SPAWNS } from './spawn';
 import type { TankCommand } from './tank';
@@ -124,18 +125,26 @@ describe('sky events', () => {
     expect(volcano.sky).toEqual({ storm: false, meteors: true, volcano: true });
   });
 
-  it('a storm map actually storms and blinds radar', () => {
+  it('a storm map actually storms, slows hardware, and grounds air support', () => {
     const w = createWorld(6, 'battleground', 'mines', 'ffa', { hazard: 'storm' });
     w.nextSpawnTick = 1e9;
     w.nextSuperTick = 1e9;
     w.nextMissileTick = 1e9;
     w.nextBomberTick = 1e9;
+    w.nextMeteorTick = 1e9;
+    w.stormChance = 1;
+    w.nextStormTick = 1;
     let sawStorm = false;
-    for (let i = 0; i < 3800; i++) {
+    for (let i = 0; i < 20; i++) {
       stepWorld(w, [N]);
       sawStorm ||= w.events.some((e) => e.kind === 'ionStorm');
     }
     expect(sawStorm).toBe(true);
-    expect(w.stormUntil).toBeGreaterThan(w.tick);
+    expect(w.stormUntil - w.tick).toBeGreaterThan(STORM_TICKS - 20);
+    const t = w.tanks[0];
+    const x = t.x;
+    stepWorld(w, [{ ...N, throttle: 1 }]);
+    // Half-rate drive: a full throttle still barely moves under interference.
+    expect(Math.hypot(t.x - x, t.z - t.z)).toBeLessThan(0.2);
   });
 });

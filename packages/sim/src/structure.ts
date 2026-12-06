@@ -170,6 +170,22 @@ export function makeStructure(
   return { id, kind, grid: structureGrid(kind), x, z, owner, indestructible };
 }
 
+/** A radar dish is online only while its upper plate/feed survives. A severed
+ * dish leaves a harmless pedestal, so scan pings and the blue glow stop. */
+export function radarDishActive(s: Structure): boolean {
+  if (s.kind !== 'scan' && s.kind !== 'beacon') return true;
+  const g = s.grid;
+  const from = Math.floor(g.size.y * 0.5);
+  for (let z = 0; z < g.size.z; z++) {
+    for (let y = from; y < g.size.y; y++) {
+      for (let x = 0; x < g.size.x; x++) {
+        if (getCell(g, x, y, z)) return true;
+      }
+    }
+  }
+  return false;
+}
+
 export type AnchorKind = 'hull' | 'turret' | 'structure';
 
 export function anchorCells(g: BlockGrid, kind: AnchorKind): V3[] {

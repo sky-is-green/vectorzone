@@ -8,18 +8,27 @@ All notable changes to VECTORZONE are recorded here.
 
 - Seeded per-match hazard roll: FOREST/BATTLEGROUND choose volcano or ion
   storm; meteors are a secondary event. MAZE stays calm.
-- Ion storms now fire at ~1 minute and repeat every 2–3 minutes on storm maps,
-  with aurora bands and radar/AI blinding.
-- Co-op survival mode: shared five-life pool, an AI wingman when solo,
-  escalating edge-spawned waves, a supertank every third wave, and online co-op.
+- Ion storms now roll at 20% with +20% per failure, last 30 seconds, flash a
+  persistent HUD warning, hide the reticle, scramble the minimap, halve drive
+  and turret response, and add a heavy aim penalty even in hard mode.
+- Airborne units are disabled during a storm: missiles crash into the ground,
+  deployed bombers crash, and missile/bomber/artillery rewards cannot launch.
+- Co-op survival mode: shared five-life pool, an AI wingman that spawns beside
+  the player, follows them, and redeploys after 8 seconds, plus escalating
+  edge-spawned waves, a supertank every third wave, and online co-op.
 - Rebindable controls in OPTIONS → CONTROLS, persisted with the rest of the
   settings. Powerup labels/keys now feed the rebinding screen.
 - Static procedural star field replacing the unused satellite idea.
-- Map scan tower and deployed scanner redrawn as radar dishes; destroying the
-  map dish leaves a 15 s local AI gunnery outage.
+- Map scan tower and deployed scanner redrawn as radar dishes. A severed dish
+  fades offline and stops pinging; its loss leaves a 15 s local AI outage.
+- Meteor showers now sweep a diagonal wave of 12 smaller angled meteorites with
+  ground rings, short lava splashes, and occasional rock cover.
 - Falling heavy chunks telegraph a ground ring and deal crush damage, credited
   to the structure's last attacker.
-- Crush, wave start/clear, and radar-down events with HUD/audio feedback.
+- Turret loss now drops the turret as a chunk immediately and arms the 10 s
+  self-destruct, whether the gun or the hull ring is destroyed.
+- Crush, wave start/clear, radar-down, and wingman events with HUD/audio
+  feedback.
 
 ### Changed
 
