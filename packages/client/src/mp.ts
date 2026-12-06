@@ -30,6 +30,7 @@ import {
   type TankStatus,
   type Telegraph,
   type World,
+  type MatchRules,
 } from '@vectorzone/sim';
 
 export interface MpNetInfo {
@@ -42,6 +43,7 @@ export interface MpRehostSettings {
   map: MapId;
   ability: AbilityId;
   players: number;
+  rules: MatchRules;
 }
 
 export interface MpConsumed {
@@ -320,7 +322,7 @@ export abstract class MpSession {
   onLobby: ((lobby: LobbyState) => void) | null = null;
   onStarted: (() => void) | null = null;
   onRematch: (() => void) | null = null;
-  onRehost: ((settings: { mode: 'ffa' | 'tdm' | 'coop'; map: MapId; ability: AbilityId; players: number }) => void) | null = null;
+  onRehost: ((settings: MpRehostSettings) => void) | null = null;
   onClose: ((willRetry: boolean) => void) | null = null;
   onError: ((message: string) => void) | null = null;
 
@@ -337,6 +339,9 @@ export abstract class MpSession {
 
   /** Lobby ready toggle; transports handle the actual message. */
   setReady(_ready: boolean): void {}
+
+  /** Lobby loadout; transports handle the actual message. */
+  selectAbility(_ability: AbilityId | null): void {}
 
   /** Hosts override this; guests react to the broadcast rehost message. */
   rehost(_settings: MpRehostSettings): void {}
@@ -392,6 +397,7 @@ export abstract class MpSession {
         map: msg.map,
         ability: msg.ability,
         players: msg.players,
+        rules: msg.rules,
       });
     } else if (msg.type === 'snapshot') {
       this.receiveSnapshot(msg.snapshot);

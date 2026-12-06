@@ -171,11 +171,13 @@ function spawnTank(
   // Stagger think phases so seven AI do not all run A* on the same tick.
   brain.nextThink = (t.id * 13) % AI_KNOBS[kind].thinkTicks;
   w.brains.set(t.id, brain);
-  if (kind === 'slow') {
-    const lightAbility = (['scanner', 'mines', 'shield'] as const)[(t.id - 1) % 3];
-    w.abilities.set(t.id, createAbilityRuntime(lightAbility));
-  } else if (kind === 'super') {
-    w.abilities.set(t.id, createAbilityRuntime('caltrops'));
+  if (w.rules.abilities) {
+    if (kind === 'slow') {
+      const lightAbility = (['scanner', 'mines', 'shield'] as const)[(t.id - 1) % 3];
+      w.abilities.set(t.id, createAbilityRuntime(lightAbility));
+    } else if (kind === 'super') {
+      w.abilities.set(t.id, createAbilityRuntime('caltrops'));
+    }
   }
   if (kind === 'super') {
     w.events.push({ kind: 'superSpawn', pos: [p.x, 1, p.z] });
@@ -239,6 +241,7 @@ interface MissileSpawnOptions {
 }
 
 export function spawnMissile(w: World, options: MissileSpawnOptions = {}): void {
+  if (w.rules.air === 'ground') return;
   if (w.stormUntil > w.tick) return;
   const targets = missileTargets(w);
   if (!targets.length && !options.target) return;
@@ -323,22 +326,29 @@ function livingAi(w: World, team: number): number {
   ).length;
 }
 
+function tdmCounts(w: World): [number, number] {
+  if (w.rules.ai === 'low') return [2, 3];
+  if (w.rules.ai === 'high') return [4, 5];
+  return [TDM_ALLIES, TDM_ENEMIES];
+}
+
 function stepTdmDirector(w: World): void {
   if (w.phase !== 'play') return;
+  const [allies, enemies] = tdmCounts(w);
   if (w.tick === 1) {
-    for (let i = 0; i < TDM_ALLIES; i++) spawnTank(w, 'slow', 0);
-    for (let i = 0; i < TDM_ENEMIES; i++) spawnTank(w, 'slow', 1);
+    for (let i = 0; i < allies; i++) spawnTank(w, 'slow', 0);
+    for (let i = 0; i < enemies; i++) spawnTank(w, 'slow', 1);
     w.nextSpawnTick = w.tick + 90;
     return;
   }
   if (w.tick < w.nextSpawnTick) return;
   let spawned = false;
-  if (livingAi(w, 0) < TDM_ALLIES && w.tick >= w.aiRespawnTick[0]) {
+  if (livingAi(w, 0) < allies && w.tick >= w.aiRespawnTick[0]) {
     spawnTank(w, 'slow', 0);
     w.aiRespawnTick[0] = w.tick + 90;
     spawned = true;
   }
-  if (livingAi(w, 1) < TDM_ENEMIES && w.tick >= w.aiRespawnTick[1]) {
+  if (livingAi(w, 1) < enemies && w.tick >= w.aiRespawnTick[1]) {
     spawnTank(w, 'slow', 1);
     w.aiRespawnTick[1] = w.tick + 90;
     spawned = true;
@@ -351,8 +361,9 @@ export const COOP_WAVE_CLEAR_TICKS = 300; // 5 s breather after a wipe
 
 function coopWaveSize(w: World, wave: number): number {
   const humans = Math.max(1, w.players.size);
-  const base = 3 + Math.floor((humans - 1) / 2);
-  return Math.min(9, base + Math.floor((wave - 1) * 0.7));
+  const base = 3 + Math.floor((humans - 1) / 2) +
+    (w.rules.ai === 'low' ? -1 : w.rules.ai === 'high' ? 1 : 0);
+  return Math.max(2, Math.min(10, base + Math.floor((wave - 1) * 0.7)));
 }
 
 /** Spawn the co-op wingman just behind and beside the lead human. */
@@ -454,9 +465,10 @@ export function stepDirector(w: World): void {
     return;
   }
   if (w.phase === 'play') {
-    // maintain four light tanks; stagger replacements so the arena stays busy
+    // maintain the pressure-appropriate light-tank count; stagger replacements
+    const lightTarget = w.rules.ai === 'low' ? 2 : w.rules.ai === 'high' ? 6 : LIGHT_TANK_COUNT;
     let lights = w.tanks.filter((t) => t.alive && w.brains.get(t.id)?.kind === 'slow').length;
-    while (lights < LIGHT_TANK_COUNT && w.tick >= w.nextSpawnTick && w.tick >= w.aiRespawnTick[1]) {
+    while (lights < lightTarget && w.tick >= w.nextSpawnTick && w.tick >= w.aiRespawnTick[1]) {
       spawnTank(w, 'slow');
       lights++;
       w.nextSpawnTick = w.tick + 90;
@@ -475,7 +487,7 @@ export function stepDirector(w: World): void {
       spawnMissile(w);
       w.nextMissileTick = w.tick + 1500 + Math.floor(w.rng.next() * 1800); // 25–55 s
     }
-    if (!w.bomber && w.stormUntil <= w.tick && w.tick >= w.nextBomberTick) {
+    if (!w.bomber && w.rules.air !== 'ground' && w.stormUntil <= w.tick && w.tick >= w.nextBomberTick) {
       const target = pickHuman(w) ?? w.tanks.find((t) => t.alive) ?? w.tanks[0];
       const dx = target.x;
       const dz = target.z;

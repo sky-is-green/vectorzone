@@ -2,7 +2,7 @@
  * Settings (NEW-ERA A4): persisted to localStorage, applied live.
  * A small vector-styled DOM panel; the full settings page arrives in M8.
  */
-import { ABILITY_IDS, MAP_IDS, PLAYABLE_ABILITY_IDS, POWERUP_KEYS, POWERUP_LABELS, type AbilityId, type MapId, type PowerupId } from '@vectorzone/sim';
+import { ABILITY_IDS, MAP_IDS, PLAYABLE_ABILITY_IDS, POWERUP_KEYS, POWERUP_LABELS, type AbilityId, type MapId, type PowerupId, DEFAULT_RULES, normaliseRules, type MatchRules } from '@vectorzone/sim';
 
 export type GameMode = 'ffa' | 'tdm' | 'coop';
 
@@ -101,6 +101,8 @@ export interface Settings {
   /** Hard mode: closest-target attention, hazard avoidance, missile defense,
    * and no deliberate aim spread. */
   hardMode: boolean;
+  /** Match mutators, persisted between sessions. */
+  rules: MatchRules;
   /** Rebindable keyboard controls. */
   bindings: Bindings;
   volMaster: number;
@@ -127,6 +129,7 @@ export const DEFAULT_SETTINGS: Settings = {
   mouseAim: false,
   mouseSens: 1,
   hardMode: false,
+  rules: { ...DEFAULT_RULES },
   bindings: { ...DEFAULT_BINDINGS },
   volMaster: 0.8,
   volSfx: 0.8,
@@ -157,6 +160,7 @@ export function normaliseSettings(raw: Partial<Settings> | null): Settings {
       if (typeof v === 'string') s.bindings[id] = v;
     }
   }
+  s.rules = normaliseRules((raw as { rules?: Partial<MatchRules> } | null)?.rules);
   return s;
 }
 

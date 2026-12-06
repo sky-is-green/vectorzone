@@ -6,7 +6,7 @@ const N: TankCommand = { throttle: 0, turn: 0, turretYaw: 0, gunPitch: 0, fire: 
 
 describe('co-op survival waves', () => {
   it('starts with one human team and a friendly AI wingman', () => {
-    const w = createWorld(42, 'battleground', 'mines', 'coop');
+    const w = createWorld(42, 'battleground', 'mines', 'coop', { rules: { lives: 5 } });
     expect(w.mode).toBe('coop');
     expect(w.lives).toBe(5);
     expect(w.tanks[0].team).toBe(0);
@@ -20,7 +20,7 @@ describe('co-op survival waves', () => {
   });
 
   it('keeps the wingman leashed to the player', () => {
-    const w = createWorld(42, 'battleground', 'mines', 'coop');
+    const w = createWorld(42, 'battleground', 'mines', 'coop', { rules: { lives: 5 } });
     for (let i = 0; i < 200; i++) stepWorld(w, [N]);
     const leader = w.tanks[0];
     const brain = w.brains.get(w.coopWingmanId!)!;
@@ -29,7 +29,7 @@ describe('co-op survival waves', () => {
   });
 
   it('spawns wave one, clears it, then opens the next wave', () => {
-    const w = createWorld(42, 'battleground', 'mines', 'coop');
+    const w = createWorld(42, 'battleground', 'mines', 'coop', { rules: { lives: 5 } });
     for (let i = 0; i < 160; i++) stepWorld(w, [N]);
     expect(w.wave).toBe(1);
     expect(w.waveState).toBe('active');
@@ -49,7 +49,7 @@ describe('co-op survival waves', () => {
   });
 
   it('every third wave adds a supertank', () => {
-    const w = createWorld(42, 'battleground', 'mines', 'coop');
+    const w = createWorld(42, 'battleground', 'mines', 'coop', { rules: { lives: 5 } });
     w.tick = 10;
     w.wave = 2;
     w.waveState = 'cleared';

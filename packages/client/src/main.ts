@@ -41,9 +41,13 @@ import {
   PLAYABLE_ABILITY_IDS,
   roomSeed,
   SHELL_COOLDOWN,
+  decodeRules,
+  encodeRules,
+  rulesChips,
   type LobbyState,
   type AbilityId,
   type MapId,
+  type MatchRules,
   type PlayerSnapshot,
   type Tank,
   type TankSnapshot,
@@ -63,6 +67,7 @@ import { createPost } from './post';
 import { buildChunkGeometry, buildRubbleGeometry, buildScenery, MOON_CX, MOON_CY, MOON_CZ, MOON_R } from './scenery';
 import { buildPanel, loadSettings, saveSettings, type Settings } from './settings';
 import { createStartMenu } from './menu';
+import { createMatchSetup, type MatchSetupState } from './matchSetup';
 import { applySnapshot, MpSession, type MpNetInfo } from './mp';
 import { DEFAULT_RADAR_RANGE, RADAR_RANGES, THREAT_DISPLAY_MS, pulseProgress, radarBearing, radarViewHeading, zoomRadarRange } from './radar';
 import { tankSystems } from './status';
@@ -152,6 +157,8 @@ const demoSeed = params.get('seed')
 const parseMapParam = (value: string | null): MapId =>
   value === 'maze' ? 'maze' : value === 'battleground' ? 'battleground' : 'classic';
 const demoMap: MapId = parseMapParam(params.get('map'));
+const urlRules = params.get('rules');
+if (urlRules) settings.rules = decodeRules(urlRules);
 const demoModeName: 'ffa' | 'tdm' | 'coop' = params.get('mode') === 'tdm' ? 'tdm' : params.get('mode') === 'coop' ? 'coop' : 'ffa';
 if (demoMode) {
   settings.map = demoMap;
@@ -172,6 +179,7 @@ const mpAbility: AbilityId =
   mpAbilityParam === 'scanner' || mpAbilityParam === 'shield' || mpAbilityParam === 'caltrops'
     ? mpAbilityParam
     : 'mines';
+const mpRules: MatchRules = decodeRules(params.get('rules'));
 const turnUrls = (params.get('turn') ?? '').split(',').map((u) => u.trim()).filter(Boolean);
 const turnUser = params.get('turnUser') ?? '';
 const turnPass = params.get('turnPass') ?? '';
@@ -202,16 +210,19 @@ const world = mpEnabled
   ? createWorld(mpSeed, mpMap, mpAbility, mpMode, {
       humanCount: mpPlayers,
       ffaEdgeSpawns: mpMode !== 'tdm',
+      rules: mpRules,
     })
   : demoMode
     ? createWorld(demoSeed, settings.map, settings.ability, settings.mode, {
         humanCount: 1,
         ffaEdgeSpawns: true,
         matchTicks: demoMatchTicks,
+        rules: settings.rules,
       })
     : createWorld(soloSeed, settings.map, settings.ability, settings.mode, {
         denseForest: settings.map === 'classic',
         ffaEdgeSpawns: true,
+        rules: settings.rules,
       });
 if (demoMode && settings.mode === 'ffa') {
   world.lives = 999;
@@ -437,7 +448,7 @@ function updateLobbyStatus(): void {
     : 'READY';
 }
 async function updateLobbyQr(): Promise<void> {
-  const key = `webrtc|${webrtcCode}|${mpPlayers}|${mpMap}|${mpAbility}`;
+  const key = `webrtc|${webrtcCode}|${mpPlayers}|${mpMap}|${mpAbility}|${encodeRules(mpRules)}`;
   if (mpQrKey === key && mpQrDataUrl) {
     if (mpQrImg) mpQrImg.src = mpQrDataUrl;
     return;
@@ -457,6 +468,7 @@ async function updateLobbyQr(): Promise<void> {
     url.searchParams.set('mode', mpMode);
     url.searchParams.set('map', mpMap);
     url.searchParams.set('ability', mpAbility);
+    url.searchParams.set('rules', encodeRules(mpRules));
     for (const key of ['turn', 'turnUser', 'turnPass', 'relay']) {
       const value = params.get(key);
       if (value) url.searchParams.set(key, value);
@@ -1157,12 +1169,14 @@ function showGameOver(): void {
   if (world.mode === 'tdm') {
     const g = world.teamScores[0];
     const r = world.teamScores[1];
-    const captured = world.matchWinner !== null;
-    const winner = captured ? world.matchWinner! : g > r ? 0 : r > g ? 1 : -1;
+    const captured = world.matchWinner !== null && world.rules.objective === 'capture';
+    const winner = world.matchWinner !== null ? world.matchWinner : g > r ? 0 : r > g ? 1 : -1;
     el.style.color = winner === 1 ? '#ff4433' : '#39ff6b';
     const title = captured
       ? `${winner === 0 ? 'GREEN' : 'RED'} CAPTURED ${winner === 0 ? 'RED' : 'GREEN'} BASE`
-      : winner === 0 ? 'GREEN TEAM WINS' : winner === 1 ? 'RED TEAM WINS' : 'DRAW';
+      : world.rules.objective === 'score'
+        ? `${winner === 0 ? 'GREEN' : winner === 1 ? 'RED' : 'NOBODY'} WINS THE KILL RACE`
+        : winner === 0 ? 'GREEN TEAM WINS' : winner === 1 ? 'RED TEAM WINS' : 'DRAW';
     el.innerHTML =
       `<h1>${title}</h1>` +
       `<p class="final"><span style="color:#39ff6b">GREEN ${g}</span> · <span style="color:#ff4433">RED ${r}</span></p>` +
@@ -1178,9 +1192,10 @@ function showGameOver(): void {
     localStorage.setItem(SCORES_KEY, JSON.stringify(top));
   } catch { /* private mode */ }
   el.style.color = P.hud;
+  const wiped = world.rules.lives > 0 && world.lives <= 0;
   const title = world.mode === 'coop'
-    ? (world.lives <= 0 ? `OVERRUN AT WAVE ${world.wave}` : `SURVIVED TO WAVE ${world.wave}`)
-    : world.lives <= 0 ? 'GAME OVER' : 'MATCH COMPLETE';
+    ? (wiped ? `OVERRUN AT WAVE ${world.wave}` : `SURVIVED TO WAVE ${world.wave}`)
+    : wiped ? 'GAME OVER' : 'MATCH COMPLETE';
   el.innerHTML =
     `<h1>${title}</h1>` +
     `<p class="final">SCORE ${String(world.score).padStart(6, '0')}</p>` +
@@ -1519,20 +1534,24 @@ let playerSquadOrder: 'follow' | 'capture' | 'defend' | null = null;
 function applySettings(s: Settings): void {
   setBindings(s.bindings);
   if (s.map !== activeMap) {
-    activeMap = s.map;
     saveSettings(s);
-    location.reload();
+    if (gameStarted) {
+      activeMap = s.map;
+      location.reload();
+    }
     return;
   }
   if (s.mode !== activeMode) {
-    activeMode = s.mode;
     saveSettings(s);
-    location.reload();
+    if (gameStarted) {
+      activeMode = s.mode;
+      location.reload();
+    }
     return;
   }
   if (s.ability !== activeAbility) {
     activeAbility = s.ability;
-    if (!gameStarted && PLAYABLE_ABILITY_IDS.includes(s.ability)) {
+    if (!gameStarted && s.rules.abilities && PLAYABLE_ABILITY_IDS.includes(s.ability)) {
       world.abilities.set(0, createAbilityRuntime(s.ability));
     }
     saveSettings(s);
@@ -1597,6 +1616,7 @@ function applySettings(s: Settings): void {
   debugAi = s.devMode;
   perfSampling = s.devMode || params.get('perf') === '1';
   applyUiVisibility();
+  saveSettings(s);
 }
 const pauseMenu = document.createElement('div');
 pauseMenu.id = 'pause-menu';
@@ -2111,7 +2131,15 @@ let frames = 0;
 let fpsWindow = 0;
 let fps = 0;
 
-const startMenu = createStartMenu(settings, applySettings, () => {
+const startMatch = (): void => {
+  const rulesDirty = encodeRules(world.rules) !== encodeRules(settings.rules);
+  if (world.mapId !== settings.map || world.mode !== settings.mode || rulesDirty) {
+    saveSettings(settings);
+    const url = new URL(window.location.href);
+    url.searchParams.set('autostart', '1');
+    window.location.assign(url.toString());
+    return;
+  }
   audio.unlock();
   audio.ui('start');
   closePauseMenu();
@@ -2119,8 +2147,9 @@ const startMenu = createStartMenu(settings, applySettings, () => {
   consumeOneShots();
   accumulator = 0;
   last = performance.now();
-  startMenu.remove();
-}, () => openPauseMenu('options'));
+  document.getElementById('start-menu')?.remove();
+};
+const startMenu = createStartMenu(settings, applySettings, startMatch, () => openPauseMenu('options'));
 if (demoMode) {
   gameStarted = true;
   consumeOneShots();
@@ -2128,7 +2157,8 @@ if (demoMode) {
   last = performance.now();
   startMenu.remove();
 } else if (!mpEnabled) {
-  document.body.append(startMenu);
+  if (params.get('autostart') === '1') startMatch();
+  else document.body.append(startMenu);
 } else {
   const overlay = document.createElement('div');
   overlay.id = 'mp-connect';
@@ -2175,9 +2205,13 @@ if (demoMode) {
     sub.className = 'mp-lobby-sub';
     const mode = lobby?.mode ?? mpMode;
     const map = lobby?.map ?? mpMap;
-    const ability = lobby?.ability ?? mpAbility;
+    const rules = lobby?.rules ?? mpRules;
     const capacity = lobby?.capacity ?? mpPlayers;
-    sub.textContent = `${capacity} PLAYER ${mode === 'coop' ? 'CO-OP SURVIVAL' : mode.toUpperCase()} · ${map.toUpperCase()} · ${ability.toUpperCase()}`;
+    sub.textContent = `${capacity} PLAYER ${mode === 'coop' ? 'CO-OP SURVIVAL' : mode.toUpperCase()} · ${map.toUpperCase()}`;
+    const ruleLine = document.createElement('p');
+    ruleLine.className = 'mp-lobby-rules';
+    ruleLine.textContent = rulesChips(rules).join(' · ');
+    panel.append(title, sub, ruleLine);
     const list = document.createElement('ul');
     list.className = 'mp-lobby-list';
     if (lobby?.players.length) {
@@ -2187,10 +2221,37 @@ if (demoMode) {
         swatch.style.background = `#${player.color.toString(16).padStart(6, '0')}`;
         const name = document.createElement('span');
         name.textContent = player.id === localTankId ? `${player.name} (YOU)` : player.name;
+        item.append(swatch, name);
+        if (rules.abilities) {
+          const ability = document.createElement('select');
+          ability.className = 'mp-lobby-ability';
+          const none = document.createElement('option');
+          none.value = '';
+          none.textContent = 'CHOOSE LOADOUT';
+          ability.append(none);
+          for (const a of ABILITIES) {
+            if (!PLAYABLE_ABILITY_IDS.includes(a.id)) continue;
+            const option = document.createElement('option');
+            option.value = a.id;
+            option.textContent = a.label.toUpperCase();
+            ability.append(option);
+          }
+          ability.value = player.ability ?? '';
+          ability.disabled = player.id !== localTankId;
+          ability.onchange = () => {
+            mp?.selectAbility(ability.value ? ability.value as AbilityId : null);
+          };
+          item.append(ability);
+        } else {
+          const none = document.createElement('span');
+          none.className = 'mp-no-ability';
+          none.textContent = 'NO ABILITY';
+          item.append(none);
+        }
         const ready = document.createElement('span');
         ready.className = 'mp-ready-mark';
         ready.textContent = lobby.ready.includes(player.id) ? 'READY' : '—';
-        item.append(swatch, name, ready);
+        item.append(ready);
         list.append(item);
       }
     } else {
@@ -2207,9 +2268,14 @@ if (demoMode) {
     readyBox.className = 'mp-lobby-ready';
     if (lobby && lobby.players.some((p) => p.id === localTankId)) {
       const isReady = lobby.ready.includes(localTankId);
+      const me = lobby.players.find((p) => p.id === localTankId);
+      const needsLoadout = rules.abilities && !me?.ability;
       const readyButton = document.createElement('button');
       readyButton.type = 'button';
-      readyButton.textContent = isReady ? 'CANCEL READY' : 'READY';
+      readyButton.textContent = needsLoadout
+        ? 'CHOOSE LOADOUT'
+        : isReady ? 'CANCEL READY' : 'READY';
+      readyButton.disabled = needsLoadout;
       readyButton.onclick = () => mp?.setReady(!isReady);
       readyBox.append(readyButton);
     }
@@ -2254,65 +2320,48 @@ if (demoMode) {
       settingsBox.className = 'mp-host-settings';
       const settingsTitle = document.createElement('p');
       settingsTitle.className = 'mp-qr-note';
-      settingsTitle.textContent = 'HOST SETTINGS';
-      settingsBox.append(settingsTitle);
-      const settingRow = document.createElement('div');
-      settingRow.className = 'mp-host-setting-row';
-      const makeSetting = (
-        labelText: string,
-        values: [string, string][],
-        value: string,
-      ): HTMLSelectElement => {
-        const label = document.createElement('label');
-        const span = document.createElement('span');
-        span.textContent = labelText;
-        const select = document.createElement('select');
-        for (const [v, text] of values) {
-          const option = document.createElement('option');
-          option.value = v;
-          option.textContent = text;
-          select.append(option);
-        }
-        select.value = value;
-        label.append(span, select);
-        settingRow.append(label);
-        return select;
-      };
-      const modeInput = makeSetting('MODE', [['ffa', 'FFA'], ['tdm', 'TDM'], ['coop', 'CO-OP SURVIVAL']], lobby?.mode ?? mpMode);
-      const mapInput = makeSetting(
-        'MAP',
-        [['battleground', 'BATTLEGROUND'], ['classic', 'FOREST'], ['maze', 'MAZE']],
-        lobby?.map ?? mpMap,
-      );
-      const abilityInput = makeSetting(
-        'ABILITY',
-        [['mines', 'MINES'], ['caltrops', 'CALTROPS'], ['scanner', 'SCANNER'], ['shield', 'SHIELD']],
-        lobby?.ability ?? mpAbility,
-      );
-      const minPlayers = Math.max(2, lobby?.players.length ?? 2);
-      const playersInput = makeSetting(
-        'PLAYERS',
-        Array.from({ length: 9 - minPlayers }, (_, i) => {
-          const n = i + minPlayers;
-          return [String(n), String(n)] as [string, string];
-        }),
-        String(Math.max(minPlayers, lobby?.capacity ?? mpPlayers)),
-      );
-      const apply = document.createElement('button');
-      apply.type = 'button';
-      apply.textContent = 'APPLY & RESTART LOBBY';
-      apply.onclick = () => {
-        mp?.rehost({
-          mode: modeInput.value === 'tdm' ? 'tdm' : modeInput.value === 'coop' ? 'coop' : 'ffa',
-          map: mapInput.value === 'maze' ? 'maze' : mapInput.value === 'classic' ? 'classic' : 'battleground',
-          ability: abilityInput.value as AbilityId,
-          players: Number(playersInput.value),
-        });
+      settingsTitle.textContent = 'HOST RULES';
+      const changeRules = document.createElement('button');
+      changeRules.type = 'button';
+      changeRules.textContent = 'CHANGE RULES';
+      changeRules.onclick = () => {
+        const current = mp?.lobby ?? lobby;
+        const host = current?.players.find((p) => p.id === 0);
+        const state: MatchSetupState = {
+          mode: current?.mode ?? mpMode,
+          map: current?.map ?? mpMap,
+          ability: host?.ability ?? mpAbility,
+          rules: { ...(current?.rules ?? mpRules) },
+          capacity: current?.capacity ?? mpPlayers,
+          name: mpName,
+        };
+        const wrap = document.createElement('div');
+        wrap.className = 'mp-rules-overlay';
+        wrap.append(createMatchSetup(state, {
+          host: true,
+          showName: false,
+          title: 'HOST RULES',
+          launchLabel: 'APPLY & RESTART LOBBY',
+          minCapacity: Math.max(2, current?.players.length ?? 2),
+          onBack: () => wrap.remove(),
+          onLaunch: () => {
+            wrap.remove();
+            mp?.rehost({
+              mode: state.mode,
+              map: state.map,
+              ability: state.ability,
+              players: state.capacity,
+              rules: state.rules,
+            });
+          },
+          onChange: () => { /* applied with the restart */ },
+        }));
+        document.body.append(wrap);
       };
       const settingsNote = document.createElement('p');
       settingsNote.className = 'mp-qr-note';
-      settingsNote.textContent = 'Changing settings restarts the lobby and clears ready state.';
-      settingsBox.append(settingRow, apply, settingsNote);
+      settingsNote.textContent = 'Changing rules restarts the lobby and clears ready state.';
+      settingsBox.append(settingsTitle, changeRules, settingsNote);
 
       const codeBox = document.createElement('div');
       codeBox.className = 'mp-lobby-code';
@@ -2335,10 +2384,10 @@ if (demoMode) {
         });
       };
       codeBox.append(codeLabel, codeInput, codeButton);
-      panel.append(title, sub, list, settingsBox, readyBox, codeBox, makeQrBox(), status);
+      panel.append(list, settingsBox, readyBox, codeBox, makeQrBox(), status);
       void updateLobbyQr();
     } else {
-      panel.append(title, sub, list, readyBox, status);
+      panel.append(list, readyBox, status);
     }
     overlay.append(panel);
     updateLobbyStatus();
@@ -2358,13 +2407,15 @@ if (demoMode) {
       if (
         webrtcMode === 'join'
         && (lobby.mode !== mpMode || lobby.map !== mpMap
-          || lobby.ability !== mpAbility || lobby.capacity !== mpPlayers)
+          || lobby.capacity !== mpPlayers
+          || encodeRules(lobby.rules) !== encodeRules(mpRules))
       ) {
         const url = new URL(window.location.href);
         url.searchParams.set('players', String(lobby.capacity));
         url.searchParams.set('mode', lobby.mode);
         url.searchParams.set('map', lobby.map);
-        url.searchParams.set('ability', lobby.ability);
+        url.searchParams.set('ability', mpAbility);
+        url.searchParams.set('rules', encodeRules(lobby.rules));
         setTimeout(() => window.location.assign(url.toString()), 120);
         return;
       }
@@ -2400,6 +2451,7 @@ if (demoMode) {
       url.searchParams.set('mode', settings.mode);
       url.searchParams.set('map', settings.map);
       url.searchParams.set('ability', settings.ability);
+      url.searchParams.set('rules', encodeRules(settings.rules));
       window.location.assign(url.toString());
     };
     session.onError = (message) => {
@@ -2437,6 +2489,7 @@ if (demoMode) {
         map: mpMap,
         ability: mpAbility,
         mode: mpMode,
+        rules: mpRules,
         seed: mpSeed,
         relayOnly: params.get('relay') === '1',
         turn: mpTurn,
@@ -3794,6 +3847,7 @@ function frame(now: number): void {
     score: mp ? (mpLocalPlayer?.score ?? 0) : world.score,
     lives: mp ? (mpLocalPlayer?.lives ?? 0) : world.lives,
     mode: world.mode,
+    rules: world.rules,
     wave: world.wave,
     waveState: world.waveState,
     team: tank.team,
@@ -3806,7 +3860,9 @@ function frame(now: number): void {
     squadOrder: playerSquadOrder,
     repairing,
     cooldownFrac: 1 - Math.min(1, tank.cooldown / (SHELL_COOLDOWN * tank.stats.fireRateMul)),
-    secondsLeft: Math.max(0, (world.matchTicks - world.tick) / 60),
+    secondsLeft: world.matchTicks > 0
+      ? Math.max(0, (world.matchTicks - world.tick) / 60)
+      : Math.max(0, world.tick / 60),
     palette: PALETTES[settings.palette % PALETTES.length],
     alive: tank.alive,
     status: mpStatus.get(localTankId) ?? tankSystems(tank),

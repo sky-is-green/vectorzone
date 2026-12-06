@@ -29,7 +29,7 @@ describe('FFA room scaffold', () => {
 
   it('fills stable human slots and reports the lobby', () => {
     const r = room();
-    expect(PROTOCOL_VERSION).toBe(6);
+    expect(PROTOCOL_VERSION).toBe(7);
     expect(r.playerCount).toBe(0);
     const a = r.join('ALPHA');
     const b = r.join('BRAVO');
@@ -41,6 +41,42 @@ describe('FFA room scaffold', () => {
     expect(r.isFull).toBe(true);
     expect(r.join('CHARLIE')).toBeNull();
     expect(r.world.tanks.filter((t) => t.human)).toHaveLength(2);
+  });
+
+  it('requires each guest to choose a lobby loadout when abilities are on', () => {
+    const r = room();
+    const a = r.join('ALPHA')!;
+    const b = r.join('BRAVO')!;
+    expect(a.ability).toBe('mines');
+    expect(b.ability).toBeNull();
+    expect(r.allLoadoutsChosen()).toBe(false);
+    expect(r.selectAbility(1, 'scanner')).toBe(true);
+    expect(r.allLoadoutsChosen()).toBe(true);
+    expect(r.world.abilities.get(1)?.id).toBe('scanner');
+    expect(r.selectAbility(1, null)).toBe(true);
+    expect(r.allLoadoutsChosen()).toBe(false);
+    expect(r.world.abilities.has(1)).toBe(false);
+  });
+
+  it('hides loadouts entirely when the no-abilities rule is set', () => {
+    const r = new Room({
+      seed: 7,
+      map: 'battleground',
+      ability: 'mines',
+      mode: 'ffa',
+      playerCount: 2,
+      rules: {
+        clockMinutes: 10, lives: 3, objective: 'standard', killTarget: 25,
+        hazard: 'random', meteors: 'on', air: 'full', abilities: false,
+        rewards: true, ai: 'normal',
+      },
+    });
+    const a = r.join('ALPHA')!;
+    const b = r.join('BRAVO')!;
+    expect(a.ability).toBeNull();
+    expect(b.ability).toBeNull();
+    expect(r.allLoadoutsChosen()).toBe(true);
+    expect(r.world.abilities.size).toBe(0);
   });
 
   it('builds a multi-human TDM room with alternating teams', () => {

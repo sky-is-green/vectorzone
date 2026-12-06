@@ -9,6 +9,8 @@ import type { BlockGrid } from '../grid';
 import { neutralCommand, type TankCommand } from '../tank';
 import { tankEffectiveness, typeHp } from '../systems';
 import { fenceAlive } from '../fence';
+import { createAbilityRuntime, ABILITY_IDS, type AbilityId } from '../abilities';
+import { normaliseRules } from '../rules';
 import {
   PLAYER_COLORS,
   sanitizeCommand,
@@ -25,6 +27,7 @@ export const MAX_PLAYERS = 8;
 
 export class Room {
   readonly config: RoomConfig;
+  readonly rules: ReturnType<typeof normaliseRules>;
   readonly world: World;
   private readonly players = new Map<number, PlayerInfo>();
   private readonly latest = new Map<number, TankCommand>();
@@ -38,10 +41,12 @@ export class Room {
     if (config.playerCount < MIN_PLAYERS || config.playerCount > MAX_PLAYERS) {
       throw new Error(`playerCount must be ${MIN_PLAYERS}..${MAX_PLAYERS}`);
     }
-    this.config = { ...config };
+    this.rules = normaliseRules(config.rules);
+    this.config = { ...config, rules: this.rules };
     this.world = createWorld(config.seed, config.map, config.ability, config.mode, {
       humanCount: config.playerCount,
       ffaEdgeSpawns: config.mode !== 'tdm',
+      rules: this.rules,
     });
     this.initialStructures = new Set(this.world.structures.map((s) => s.id));
   }
@@ -70,13 +75,38 @@ export class Room {
     if (id < 0) return null;
     const clean = name.trim().slice(0, 24) || `PLAYER ${id + 1}`;
     const team = this.config.mode === 'tdm' ? id % 2 : 0;
-    const info: PlayerInfo = { id, name: clean, color: PLAYER_COLORS[id % PLAYER_COLORS.length], team };
+    const ability = this.rules.abilities && id === 0 ? this.config.ability : null;
+    const info: PlayerInfo = {
+      id, name: clean, color: PLAYER_COLORS[id % PLAYER_COLORS.length], team, ability,
+    };
+    if (ability === null) this.world.abilities.delete(id);
     this.players.set(id, info);
     return info;
   }
 
+  /** Set a player's lobby loadout. Guests choose their own when enabled. */
+  selectAbility(playerId: number, ability: AbilityId | null): boolean {
+    const info = this.players.get(playerId);
+    if (!info) return false;
+    if (!this.rules.abilities || ability === null || !ABILITY_IDS.includes(ability)) {
+      info.ability = null;
+      this.world.abilities.delete(playerId);
+      return this.rules.abilities ? ability === null : true;
+    }
+    info.ability = ability;
+    this.world.abilities.set(playerId, createAbilityRuntime(ability));
+    return true;
+  }
+
+  /** Every seated human has a loadout when abilities are enabled. */
+  allLoadoutsChosen(): boolean {
+    if (!this.rules.abilities) return true;
+    return this.listPlayers().every((p) => p.ability !== null);
+  }
+
   leave(playerId: number): void {
     this.players.delete(playerId);
+    this.world.abilities.delete(playerId);
     this.latest.delete(playerId);
     this.lastSeq.delete(playerId);
   }

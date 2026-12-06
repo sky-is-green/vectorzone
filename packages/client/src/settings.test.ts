@@ -41,6 +41,7 @@ describe('settings migration', () => {
     const old = normaliseSettings({ palette: 1 });
     expect(old.bindings.forward).toBe('KeyW');
     expect(old.bindings.fire).toBe('Space');
+    expect(old.rules).toEqual(DEFAULT_SETTINGS.rules);
     const custom = normaliseSettings({
       bindings: { forward: 'KeyI', fire: 'Enter' } as never,
     });

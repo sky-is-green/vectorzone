@@ -10,8 +10,9 @@ import type { AbilityId } from '../abilities';
 import type { PowerupId } from '../powerups';
 import type { BlockType } from '../grid';
 import type { StructureKind } from '../structure';
+import type { MatchRules } from '../rules';
 
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 
 /** Stable room seed: everyone who joins the same code gets the same world. */
 export function roomSeed(code: string): number {
@@ -36,6 +37,8 @@ export interface PlayerInfo {
   color: number;
   /** FFA keeps everyone on team 0; hostility is by tank id. */
   team: number;
+  /** Chosen lobby loadout; null when abilities are disabled or not chosen. */
+  ability: AbilityId | null;
 }
 
 export interface LobbyState {
@@ -45,7 +48,7 @@ export interface LobbyState {
   countdownEndsAt: number | null;
   mode: 'ffa' | 'tdm' | 'coop';
   map: MapId;
-  ability: AbilityId;
+  rules: MatchRules;
   /** Player ids that are ready. */
   ready: number[];
   hostId: number;
@@ -56,6 +59,8 @@ export interface RoomConfig {
   map: MapId;
   ability: AbilityId;
   mode: 'ffa' | 'tdm' | 'coop';
+  /** Mutators; omitted fields use the standard rules. */
+  rules?: MatchRules;
   /** Number of human slots created when the room starts (2–8). */
   playerCount: number;
 }
@@ -274,6 +279,7 @@ export type ClientMessage =
   | { type: 'join'; version: number; name: string; token?: string }
   | { type: 'input'; seq: number; command: TankCommand }
   | { type: 'ping' }
+  | { type: 'ability'; ability: AbilityId | null }
   | { type: 'ready'; ready: boolean }
   | { type: 'leave' };
 
@@ -284,7 +290,7 @@ export type ServerMessage =
   | { type: 'lobby'; lobby: LobbyState }
   | { type: 'started'; tick: number }
   | { type: 'rematch' }
-  | { type: 'rehost'; mode: 'ffa' | 'tdm' | 'coop'; map: MapId; ability: AbilityId; players: number }
+  | { type: 'rehost'; mode: 'ffa' | 'tdm' | 'coop'; map: MapId; ability: AbilityId; players: number; rules: MatchRules }
   | { type: 'snapshot'; snapshot: Snapshot }
   | { type: 'matchEnd'; winner: number | null }
   | { type: 'error'; message: string };

@@ -13,6 +13,8 @@ import {
   type ServerMessage,
   type Snapshot,
   type AbilityId,
+  type MatchRules,
+  encodeRules,
 } from '@vectorzone/sim';
 import { MpSession, type MpNetInfo } from './mp';
 
@@ -23,6 +25,7 @@ export interface WebRtcOptions {
   map: MapId;
   ability: AbilityId;
   mode: 'ffa' | 'tdm' | 'coop';
+  rules: MatchRules;
   seed: number;
   /** Force TURN relay; useful for VPN/NAT diagnostics. */
   relayOnly?: boolean;
@@ -169,6 +172,7 @@ export class HostSession extends MpSession {
       map: options.map,
       ability: options.ability,
       mode: options.mode,
+      rules: options.rules,
       playerCount: options.players,
     });
     this.room.join(options.name);
@@ -214,7 +218,13 @@ export class HostSession extends MpSession {
     setTimeout(() => window.location.reload(), 300);
   }
 
-  rehost(settings: { mode: 'ffa' | 'tdm' | 'coop'; map: MapId; ability: AbilityId; players: number }): void {
+  rehost(settings: {
+    mode: 'ffa' | 'tdm' | 'coop';
+    map: MapId;
+    ability: AbilityId;
+    players: number;
+    rules: MatchRules;
+  }): void {
     if (this.started) return;
     this.broadcast({ type: 'rehost', ...settings });
     setTimeout(() => {
@@ -226,6 +236,7 @@ export class HostSession extends MpSession {
       url.searchParams.set('mode', settings.mode);
       url.searchParams.set('map', settings.map);
       url.searchParams.set('ability', settings.ability);
+      url.searchParams.set('rules', encodeRules(settings.rules));
       window.location.assign(url.toString());
     }, 300);
   }
@@ -237,7 +248,7 @@ export class HostSession extends MpSession {
       countdownEndsAt: this.countdownEndsAt,
       mode: this.room.config.mode,
       map: this.room.config.map,
-      ability: this.room.config.ability,
+      rules: this.room.rules,
       ready: [...this.ready].sort((a, b) => a - b),
       hostId: 0,
     };
@@ -315,7 +326,14 @@ export class HostSession extends MpSession {
     }
     if (msg.type === 'input' && typeof msg.seq === 'number' && msg.command) {
       this.room.setCommand(guest.playerId, msg.seq, msg.command);
+    } else if (msg.type === 'ability') {
+      this.room.selectAbility(guest.playerId, msg.ability);
+      this.ready.delete(guest.playerId);
+      this.maybeCountdown();
+      this.emitLobby();
     } else if (msg.type === 'ready') {
+      const info = this.room.listPlayers().find((p) => p.id === guest.playerId);
+      if (msg.ready && this.room.rules.abilities && !info?.ability) return;
       if (msg.ready) this.ready.add(guest.playerId);
       else this.ready.delete(guest.playerId);
       this.maybeCountdown();
@@ -343,7 +361,9 @@ export class HostSession extends MpSession {
   private maybeCountdown(): void {
     if (this.started) return;
     const players = this.room.listPlayers();
-    const ready = players.length >= 2 && players.every((p) => this.ready.has(p.id));
+    const ready = players.length >= 2 &&
+      this.room.allLoadoutsChosen() &&
+      players.every((p) => this.ready.has(p.id));
     if (!ready) {
       this.countdownEndsAt = null;
       return;
@@ -352,8 +372,18 @@ export class HostSession extends MpSession {
   }
 
   setReady(ready: boolean): void {
+    const host = this.room.listPlayers().find((p) => p.id === 0);
+    if (ready && this.room.rules.abilities && !host?.ability) return;
     if (ready) this.ready.add(0);
     else this.ready.delete(0);
+    this.maybeCountdown();
+    this.emitLobby();
+  }
+
+  selectAbility(ability: AbilityId | null): void {
+    if (this.started) return;
+    this.room.selectAbility(0, ability);
+    this.ready.delete(0);
     this.maybeCountdown();
     this.emitLobby();
   }
@@ -564,6 +594,10 @@ export class PeerClient extends MpSession {
 
   setReady(ready: boolean): void {
     this.sendRaw(JSON.stringify({ type: 'ready', ready }));
+  }
+
+  selectAbility(ability: AbilityId | null): void {
+    this.sendRaw(JSON.stringify({ type: 'ability', ability }));
   }
 
   connectionInfo(): Promise<MpNetInfo | null> {

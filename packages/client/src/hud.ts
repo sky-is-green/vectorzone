@@ -3,7 +3,7 @@
  * clock, reticle/reload/elevation, status blocks, killfeed, hit direction.
  * Canvas 2D — light, crisp, no extra three.js scene.
  */
-import type { Known } from '@vectorzone/sim';
+import type { Known, MatchRules } from '@vectorzone/sim';
 import type { Palette } from './palette';
 import { projectRadar, radarDirectionYaw, radarPointer, radarViewHeading } from './radar';
 
@@ -43,6 +43,7 @@ export interface HudState {
   score: number;
   lives: number;
   mode: 'ffa' | 'tdm' | 'coop';
+  rules: MatchRules;
   wave: number;
   waveState: 'preparing' | 'active' | 'cleared';
   team: number;
@@ -406,18 +407,18 @@ export function createHud(): {
     } else if (s.mode === 'coop') {
       ctx.fillStyle = hud;
       ctx.fillText(`SCORE ${String(s.score).padStart(6, '0')}`, 12, 32);
-      ctx.fillText(`LIVES ${s.lives}`, 12, 52);
+      ctx.fillText(`LIVES ${s.rules.lives === 0 ? '∞' : s.lives}`, 12, 52);
       ctx.fillText(`WAVE ${Math.max(1, s.wave)}${s.waveState === 'cleared' ? ' · CLEAR' : ''}`, 12, 72);
     } else {
       ctx.fillStyle = hud;
       ctx.fillText(`SCORE ${String(s.score).padStart(6, '0')}`, 12, 32);
-      ctx.fillText(`LIVES ${s.lives}`, 12, 52);
+      ctx.fillText(`LIVES ${s.rules.lives === 0 ? '∞' : s.lives}`, 12, 52);
     }
     const mm = Math.floor(s.secondsLeft / 60);
     const ss = Math.floor(s.secondsLeft % 60);
     ctx.textAlign = 'right';
     ctx.fillStyle = hud;
-    ctx.fillText(`T-${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`, cx - RADAR_R - 14, 32);
+    ctx.fillText(`${s.rules.clockMinutes > 0 ? 'T-' : 'T+'}${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`, cx - RADAR_R - 14, 32);
     ctx.font = '10px monospace';
     ctx.fillStyle = hud + '99';
     ctx.fillText(`RADAR ${Math.round(s.radarRange)}M`, cx - RADAR_R - 14, 48);

@@ -36,7 +36,8 @@ function startMeteorShower(w: World): void {
     dirX: Math.cos(a),
     dirZ: -Math.sin(a),
   };
-  w.nextMeteorTick = w.tick + METEOR_PERIOD + Math.floor(w.rng.next() * 6000);
+  w.nextMeteorTick = w.tick + (w.rules.meteors === 'frequent' ? 7000 : METEOR_PERIOD) +
+    Math.floor(w.rng.next() * 6000);
   w.events.push({ kind: 'meteorInbound', pos: [cx, 0, cz] });
 }
 

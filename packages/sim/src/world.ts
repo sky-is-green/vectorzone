@@ -87,6 +87,7 @@ import { fenceAlive, fenceHitT, fencePush, type Fence } from './fence';
 import { MAPS, type HazardKind, type MapId, type MapSpawn, type SkyProfile } from './maps';
 import { stepSky } from './sky';
 import { MATCH_TICKS } from './combat';
+import { normaliseRules, encodeRules, type MatchRules } from './rules';
 
 export interface RubbleCell {
   x: number;
@@ -214,6 +215,8 @@ export interface World {
   /** Last squad order issued by a human on each TDM team. */
   teamOrders: Map<number, { order: AiOrder; sourceId: number; tick: number }>;
   mode: 'ffa' | 'tdm' | 'coop';
+  /** Match mutators; fixed for the whole match. */
+  rules: MatchRules;
   /** Co-op survival wave (1-based) and its intermission/active state. */
   wave: number;
   waveState: 'preparing' | 'active' | 'cleared';
@@ -685,16 +688,23 @@ export function createWorld(
     matchTicks?: number;
     /** Pin the match hazard (tests/replays); omit to use the map's roll. */
     hazard?: HazardKind;
+    /** Match mutators; omitted fields fall back to the standard rules. */
+    rules?: Partial<MatchRules>;
   } = {},
 ): World {
   const def = MAPS[map];
-  const matchTicks = Math.max(60, Math.floor(options.matchTicks ?? MATCH_TICKS));
+  const rules = normaliseRules(options.rules);
+  if (mode === 'coop' && rules.objective !== 'standard') rules.objective = 'standard';
+  if (mode === 'ffa' && rules.objective === 'capture') rules.objective = 'standard';
+  const matchTicks = Math.max(0, Math.floor(
+    options.matchTicks ?? (rules.clockMinutes > 0 ? rules.clockMinutes * 60 * TICK_RATE : 0),
+  ));
   const hazard: HazardKind = options.hazard ??
-    (def.hazard === 'roll' ? rollHazard(seed, map) : 'calm');
+    (rules.hazard !== 'random' ? rules.hazard : (def.hazard === 'roll' ? rollHazard(seed, map) : 'calm'));
   const sky: SkyProfile = {
     storm: hazard === 'storm',
     volcano: hazard === 'volcano',
-    meteors: hazard !== 'calm',
+    meteors: rules.meteors !== 'off' && hazard !== 'calm',
   };
   const mapSpawns: MapSpawn[] = def.spawns ?? FFA_SPAWNS.map((p) => ({
     x: p.x,
@@ -726,6 +736,7 @@ export function createWorld(
     spawns: mapSpawns,
     teamOrders: new Map(),
     mode,
+    rules,
     wave: 0,
     waveState: 'preparing',
     nextWaveTick: 0,
@@ -774,7 +785,9 @@ export function createWorld(
     drones: [],
     droneShots: [],
     abilities: new Map(
-      Array.from({ length: humanCount }, (_, i) => [i, createAbilityRuntime(playerAbility)]),
+      rules.abilities
+        ? Array.from({ length: humanCount }, (_, i) => [i, createAbilityRuntime(playerAbility)])
+        : [],
     ),
     bomber: null,
     bomberAim: null,
@@ -787,7 +800,7 @@ export function createWorld(
     hazard,
     sky,
     nextStormTick: sky.storm ? 3600 : 1e9,
-    nextMeteorTick: sky.meteors ? 6000 : 1e9,
+    nextMeteorTick: sky.meteors ? (rules.meteors === 'frequent' ? 3000 : 6000) : 1e9,
     volcano: createVolcano(matchTicks),
     lavaPools: [],
     stormUntil: 0,
@@ -797,7 +810,7 @@ export function createWorld(
     coopWingmanRespawnTick: 0,
     scanOutages: [],
     score: 0,
-    lives: mode === 'coop' ? 5 : 3,
+    lives: rules.lives,
     teamScores: [0, 0],
     aiDeaths: [0, 0],
     aiRespawnTick: [0, 0],
@@ -823,7 +836,7 @@ export function createWorld(
       tankId: tank.id,
       human: true,
       score: 0,
-      lives: mode === 'coop' ? 5 : 3,
+      lives: rules.lives,
       streak: 0,
       powerups: tank.id === 0 ? w.powerups : emptyPowerups(),
       respawnTick: 0,
@@ -1540,6 +1553,7 @@ function deployMine(w: World, t: Tank): void {
 
 /** AI tanks use abilities with a purpose instead of a flat random roll. */
 function stepAiAbilities(w: World): void {
+  if (!w.rules.abilities) return;
   if (w.tick % 60 !== 0) return;
   for (const t of w.tanks) {
     if (t.human || !t.alive) continue;
@@ -1679,6 +1693,7 @@ function deployShield(w: World, t: Tank): void {
 }
 
 function grantPowerup(w: World, tankId: number, id: PowerupId): void {
+  if (!w.rules.rewards) return;
   const powerups = playerPowerups(w, tankId);
   if (!powerups || powerups[id]) return;
   const streak = playerStreak(w, tankId);
@@ -1752,6 +1767,10 @@ function markPlayerDeath(w: World, t: Tank): void {
   setPlayerArtilleryAim(w, t.id, null);
   setPlayerArtilleryWatch(w, t.id, 0);
   if (w.mode === 'coop') {
+    if (w.rules.lives === 0) {
+      setPlayerRespawnTick(w, t.id, w.tick + respawnDelayTicks(p.deaths));
+      return;
+    }
     // Shared co-op life pool: every human death spends one team life.
     w.lives = Math.max(0, w.lives - 1);
     for (const ally of w.players.values()) ally.lives = w.lives;
@@ -1767,6 +1786,10 @@ function markPlayerDeath(w: World, t: Tank): void {
     setPlayerRespawnTick(w, t.id, w.tick + respawnDelayTicks(p.deaths));
     return;
   }
+  if (w.rules.lives === 0) {
+    setPlayerRespawnTick(w, t.id, w.tick + respawnDelayTicks(p.deaths));
+    return;
+  }
   const lives = playerLives(w, t.id) - 1;
   setPlayerLives(w, t.id, lives);
   if (lives <= 0) w.phase = 'over';
@@ -1775,6 +1798,8 @@ function markPlayerDeath(w: World, t: Tank): void {
 
 /** Consume an earned reward. Returns false when nothing was available. */
 function usePowerup(w: World, t: Tank, id: PowerupId): boolean {
+  if (!w.rules.rewards) return false;
+  if (w.rules.air === 'ground' && (id === 'missile' || id === 'bomber')) return false;
   if (w.stormUntil > w.tick && (id === 'missile' || id === 'bomber' || id === 'artillery')) return false;
   const powerups = playerPowerups(w, t.id);
   if (!powerups || !powerups[id] || !t.alive) return false;
@@ -1826,7 +1851,9 @@ function usePowerup(w: World, t: Tank, id: PowerupId): boolean {
       const brain = w.brains.get(t.id);
       if (brain) brain.kind = 'super';
     }
-    w.abilities.set(t.id, createAbilityRuntime(w.abilities.get(t.id)?.id ?? 'mines'));
+    if (w.rules.abilities) {
+      w.abilities.set(t.id, createAbilityRuntime(w.abilities.get(t.id)?.id ?? 'mines'));
+    }
   } else {
     if (w.bomber) return false;
     const heading = nearest ? Math.atan2(nearest.x - t.x, nearest.z - t.z) : t.heading;
@@ -2340,7 +2367,9 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
       const fresh = createTank(t.id, x, z, heading, t.team, true);
       fresh.spawnTick = w.tick;
       w.tanks[i] = fresh;
-      w.abilities.set(t.id, createAbilityRuntime(w.abilities.get(t.id)?.id ?? 'mines'));
+      if (w.rules.abilities) {
+        w.abilities.set(t.id, createAbilityRuntime(w.abilities.get(t.id)?.id ?? 'mines'));
+      }
       setPlayerRespawnTick(w, t.id, 0);
     }
   }
@@ -2414,7 +2443,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
       t.selfDestructTick = w.tick + SELF_DESTRUCT_TICKS;
       w.events.push({ kind: 'selfDestructArmed', id: t.id, pos: [t.x, 1, t.z], seconds: 10 });
     }
-    if (cmd.deployPressed) {
+    if (w.rules.abilities && cmd.deployPressed) {
       const ability = w.abilities.get(t.id);
       if (ability?.id === 'caltrops') deployCaltrops(w, t);
       else if (ability?.id === 'scanner') deployScanner(w, t);
@@ -2574,7 +2603,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     }
   }
   for (const t of w.tanks) {
-    if (!t.human) continue;
+    if (!t.human || w.rules.lives === 0) continue;
     while (playerScore(w, t.id) >= playerNextLifeAt(w, t.id)) {
       if (w.mode === 'coop') {
         w.lives++;
@@ -2591,7 +2620,27 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
     w.rubble.shift();
     w.rubbleRev++;
   }
-  if (w.phase === 'play' && w.tick >= w.matchTicks) {
+  if (w.phase === 'play' && w.rules.objective === 'score') {
+    if (w.mode === 'tdm') {
+      const winner = w.teamScores[0] >= w.rules.killTarget ? 0
+        : w.teamScores[1] >= w.rules.killTarget ? 1 : null;
+      if (winner !== null) {
+        w.matchWinner = winner;
+        w.phase = 'over';
+        w.events.push({ kind: 'matchEnd' });
+      }
+    } else {
+      for (const p of w.players.values()) {
+        if (p.kills < w.rules.killTarget) continue;
+        w.matchWinner = p.tankId;
+        w.phase = 'over';
+        w.events.push({ kind: 'matchEnd' });
+        break;
+      }
+    }
+  }
+  if (w.phase === 'play' && w.rules.objective === 'standard' && w.matchTicks > 0 &&
+      w.tick >= w.matchTicks) {
     w.phase = 'over';
     w.events.push({ kind: 'matchEnd' });
   }
@@ -2599,7 +2648,7 @@ export function stepWorld(w: World, commands: TankCommand[] = []): void {
 
 /** Stable hash of world state — the determinism gate compares these. */
 export function hashWorld(w: World): string {
-  const parts: string[] = [`${w.seed}|${w.mode}|${w.wave}:${w.waveState}|${w.multiplayer ? 1 : 0}|${w.hardMode ? 1 : 0}|${w.tick}|${w.rng.state()}|${w.score}|${w.lives}|${w.teamScores[0]}:${w.teamScores[1]}|${w.aiDeaths[0]}:${w.aiDeaths[1]}|${w.aiRespawnTick[0]}:${w.aiRespawnTick[1]}|${w.playerStreak}|${w.powerups.missile ? 1 : 0}${w.powerups.supertank ? 1 : 0}${w.powerups.bomber ? 1 : 0}${w.powerups.artillery ? 1 : 0}|${w.artilleryUsed ? 1 : 0}|${w.artilleryAim ? `${w.artilleryAim.x.toFixed(3)},${w.artilleryAim.z.toFixed(3)}` : '-'}|${w.artilleryWatchUntil}|${w.matchWinner ?? -1}|${w.captures.map((c) => `${c.baseTeam}:${c.stage}:${c.progress.toFixed(4)}`).join(',')}|${w.drones.filter((d) => d.active && d.alive).length}|${w.droneShots.length}|${w.phase}`];
+  const parts: string[] = [`${w.seed}|${w.mode}|${encodeRules(w.rules)}|${w.wave}:${w.waveState}|${w.multiplayer ? 1 : 0}|${w.hardMode ? 1 : 0}|${w.tick}|${w.rng.state()}|${w.score}|${w.lives}|${w.teamScores[0]}:${w.teamScores[1]}|${w.aiDeaths[0]}:${w.aiDeaths[1]}|${w.aiRespawnTick[0]}:${w.aiRespawnTick[1]}|${w.playerStreak}|${w.powerups.missile ? 1 : 0}${w.powerups.supertank ? 1 : 0}${w.powerups.bomber ? 1 : 0}${w.powerups.artillery ? 1 : 0}|${w.artilleryUsed ? 1 : 0}|${w.artilleryAim ? `${w.artilleryAim.x.toFixed(3)},${w.artilleryAim.z.toFixed(3)}` : '-'}|${w.artilleryWatchUntil}|${w.matchWinner ?? -1}|${w.captures.map((c) => `${c.baseTeam}:${c.stage}:${c.progress.toFixed(4)}`).join(',')}|${w.drones.filter((d) => d.active && d.alive).length}|${w.droneShots.length}|${w.phase}`];
   for (const t of w.tanks) {
     parts.push(
       [t.id, t.team, t.human ? 1 : 0, t.x, t.z, t.heading, t.speed, t.turretYaw, t.gunPitch, t.hull.rev, t.turret.rev, t.alive ? 1 : 0, t.selfDestructTick ?? -1, t.selfDestructBy ?? -1]

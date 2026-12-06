@@ -13,6 +13,11 @@ asset downloads.
   chunks, collapse walls, and leave persistent rubble.
 - **Three modes.** FFA deathmatch, a three-stage TDM base assault, and
   **CO-OP SURVIVAL** waves with a shared life pool and a following AI wingman.
+- **Match mutators.** Endless clocks, one-life sudden death, capture-only TDM,
+  kill races, hazard selectors, ground war, no abilities/rewards, AI pressure,
+  and nine presets. Solo and host share one Match Setup screen.
+- **Per-player multiplayer loadouts.** Each guest chooses an ability in the
+  lobby and must do so before readying; hosts set the ruleset once.
 - **Online FFA, TDM, and co-op survival.** Host a WebRTC room for 2–8 players from the
   game tab and share a short join code; peers connect across networks with no
   port forwarding.
@@ -40,7 +45,7 @@ asset downloads.
   shell flybys, Doppler missiles, and a synthesized arena reverb place the
   fight in space. No audio files.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
-  and covered by 376 tests.
+  and covered by 385 tests.
 
 ## Play
 
@@ -57,15 +62,17 @@ ONLINE**.
 The host starts the room from the game itself — no server setup, no port
 forwarding:
 
-1. Open the game and click **HOST ONLINE** in the start menu. Choose **FFA**,
-   **TDM**, or **CO-OP SURVIVAL**, map, ability, and player capacity.
-2. The lobby shows a short **JOIN CODE** and a scannable QR. Each player marks
-   **READY**; when everyone connected is ready, a 3-second countdown starts.
-3. A friend opens the game, enters that code under **JOIN ONLINE** (or scans
-   the QR on a phone), and joins.
+1. Open the game, choose **HOST**, then mode and map, and continue to **Match
+   Setup** to choose abilities, presets, mutators, AI pressure, and capacity.
+   **CREATE LOBBY** starts the room.
+2. The lobby shows a short **JOIN CODE** and a scannable QR. Each player
+   chooses a loadout when abilities are enabled, then marks **READY**; when
+   everyone is ready, a 3-second countdown starts.
+3. A friend opens the game, chooses **JOIN**, enters the code (or scans the QR
+   on a phone), and joins. The lobby shows the host's ruleset read-only.
 4. The lobby shows the live `DIRECT`/`RELAY` path and RTT once connected.
-5. The host can change mode/map/ability/capacity from **HOST SETTINGS**; this
-   restarts the lobby and clears ready state.
+5. The host can reopen **Match Setup** with **CHANGE RULES**; this restarts
+   the lobby and clears ready state.
 6. When the match ends, the host can **REMATCH**; guests reload back into the
    same room automatically.
 
@@ -125,6 +132,33 @@ and turret speed, and crash every missile and bomber in the air. Volcano
 eruptions arrive in the final two minutes. Meteor showers are a secondary event:
 a diagonal wave of small angled meteorites that leaves short-lived lava
 splashes and occasional rock cover.
+
+## Match setup & mutators
+
+Choosing SOLO or HOST opens the shared **Match Setup** screen. Changing a rule
+saves it for the next match; solo starts immediately when the world already
+matches, while hosting navigates to a lobby with the ruleset attached.
+
+| Group | Options |
+|---|---|
+| **Clock** | 5, 10, 20 minutes, or Endless |
+| **Lives** | 1, 3, 5, or Unlimited (FFA/co-op) |
+| **Objective** | Standard, capture-only TDM, or kill race |
+| **Kill target** | 10, 25, or 50 kills |
+| **Hazard** | Random, ion storm, volcano, or calm |
+| **Meteors** | On, off, or frequent |
+| **Air support** | Full or Ground War |
+| **Abilities** | Enabled or disabled |
+| **Rewards** | Enabled or disabled |
+| **AI pressure** | Low, normal, or high |
+
+Presets: **Standard**, **Endless**, **Sudden Death**, **Marathon**, **Team
+Control**, **Score Race**, **Ground War**, **Bare Bones**, and **Hellfire**.
+
+With abilities enabled in multiplayer, every human chooses their own loadout in
+the lobby and must choose before **READY**. With **No Abilities**, the loadout
+picker disappears from Match Setup and the lobby. Guests see the host's rules
+read-only; only the host can reopen Match Setup via **CHANGE RULES**.
 
 ## Maps
 
@@ -228,8 +262,9 @@ cover does not make the reticle snap between ranges. Aim at the crescent moon
 for a different reading.
 
 Options live in the **OPTIONS** screen from the start menu or the `Esc` pause
-menu; there is no persistent options bar. Mode, map, and loadout belong to the
-start menu only. Touch devices get a **MENU** button in the control cluster.
+menu; there is no persistent options bar. Mode, map, abilities, and match
+mutators belong to the start flow / host setup only. Touch devices get a
+**MENU** button in the control cluster.
 
 ## Abilities
 
@@ -312,8 +347,8 @@ and the tests execute it headlessly.
 
 | Check | Current |
 |---|---|
-| Tests | **376** |
-| Client size | **270.0 KB gzipped total** (game 214.8 KB + WebRTC 29.1 KB + QR 22.8 KB + CSS 3.3 KB; budget 300 KB) |
+| Tests | **385** |
+| Client size | **274.5 KB gzipped total** (game 218.5 KB + WebRTC 29.5 KB + QR 22.8 KB + CSS 3.8 KB; budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets |
 | Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |

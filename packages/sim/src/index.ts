@@ -194,6 +194,21 @@ export {
   type PowerupTokens,
 } from './powerups';
 export {
+  DEFAULT_RULES,
+  RULE_PRESETS,
+  normaliseRules,
+  encodeRules,
+  decodeRules,
+  rulesChips,
+  type MatchRules,
+  type MatchObjective,
+  type HazardRule,
+  type MeteorRule,
+  type AirRule,
+  type AiPressure,
+  type RulePreset,
+} from './rules';
+export {
   typeHp,
   systemsMax,
   tankEffectiveness,

@@ -2,6 +2,32 @@
 
 All notable changes to VECTORZONE are recorded here.
 
+## [Unreleased] — match setup, mutators, lobby loadouts
+
+### Added
+
+- Two-stage start flow: pick SOLO/HOST/JOIN and mode/map, then open the shared
+  Match Setup screen for abilities, presets, mutators, AI pressure, and host
+  capacity/name.
+- Match mutators: clock (5/10/20/endless), lives (1/3/5/unlimited), objective
+  (standard/capture/kill race), kill target, hazard selector, meteor frequency,
+  ground war, abilities, rewards, and AI pressure.
+- Presets: Standard, Endless, Sudden Death, Marathon, Team Control, Score Race,
+  Ground War, Bare Bones, and Hellfire.
+- Per-player multiplayer loadouts: joiner selects an ability in the lobby and
+  must choose one before READY when abilities are enabled. Host rules are
+  read-only for guests; host can reopen Match Setup with CHANGE RULES.
+- No-Abilities hides the loadout picker in Match Setup and the ability column
+  in the lobby.
+- Rules travel in join links/QR codes and protocol snapshots/lobby state.
+
+### Changed
+
+- Protocol v7 adds lobby rules, per-player ability selection, and ability
+  rehost data.
+- HUD clock switches to elapsed `T+` in endless modes, and unlimited lives show
+  `∞`.
+
 ## [Unreleased] — hazards, co-op, rebinding
 
 ### Added
