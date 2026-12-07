@@ -20,6 +20,9 @@ All notable changes to VECTORZONE are recorded here.
 - No-Abilities hides the loadout picker in Match Setup and the ability column
   in the lobby.
 - Rules travel in join links/QR codes and protocol snapshots/lobby state.
+- Vector-themed scrollbars, selects, inputs, focus rings, and lobby buttons;
+  setup section headings and footers centered.
+- Fixed cached QR images staying dimmed after a lobby re-render.
 
 ### Changed
 

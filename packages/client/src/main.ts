@@ -450,7 +450,12 @@ function updateLobbyStatus(): void {
 async function updateLobbyQr(): Promise<void> {
   const key = `webrtc|${webrtcCode}|${mpPlayers}|${mpMap}|${mpAbility}|${encodeRules(mpRules)}`;
   if (mpQrKey === key && mpQrDataUrl) {
-    if (mpQrImg) mpQrImg.src = mpQrDataUrl;
+    if (mpQrImg) {
+      mpQrImg.src = mpQrDataUrl;
+      mpQrImg.alt = `JOIN ${webrtcCode}`;
+      mpQrImg.classList.remove('mp-qr-loading');
+    }
+    if (mpQrLinkInput) mpQrLinkInput.value = mpQrUrl;
     return;
   }
   if (mpQrPendingKey === key) return;

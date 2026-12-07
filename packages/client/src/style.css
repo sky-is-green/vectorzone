@@ -54,6 +54,23 @@ canvas {
   border: 1px solid currentColor;
   background: rgba(0, 0, 0, 0.92);
   box-shadow: 0 0 32px rgba(255, 68, 51, 0.18);
+  scrollbar-width: thin;
+  scrollbar-color: currentColor rgba(0, 0, 0, 0.75);
+}
+
+#pause-menu .pause-panel::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+#pause-menu .pause-panel::-webkit-scrollbar-track {
+  background: #030303;
+  border-left: 1px solid rgba(255, 68, 51, 0.25);
+}
+
+#pause-menu .pause-panel::-webkit-scrollbar-thumb {
+  background: #ff4433;
+  border: 2px solid #030303;
 }
 
 #pause-menu h2 {
@@ -438,6 +455,7 @@ canvas {
   font-size: 9px;
   letter-spacing: 2px;
   opacity: 0.7;
+  text-align: center;
 }
 
 .setup-disabled {
@@ -464,7 +482,7 @@ canvas {
 
 .setup-footer {
   display: flex;
-  justify-content: flex-end;
+  justify-content: center;
   margin-top: 10px;
 }
 
@@ -660,6 +678,8 @@ canvas {
 /* --- multiplayer lobby -------------------------------------------------- */
 #mp-connect .mp-lobby {
   width: min(420px, calc(100vw - 40px));
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
   padding: 18px 20px 16px;
   border: 1px solid currentColor;
   background: rgba(0, 0, 0, 0.9);
@@ -1290,4 +1310,119 @@ body.touch #stats {
   font: bold 9px/1 monospace;
   letter-spacing: 1px;
   cursor: pointer;
+}
+
+/* --- vector-styled form controls & scrollbars ----------------------------- */
+#start-menu button,
+#mp-connect button,
+.mp-rules-overlay button,
+#gameover button,
+#pause-menu button {
+  appearance: none;
+  border-radius: 0;
+  font-family: inherit;
+  transition: background 120ms linear, box-shadow 120ms linear;
+}
+
+#start-menu button:hover:not(:disabled),
+.setup-panel button:hover:not(:disabled),
+.mp-rules-overlay button:hover:not(:disabled) {
+  background: rgba(255, 68, 51, 0.12);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+#mp-connect button:hover:not(:disabled) {
+  background: rgba(57, 255, 107, 0.12);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+#mp-connect button {
+  border: 1px solid currentColor;
+  background: rgba(0, 0, 0, 0.65);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+#start-menu button:focus-visible,
+.setup-panel button:focus-visible,
+.setup-panel input:focus-visible,
+.setup-panel select:focus-visible,
+#mp-connect button:focus-visible,
+#mp-connect input:focus-visible,
+#mp-connect select:focus-visible,
+#gameover button:focus-visible {
+  outline: 1px dashed currentColor;
+  outline-offset: 2px;
+}
+
+#start-menu select,
+.setup-panel select,
+#mp-connect select {
+  appearance: none;
+  border-radius: 0;
+  background-color: #000;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 11px) calc(50% - 1px),
+    calc(100% - 7px) calc(50% - 1px);
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+  padding-right: 20px;
+}
+
+#start-menu select option,
+.setup-panel select option {
+  background: #000;
+  color: #ff4433;
+}
+
+#mp-connect select option {
+  background: #000;
+  color: #39ff6b;
+}
+
+#start-menu input::placeholder,
+.setup-panel input::placeholder,
+#mp-connect input::placeholder {
+  color: currentColor;
+  opacity: 0.35;
+}
+
+#start-menu .menu-panel,
+.mp-rules-overlay .setup-panel,
+#mp-connect .mp-lobby {
+  scrollbar-width: thin;
+  scrollbar-color: currentColor rgba(0, 0, 0, 0.75);
+}
+
+#start-menu .menu-panel::-webkit-scrollbar,
+.mp-rules-overlay .setup-panel::-webkit-scrollbar,
+#mp-connect .mp-lobby::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+#start-menu .menu-panel::-webkit-scrollbar-track,
+.mp-rules-overlay .setup-panel::-webkit-scrollbar-track,
+#mp-connect .mp-lobby::-webkit-scrollbar-track {
+  background: #030303;
+  border-left: 1px solid rgba(255, 68, 51, 0.25);
+}
+
+#mp-connect .mp-lobby::-webkit-scrollbar-track {
+  border-left-color: rgba(57, 255, 107, 0.25);
+}
+
+#start-menu .menu-panel::-webkit-scrollbar-thumb,
+.mp-rules-overlay .setup-panel::-webkit-scrollbar-thumb {
+  background: #ff4433;
+  border: 2px solid #030303;
+}
+
+#mp-connect .mp-lobby::-webkit-scrollbar-thumb {
+  background: #39ff6b;
+  border: 2px solid #030303;
 }
