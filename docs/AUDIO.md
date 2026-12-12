@@ -186,26 +186,28 @@ These are driven from current client/sim state rather than one-shot events.
 | `match.start` | Countdown ends | Rising power-up swell. | |
 | `settings.volume` | Volume slider | Quiet test tick. | Optional; may be annoying. |
 
-## Event hooks that are missing
+## Event hook status (updated 2026-12-12)
 
-Most one-shots can come from existing `SimEvent`s, but these need small
-additions or client-side state detection:
+Most one-shots now come from existing `SimEvent`s. Status:
 
-1. **Block material (done):** `blockDestroyed` now carries `material` —
+1. **Block material (done):** `blockDestroyed` carries `material` —
    `metal` for tanks, `wood` for pines, `stone` for structures.
-2. **Shell impact surface (done):** `shellImpact` now carries `surface` —
+2. **Shell impact surface (done):** `shellImpact` carries `surface` —
    `tank`, `structure`, `fence`, or `ground`.
-3. **Tank damage (shell hits done):** `tankHit` now carries target id,
-   attacker id, and impact position, emitted once per shell/tank contact. Blast
-   damage could use the same event with a source field.
-4. **Tank/structure contact:** add a ram/contact event for speed-scaled impacts.
-5. **Ability/fence events:** shield/gate hit and break are now derived from
-   `fence` state plus `surface: 'fence'`; a repair tick event would still help.
-6. **Capture state transitions:** currently derivable from `captures`, but
-   explicit `captureStarted`/`captureContested` events would reduce polling.
+3. **Tank damage (done):** `tankHit` carries target id, attacker id, and impact
+   position, emitted once per shell/tank contact. Blast damage uses the same
+   event path with a source.
+4. **Tank/structure contact (optional):** a dedicated speed-scaled ram/contact
+   event is still not emitted; current ram audio derives from destruction
+   events. This is optional polish, not an acceptance blocker.
+5. **Ability/fence events (done/derived):** shield/gate hit and break derive
+   from fence state plus `surface: 'fence'`. A repair tick event is still
+   optional.
+6. **Capture transitions (optional):** capture audio still polls `captures`;
+   explicit `captureStarted`/`captureContested` events remain optional polish.
 
-These should be added to the sim event union; they are cheap and keep audio
-logic out of render-state archaeology.
+The M6 mix was accepted 2026-12-05. The remaining items above are optional
+hooks, not unfinished acceptance work.
 
 ## Spatial experiments
 

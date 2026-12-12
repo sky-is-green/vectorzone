@@ -79,7 +79,7 @@ The original radar showed every enemy at all times. Ours turns information into 
 ## 8. Milestone integration
 
 - **M5** builds the scope, the information rules, and the AI symmetry together (they are one system).
-- Scan tower and ion storm interplay arrives with the environment work (M3/M5, see `docs/ENVIRONMENTS.md`).
+- Scan tower and ion storm interplay is implemented: scan pings, storm blindness, and co-op ally blips share the same awareness model.
 
 ## 9. Locked rules (2026-11-25)
 

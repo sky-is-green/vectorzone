@@ -6,6 +6,9 @@
 > 2026-12-01. On 2026-12-05 the player accepted the M6 soundscape, the
 > post-2026-12-01 regression pass, and a mobile multiplayer session over VPN.
 > See `docs/learn/playtest-2026-12-05.md`.
+>
+> **Post-12-05 work is not accepted.** F56–F64 are open and the project is
+> parked as of 2026-12-12. See `docs/learn/post-m8-2026-12-12.md`.
 
 ## Audio (M6) — accepted 2026-12-05
 
@@ -143,6 +146,15 @@ tuning. A milestone with an un-run play-test is not fully done (BUILD.md §3).
 | F53 | 2026-12-05 | M6 sound | Full procedural/spatial mix plus the bomber/tank-hit pass needed human ears | Listen on headphones across menu, driving, combat, objectives, and a busy TDM fight | **CLOSED** — player: “The audio is fine.” Accepted 2026-12-05 |
 | F54 | 2026-12-05 | Post-12-01 regression pass | Render interpolation, culling/edge smoothing, tree chunks, director flight, chase camera, and dynamic reticle landed after the last human pass | Drive, aim, destroy trees, use the director camera, and switch first/third person | **CLOSED** — player confirmed the regression pass was fixed; no issue reported |
 | F55 | 2026-12-05 | M7 multiplayer | Real-device networked play was only smoke-tested on one machine before | Join a multiplayer game from a mobile device over a VPN; use the lobby and play | **CLOSED** — player completed a mobile + VPN multiplayer session; no issue reported |
+| F56 | 2026-12-12 | Post-M8 hazards | Ion storms changed to 30 s, 20% rising chance, air-unit crashes, stronger HUD scramble, and movement/AI penalties; meteor showers became a diagonal 12-projectile wave | Play a storm match and a meteor match: confirm warning readability, reticle removal, minimap scramble, slower drive/turret, missile/bomber crashes, meteor spread/impact/lava, and fair warning | **OPEN — awaiting human play-test; parked 2026-12-12** |
+| F57 | 2026-12-12 | Post-M8 co-op | Co-op survival, shared lives, wingman follow/redeploy, wave scaling, and online co-op were added | Play solo and networked co-op: confirm the wingman spawns beside you and follows, wave pacing, shared-life loss, supertank waves, and team wipe | **OPEN — awaiting human play-test; parked 2026-12-12** |
+| F58 | 2026-12-12 | Post-M8 controls | Every combat action is rebindable and persisted; powerup keys feed the rebinding screen | Rebind movement, turret, fire, deploy, orders, and rewards; reload and confirm persistence and reserved-key handling | **OPEN — awaiting human play-test; parked 2026-12-12** |
+| F59 | 2026-12-12 | Post-M8 destruction | Radar dish severing/fade, falling-chunk crush damage, and turret-ring sever/self-destruct were added | Sever a radar dish and confirm it fades and stops pinging; collapse heavy cover on a tank; destroy a turret ring and confirm the turret drops and self-destruct arms with credit | **OPEN — awaiting human play-test; parked 2026-12-12** |
+| F60 | 2026-12-12 | Post-M8 mutators | Match Setup adds clocks, lives, objectives, hazards, meteors, ground war, abilities/rewards, AI pressure, and nine presets | Play Endless FFA, Sudden Death, Team Control, Score Race, Ground War, Bare Bones, and Hellfire; confirm HUD clocks/lives, win conditions, and hazard/air changes | **OPEN — awaiting human play-test; parked 2026-12-12** |
+| F61 | 2026-12-12 | Post-M8 lobby | Per-player lobby loadouts, READY gating, host-only CHANGE RULES, and rules in join links/QR were added | Host and join with two humans: choose different loadouts, confirm READY gating, change rules as host, rematch, and join by QR/link | **OPEN — awaiting human play-test; parked 2026-12-12** |
+| F62 | 2026-12-12 | Post-M8 UI | Menu flow, vector-themed controls/scrollbars, centered setup formatting, and cached-QR dimming were fixed | Walk solo/host/join on desktop and touch; check setup/lobby formatting, themed controls, QR opacity after lobby re-renders, and small-screen scrolling | **OPEN — awaiting human play-test; parked 2026-12-12** |
+| F63 | 2026-12-12 | Pre-park unrecorded | Hard-mode AI, AI kill-streak rewards, the pause/options rework, and turret-loss kill credit were implemented before the 2026-12-05 acceptance but not explicitly signed off | Play hard mode, earn/use AI rewards, open pause/options in solo and multiplayer, and confirm turret-loss self-destruct credit | **OPEN — awaiting human play-test; parked 2026-12-12** |
+| F64 | 2026-12-12 | Post-M8 soak | AI-vs-AI TDM capture completion, co-op wave scaling, heavy mutator combinations, and high-hazard performance have not been re-soaked | Run full TDM AI soak; co-op at low/normal/high pressure; Endless + 1 life + Ground War + frequent meteors; record captures, waves, and frame pacing | **OPEN — awaiting human/automated soak; parked 2026-12-12** |
 
 ## Rule
 

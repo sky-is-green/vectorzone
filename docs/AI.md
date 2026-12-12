@@ -208,6 +208,14 @@ supertanks.
 - Ion storms blind awareness and add a large aim cone even in hard mode, on top
   of halved drive/turret command response.
 
+### AI pressure mutator (2026-12-12)
+
+- **Low:** FFA maintains 2 light tanks; TDM runs 2 allies vs 3 enemies; co-op
+  wave base drops by one.
+- **Normal:** the standard 4 light tanks, 3-vs-4 TDM, and standard co-op waves.
+- **High:** FFA maintains 6 light tanks; TDM runs 4 vs 5; co-op wave base rises
+  by one. Hard mode remains a separate toggle.
+
 ---
 
 ## 7. Architecture
@@ -235,6 +243,9 @@ supertanks.
 
 - **M5** builds the whole roster + solo director + debug overlay (see PLAN §10).
 - **M7** carries AI into multiplayer unchanged (it's already sim-side); hunter-event toggle and co-op director come with the mode work.
+- **Post-M8 (2026-12-12):** co-op survival director, AI pressure mutator,
+  per-player lobby loadouts, and the ion-storm aim/response penalty shipped.
+  See `docs/learn/post-m8-2026-12-12.md`.
 
 ## 9. Locked choice (2026-11-25)
 

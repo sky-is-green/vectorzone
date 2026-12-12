@@ -49,6 +49,15 @@ M7 multiplayer; sound and multiplayer are the last two milestones.**
 - [x] M7 — Multiplayer
 - [x] M8 — Polish & ship
 
+**Post-M8 additions (2026-12-12):** all milestones remain complete. Since M8,
+the build gained seeded volcano/ion-storm hazards, meteor shower waves, co-op
+survival, rebindable controls, Match Setup mutators/presets, per-player lobby
+loadouts, protocol v7, and menu/QR polish. These are automated-green but the
+post-2026-12-05 feature set still needs human acceptance. See
+[`docs/learn/post-m8-2026-12-12.md`](docs/learn/post-m8-2026-12-12.md) and
+`docs/PLAYTEST.md` F56–F64. The original M8 four-arena and self-host-server
+criteria are superseded/recorded deviations in the M7/M8 notes.
+
 ---
 
 ## 1. Invariants (checked continuously, not just at milestones)
@@ -280,7 +289,7 @@ rooms are human PvP with objective defenses. See `docs/learn/m7.md`.
 - A3: real mobile/VPN network accepted; a synthetic packet-loss harness is not shipped (recorded deviation).
 - A4: PixelQR decodes to the join URL; phone-sized join flow verified.
 - A5: host loss surfaces a disconnected/reconnect path; host migration and a host-loss results table are not shipped (recorded deviation).
-- A6: weight gate green at 265.5 KB gz including PixelQR.
+- A6: weight gate green at 265.5 KB gz including PixelQR. *(At M8; current total 275.0 KB.)*
 - A7: ambient-AI caps N/A — online rooms contain no ambient AI (recorded deviation).
 
 **Verify:** two-tab match; mobile/VPN match; QR scan; `npm run check`.
@@ -293,7 +302,7 @@ rooms are human PvP with objective defenses. See `docs/learn/m7.md`.
 **Build:** gamepad (left stick drive, right stick aim, trigger fire); screen shake; settings page; meteor shower + ion storm + per-map event profiles; four arena presets (Forest / Outpost / Ruins / Stormfield); perf pass; deploy static client (GitHub Pages or itch.io); package the self-host server (`npx`-runnable); player-facing README section.
 **Accept:**
 - A1: 60 fps on integrated graphics in the heaviest map (measure and record numbers in learning notes).
-- A2: all four arenas load and play; event profiles differ as designed.
+- A2: all four arenas load and play; event profiles differ as designed. *(Superseded: current maps are FOREST, BATTLEGROUND, and MAZE with a seeded hazard roll.)*
 - A3: gamepad completes a full game.
 - A4: deployed URL playable in a clean browser.
 - A5: self-host server joinable from a second device on LAN.

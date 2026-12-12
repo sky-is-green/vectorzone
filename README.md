@@ -47,6 +47,13 @@ asset downloads.
 - **Pure deterministic simulation.** Fixed 60 Hz, seeded RNG, command-driven,
   and covered by 385 tests.
 
+## Project status
+
+**Parked 2026-12-12.** The live build and automated gate are current. The
+post-2026-12-05 feature set — hazards, co-op, mutators, lobby loadouts, and menu
+polish — is implemented and green but not yet human-accepted. See
+[`docs/learn/post-m8-2026-12-12.md`](docs/learn/post-m8-2026-12-12.md).
+
 ## Play
 
 **Live:** **https://sky-is-green.github.io/vectorzone/**
@@ -351,7 +358,7 @@ and the tests execute it headlessly.
 | Client size | **275.0 KB gzipped total** (game 218.5 KB + WebRTC 29.5 KB + QR 22.8 KB + CSS 4.3 KB; budget 300 KB) |
 | Sim purity | No DOM, Node, or three.js imports |
 | Assets | Zero runtime assets |
-| Human play-test | v1.0 accepted end-to-end; see [`docs/learn/playtest-2026-12-01.md`](docs/learn/playtest-2026-12-01.md) |
+| Human play-test | v1.0 accepted 2026-12-01; M6/M7 + regression accepted 2026-12-05. Post-12-05 hazards/co-op/mutator/lobby set is **unaccepted** (project parked 2026-12-12). |
 
 ## Design documents
 
@@ -362,6 +369,7 @@ and the tests execute it headlessly.
 | [`docs/ENVIRONMENTS.md`](docs/ENVIRONMENTS.md) | The living arena: volcano, destructible structures, and rubble |
 | [`docs/AUDIO.md`](docs/AUDIO.md) | Soundscape scope: loops, event mapping, missing hooks, and mix rules |
 | [`docs/AI.md`](docs/AI.md) | Enemy AI: personalities, fairness rules, bomber and spawn directors |
+| [`docs/learn/post-m8-2026-12-12.md`](docs/learn/post-m8-2026-12-12.md) | Post-M8 additions, parked status, and pending human acceptance |
 | [`docs/RADAR.md`](docs/RADAR.md) | Radar and awareness rules |
 | [`docs/NEW-ERA.md`](docs/NEW-ERA.md) | Match rules, HUD, settings, and tech scorecard |
 | [`docs/PLAYTEST.md`](docs/PLAYTEST.md) | Human feel-test protocol and closed items |

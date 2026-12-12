@@ -31,6 +31,12 @@ All notable changes to VECTORZONE are recorded here.
 - HUD clock switches to elapsed `T+` in endless modes, and unlimited lives show
   `∞`.
 
+### Recorded
+
+- Post-M8 documentation refreshed on 2026-12-12. Project parked with the
+  post-2026-12-05 feature set implemented and automated-green but awaiting
+  human acceptance (PLAYTEST F56–F64).
+
 ## [Unreleased] — hazards, co-op, rebinding
 
 ### Added

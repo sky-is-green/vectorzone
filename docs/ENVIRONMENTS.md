@@ -160,6 +160,8 @@ One sim system schedules everything:
 
 The 2026-12-01 two-map pool gained MAZE as a pathfinding and close-quarters arena.
 
+Match Setup can override the rolled profile: force volcano/storm/calm, turn meteors off or to frequent, and select Ground War or no abilities/rewards. The default remains one dominant hazard plus secondary meteors.
+
 Arenas are JSON-ish layouts (object placements + block grids + event profile), so multiplayer maps, a future editor, and community sharing are trivial.
 
 ---
